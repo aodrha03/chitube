@@ -4,6 +4,46 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.0.0 — 2026-11-27
+A big cleanup: the UI was rebuilt from scratch and the compression/encoding features, which failed too often, were removed. Downloaded videos, subscriptions and logins carry over. → [Upgrading from 1.x to 2.0](docs/MANUAL.en.md#12-upgrading-from-1x-to-20)
+### Changed
+- **New UI**: three menus — **Videos · Subscribe · Settings** — instead of the YouTube / Chzzk / Status / Settings / About tabs and their sub-tabs
+  - One **address bar** at the top for downloading and subscribing, on every page. Its edge turns red for YouTube and green for Chzzk addresses
+  - **Videos**: In progress → Waiting → Problems → Downloaded on a single page (no status filter tabs); YouTube and Chzzk videos in one list with a filter
+  - **Settings**: only login, resolution and save folder up front; everything else folded under "More settings". Status, download audit and maintenance moved here
+  - Only what needs attention (YouTube block, new errors, free space, updates) appears in a notice strip under the address bar
+  - Light by default, dark when the device is in dark mode; fits phones
+- **Saved as downloaded**: videos and streams are no longer re-encoded. Size is controlled by **resolution** only (best available · 4K – 360p), per platform, per subscription or per download
+- Finished live recordings are only **moved into an mp4 container** (video and audio untouched → seconds to minutes). A restart during saving no longer loses the recording
+### Security
+- **Closed a hole that let other websites drive ChiTube through your browser**: just opening a malicious page while ChiTube was running let it reset logins, restart the app or cancel downloads, and attach to the "Log in with browser" window to control a logged-in account → only requests from ChiTube's own page are accepted (verified with real requests: 403)
+- **Optional password**: set `CHITUBE_PASSWORD` in `.env` and the UI, the API and the login browser all require it. Empty = no password, as before
+- Security headers (no framing by other sites; the page only runs and connects to your own server), the "Original page" link only accepts http(s), login cookie files are owner-only even while being written
+- Download and subscribe only accept http(s) addresses; channel pictures only https (a backup file can no longer point at a path on the server)
+### Fixed (downloads)
+- **One deleted Chzzk channel stopped live detection for the channels after it**: a failed check (404, network) aborted the round and restarted from the top, so channels later in the list were never recorded → each channel is checked independently
+- **Pasting the address of a cancelled or failed video did nothing** ("Already in the list") → it is queued again, with the resolution you picked
+- **A single video address could be "subscribed"** (leaving a subscription that never checks anything) → only channel and playlist addresses
+- A failed Chzzk lookup showed only "500" → shows the reason. Chzzk errors were labelled "YouTube lookup failed". Same for Chzzk "Test login"
+- Removing the server-root mount (`/:/host`) while using an absolute save folder left the page stuck on "Lost connection to the server"
+- **Progress froze while a video's dialog was open** → the numbers and bar now update every 2 s, and the dialog switches to the player when the download finishes
+- The resolution picked in the address bar was not carried into the Subscribe dialog; the page sometimes opened scrolled down
+### Look
+- Two-colour mark (YouTube red, Chzzk mint) and a soft background; the address bar takes the colour of the site it recognised (button included); menu icons
+- Downloaded cards show **length and channel** and lift on hover. Progress bars use the site colour; recordings show a REC badge and a moving bar
+- Letter avatars for subscriptions, login status chips, a free-space bar, an empty-state picture, a small pop when dialogs open (off with reduced motion)
+### Removed
+- **All compression/encoding**: quality presets (H.265 · H.264 · AV1 · custom), compress while downloading, compress while recording, Encode (re-compress), re-encode when merging parts, compression slots, encoder speed and audio bitrate
+- **Everything about graphics cards**: Intel Quick Sync / NVIDIA detection and settings, the speed benchmark, load protection. Intel drivers were dropped from the image and `device_cgroup_rules` from the compose file
+- CPU/memory/GPU usage and per-channel disk usage on the status page, the stream-time heatmap, the recording quality check (frozen video, silence), multi-select bulk actions (Cancel all waiting and Retry/Remove all problems remain), and "organize existing videos into per-video folders"
+- Translation of server log and error messages in the English UI (only the interface is translated)
+### Migrated automatically
+- Settings and subscriptions that used the "Original" quality get the **Best available** resolution (they were downloaded without a resolution limit before). Other presets keep their maximum resolution and simply stop compressing → files are larger than before, so check your free space
+- Videos you already compressed are untouched. Old compression temp files (`.compressing.`) are cleaned up at startup
+### Verified
+- Real YouTube videos (default resolution and 360p) saved in the codec they were served in (AV1); a real YouTube live stream recorded, stopped from the UI and saved as mp4 (H.264 untouched) in 4 seconds; Save to my computer
+- The whole self-test passes (compression tests removed, a "recording → mp4 without re-encoding" test added); 12 screenshots checked (desktop, phone, dark, English — no horizontal overflow, no console errors)
+
 ## v1.9.5 — 2026-10-29
 Found while testing recording, stop, restart, cancel and replays on a real server without a graphics card (Xeon 4 cores · Ubuntu 26.04 · VM).
 ### Fixed

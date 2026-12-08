@@ -26,9 +26,5 @@ for d in /config /downloads; do
   fi
 done
 
-# 4) 서버의 /dev/dri 는 /host 로 보임 → 그대로 연결 (compose 의 device_cgroup_rules 가 사용 허용)
-[ ! -e /dev/dri ] && [ -e /host/dev/dri/renderD128 ] && ln -s /host/dev/dri /dev/dri
-# 인텔 퀵싱크 장치(/dev/dri)가 연결돼 있으면 그 그룹을 실행 계정에 붙여야 하드웨어 인코딩 가능
-if GID=$(stat -c %g /dev/dri/renderD128 2>/dev/null); then GRP="--groups=$GID"; else GRP="--clear-groups"; fi
-# 5) PUID/PGID 권한으로 실행
-exec setpriv --reuid="$PUID" --regid="$PGID" $GRP uvicorn main:app --host 0.0.0.0 --port 8000
+# 4) PUID/PGID 권한으로 실행
+exec setpriv --reuid="$PUID" --regid="$PGID" --clear-groups uvicorn main:app --host 0.0.0.0 --port 8000

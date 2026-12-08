@@ -3,19 +3,19 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v1.9.5-ff0033" alt="v1.9.5"></a>
+  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.0.0-ff0033" alt="v2.0.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
   <img src="https://img.shields.io/badge/yt--dlp-powered-red" alt="yt-dlp">
-  <img src="https://img.shields.io/badge/ffmpeg-H.265%20%7C%20AV1-007808?logo=ffmpeg&logoColor=white" alt="ffmpeg">
+  <img src="https://img.shields.io/badge/ffmpeg-007808?logo=ffmpeg&logoColor=white" alt="ffmpeg">
 </p>
 
 <p align="center"><a href="README.md">한국어</a> · <b>English</b></p>
 
 <p align="center">
   <b>Subscribe to channels and ChiTube downloads new videos on its own — and starts recording live streams the moment they go live.</b><br>
-  A self-hosted Docker app with a web UI. Installs the same way on a NAS, Linux server, Mac or Windows.
+  A self-hosted Docker app with a simple web UI that saves videos exactly as downloaded. Installs the same way on a NAS, Linux server, Mac or Windows.
 </p>
 
 <p align="center">
@@ -71,19 +71,16 @@ Get the file for your platform from [Releases](https://github.com/aodrha03/chitu
 | **Login** | Members-only videos | Age-restricted videos |
 | **Speed** | Slow on purpose to avoid blocks (1 at a time) | Replays split into 8 parallel connections |
 
-### 🎬 Compression
-- **H.265 · H.264 · AV1** quality presets, or keep the **original**
-- Compress **while downloading** — no temp files, only the compressed file hits the disk (set per platform)
-- **Encode** (re-compress later) for videos you kept in original quality, and **Delete with files**; compression runs in its own slots, so the next download starts right away
-- Uses **Intel Quick Sync / NVIDIA NVENC** automatically, falls back to CPU
-- Measures your GPU at startup and sets how many live streams it can compress at once
+### 🎬 Saved as downloaded
+- Videos and streams are saved **as they are, with no re-encoding** (compression/encoding was removed in 2.0.0 — simpler settings, no graphics card needed)
+- Just pick a **resolution**: best available · 4K · 1440p · 1080p (default) · 720p · 480p · 360p — per platform, per subscription, or per download
+- Play in the browser or **save to your computer**
 
 ### 🔴 Live recording
 - Starts recording **within 10 s** of a subscribed channel going live
 - If a recording breaks, it **continues in a new file within seconds** and logs when and how long it was cut
-- When the stream ends, split parts are **merged into one file automatically**
+- When the stream ends, split parts are **joined into one file automatically** (when their formats match)
 - Streams that were cut are **filled in from the replay** (Chzzk)
-- After recording: a **quality check** for frozen video and silence
 - **Live preview** of the last 10 s while recording
 
 ### 📺 Plex · Jellyfin ready
@@ -104,22 +101,23 @@ YouTube/Channel/Season 2026/Channel - s2026e101801 - 2026-10-18 - Title [videoID
 
 ### 🧰 Convenience
 - Subscription **filters** (title include/exclude, minimum length)
-- Search, 7 sort orders, bulk actions, per-channel disk usage, stream-time heatmap
+- Search, 5 sort orders, retry all failed videos at once
+- A simple three-menu UI (Videos · Subscriptions · Settings), light/dark automatically
 - Settings & subscriptions **backup / restore**
-- UI in **Korean / English**
+- UI in **Korean / English** (server log and error messages stay in Korean)
 
 ## ❓ FAQ
 
 <details>
 <summary><b>Does it run on a Synology NAS?</b></summary>
 
-Yes, with Container Manager on DSM 7.2+. Intel models use Quick Sync for faster compression; ARM models use the CPU.
+Yes, with Container Manager on DSM 7.2+. Videos are saved as downloaded, so it barely uses the CPU and runs on small models (ARM included).
 </details>
 
 <details>
-<summary><b>Do I need to set up my GPU?</b></summary>
+<summary><b>Is there a compression (encoding) feature to save space?</b></summary>
 
-Intel integrated graphics are connected automatically. For NVIDIA, install the NVIDIA Container Toolkit on the server and set it as the default runtime once. Docker Desktop on Mac/Windows cannot use the GPU, so it compresses on the CPU.
+It was removed in 2.0.0. It failed too often depending on the server and graphics card, so ChiTube now saves videos as downloaded and you control size with the **resolution** only. Videos you compressed with 1.x stay as they are. → [Upgrading from 1.x](docs/MANUAL.en.md#12-upgrading-from-1x-to-20)
 </details>
 
 <details>
@@ -131,7 +129,7 @@ The defaults are deliberately slow (1 download at a time, 15–45 s between vide
 <details>
 <summary><b>Can I copy a file while it is being recorded?</b></summary>
 
-**No — on any OS.** Copying or moving a file that is still downloading/recording can stall the recording. Use **▶ Preview** in the video info window instead, and copy files after they show **Done**.
+**No — on any OS.** Copying or moving a file that is still downloading/recording can stall the recording. Use **Preview** in the video window instead, and copy files after they show **Done**.
 </details>
 
 <details>
@@ -142,14 +140,14 @@ The defaults are deliberately slow (1 download at a time, 15–45 s between vide
 
 ## ⚠️ Notes
 
-- **The web UI has no password.** Do not expose it to the internet (e.g. via port forwarding).
+- **The web UI has no password by default.** Use it on your home network only. If you need outside access, set `CHITUBE_PASSWORD` in `.env` and put it behind https (reverse proxy or VPN).
 - This is a tool for personal archiving and backup. You are responsible for respecting copyright and each platform's terms of service.
 - The `config/` folder (login cookies, settings, DB) is as sensitive as your account. Do not share it or commit it (excluded by `.gitignore`).
 - **Trademarks**: YouTube is a trademark of Google LLC, and Chzzk (치지직) is a trademark of NAVER Corp. ChiTube is an unofficial tool, not affiliated with, sponsored or endorsed by either company.
 
 ## 🙏 Built with
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) · [FFmpeg](https://ffmpeg.org/) · [FastAPI](https://fastapi.tiangolo.com/) · [Uvicorn](https://www.uvicorn.org/) · [deno](https://deno.com/) · [aria2](https://aria2.github.io/) · [noVNC](https://novnc.com/) · [SVT-AV1](https://gitlab.com/AOMediaCodec/SVT-AV1)
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) · [FFmpeg](https://ffmpeg.org/) · [FastAPI](https://fastapi.tiangolo.com/) · [Uvicorn](https://www.uvicorn.org/) · [deno](https://deno.com/) · [aria2](https://aria2.github.io/) · [noVNC](https://novnc.com/)
 
 ## 📄 License
 

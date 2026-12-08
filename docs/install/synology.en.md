@@ -25,8 +25,7 @@
 
 - ⚠ Keep `PUID` and `PGID` in `.env` at **0**. Changing them can make the container restart forever with `unable to open database file`.
 - To save videos to another shared folder or USB, copy `.env.example` to `.env` and set e.g. `DOWNLOAD_DIR=/volume1/video/ChiTube` (create the folder first).
-- Intel models get Quick Sync (hardware compression) automatically. ARM models use the CPU. Synology CPUs compress slowly, so **Original** or **H.264 Standard** quality is recommended.
-- **Do not copy or move a file that is still downloading or recording — on any OS.** Depending on how you copy (Explorer, Finder, network share) and how Docker maps folders, the recording can stall, or ChiTube may not find the file at the end to finish/compress it. Use **▶ Preview** in the video info window to check a recording, and copy files after they show **Done**. (If a recording stalls, ChiTube saves it after 45 s — configurable — and continues in a new file, but the stalled time is missing.)
+- **Do not copy or move a file that is still downloading or recording — on any OS.** Depending on how you copy (Explorer, Finder, network share) and how Docker maps folders, the recording can stall, or ChiTube may not find the file at the end to save it as mp4. Use **Preview** in the video window to check a recording, and copy files after they appear under **Downloaded**. (If a recording stalls, ChiTube saves it after 45 s — configurable — and continues in a new file, but the stalled time is missing.)
 - The web UI has no password. Do not open it to the internet with port forwarding.
 
 ## Update

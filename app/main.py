@@ -1,4 +1,4 @@
-import collections, copy, functools, glob, http.cookiejar, json, os, random, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, traceback, urllib.request
+import base64, collections, glob, hashlib, hmac, http.cookiejar, json, os, random, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, traceback, urllib.parse, urllib.request
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -55,15 +55,8 @@ COOKIE_FILES = {"youtube": os.path.join(CONFIG, "cookies_youtube.txt"), "chzzk":
 HOST = os.environ.get("HOST_ROOT", "/host")  # compose 에서 서버의 / 를 여기에 연결 → 서버 어느 경로에나 저장
 
 DEFAULTS = {
-    "quality": "standard",      # QUALITY 프리셋 | original(원본) | custom(아래 codec/crf 직접)
     "max_height": "1080",       # 최대 해상도(짧은 변 기준이라 세로 숏츠도 정상), 0 = 최고
     "folder": "YouTube",        # 저장 폴더 (/downloads 기준 상대경로). 루트에 바로 두면 유튜버별 폴더가 Plex 에서 쇼로 잡힘
-    "codec": "h265",            # custom 일 때만: none | h264 | h265 | av1
-    "crf": "26",                # custom 일 때만: 낮을수록 고화질/대용량
-    "ratio": "70",              # custom 일 때만: 영상 비트레이트 상한 (원본 대비 %)
-    "preset": "fast",           # ultrafast ~ veryslow (느릴수록 같은 화질에 작은 용량, NAS 에선 fast 이하 권장)
-    "hwaccel": "auto",          # auto(엔비디아 > 인텔 퀵싱크 > CPU) | cpu | nvenc | vaapi
-    "audio_bitrate": "128k",
     "concurrency": "1",         # 유튜브 동시 다운로드 개수 (1~MAX_PARALLEL)
     "chzzk_concurrency": "2",   # 치지직 동시 다운로드 개수 (1~MAX_PARALLEL, 봇 차단 없음)
     "live_concurrency": "2",    # 유튜브 생방송 동시 녹화 개수 (1~MAX_PARALLEL)
@@ -71,9 +64,6 @@ DEFAULTS = {
     "gap_fill": "1",            # 1 = 녹화가 끊겼던 치지직 방송은 다시보기도 받아 빈 곳을 메움
     "gap_keep_rec": "1",        # 1 = 다시보기를 받은 뒤에도 끊긴 녹화본 그대로 둠 | 0 = 녹화본은 지움 (다시보기만 남김)
     "stall_sec": "45",          # 생방송 녹화가 이만큼(초) 안 커지면 멈춘 것으로 보고 저장 → 새 파일로 이어서 녹화
-    "gpu_live_max": "3",        # 그래픽카드로 동시에 녹화하면서 압축할 생방송 최대 개수. 넘는 방송은 원본으로 녹화 → 끝난 뒤 압축
-    "compress_concurrency": "1",        # 유튜브 동시 압축 개수 (다 받은 뒤 압축 · 녹화 후 압축 · 인코딩). 다운로드 개수와 따로
-    "chzzk_compress_concurrency": "1",  # 치지직 동시 압축 개수
     "daily_limit": "100",       # 24시간 동안 최대 다운로드 개수
     "bot_cooldown_min": "60",   # 차단 신호 감지 시 전체 일시정지 시간
     "sleep_min": "15",          # 영상 사이 대기(초) - 요청 속도를 낮춰 차단 예방
@@ -82,47 +72,19 @@ DEFAULTS = {
     "rate_limit": "",           # 예: 10M (비우면 무제한)
     "min_free_gb": "20",        # 저장 위치 남은 공간이 이보다 적으면 새 다운로드·녹화 시작 안 함 (0 = 끔)
     "login_refresh_days": "14",  # 로그인한 지 이 날짜가 지나면 화면에 "다시 로그인" 안내 (0 = 끔)
-    # 생방송 녹화하면서 압축: off(녹화 후 압축) | gpu(그래픽카드로, 안 되면 녹화 후 압축) | gpu_cpu(그래픽카드 → 안 되면 CPU)
-    # 그래픽카드가 없으면 off 와 같음 (CPU 실시간 압축은 못 따라가면 녹화가 끊겨서 그래픽카드가 있을 때만)
-    "live_compress": "off",
     "check_interval_min": "360",  # 구독 채널 확인 주기(분), 최소 MIN_INTERVAL
     "sub_fetch_limit": "15",    # 확인 시 탭마다 최신 N개만 조회
     "audit_hours": "4,16",      # 다운로드 점검 시각(시, 쉼표 구분). 비우면 끔
     "subtitles": "all",         # all(직접 만든 자막 전부, 없으면 자동 생성 원어) | manual(직접 만든 자막만) | off
     "video_folder": "1",        # 1 = 영상마다 폴더 (영상·썸네일·자막·nfo 를 한 폴더에) | 0 = 시즌 폴더에 바로
-    "stream_compress": "1",     # 1 = 받으면서 바로 압축 (원본·임시 파일 없이 압축본만 디스크에) | 0 = 다 받은 뒤 압축
-    "auto_merge": "1",          # 1 = 방송이 끝나면 끊겨서 나뉜 녹화 조각을 자동으로 한 파일로 (형식이 같을 때만, 재인코딩 없음)
+    "auto_merge": "1",          # 1 = 방송이 끝나면 끊겨서 나뉜 녹화 조각을 자동으로 한 파일로 (형식이 같을 때만, 다시 압축하지 않음)
     "sponsorblock": "0",        # 1 = 유튜브 영상의 광고·협찬 구간을 SponsorBlock(사용자 제보 공개 DB)에서 찾아 챕터로 표시만 (잘라내지 않음)
-    # 탭(플랫폼)별 기본값 - 비우면 위의 공통 설정. 저장 경로는 '/' 로 시작하면 서버 절대 경로
-    "youtube_quality": "", "youtube_max_height": "", "youtube_folder": "YouTube",
-    "chzzk_quality": "", "chzzk_max_height": "", "chzzk_folder": "Chzzk",
-    "youtube_stream_compress": "", "youtube_live_compress": "", "chzzk_stream_compress": "", "chzzk_live_compress": "",  # 압축 방식 (비우면 공통)
+    # 플랫폼별 기본값 - 비우면 위의 공통 설정. 저장 경로는 '/' 로 시작하면 서버 절대 경로
+    "youtube_max_height": "", "youtube_folder": "YouTube",
+    "chzzk_max_height": "", "chzzk_folder": "Chzzk",
 }
 PLATFORMS = ("youtube", "chzzk")
-# (코덱, CRF, 원본 대비 최대 비트레이트 %) - 유튜브 원본(VP9/AV1)은 이미 효율이 좋아서 CRF 만으로는 오히려 커짐 → 상한 필수
-# 실측(1080p 10초, 정적/움직임 영상, SSIM dB — 20 이상이면 원본과 구분 어려움):
-#   h265 20: 86%·24.2 / ~100%·18.2   h265 22: 77%·23.9 / 93%·17.9   h265 24: 69%·23.7 / 73%·17.2
-#   h265 26+상한70: 56%·22.9 / 58%·16.4 (예전 '표준' — 움직임 많은 장면에서 뭉개짐)
-#   h264 18~23: 원본 정도(100~108%)·21.6 / ~20 — 유튜브 원본(VP9/AV1)보다 작게는 못 만듦, 호환성용
-QUALITY = {"h265_best": ("h265", "20", "100"), "high": ("h265", "22", "100"), "standard": ("h265", "24", "100"),
-           "small": ("h265", "26", "70"),
-           "h264_best": ("h264", "18", "100"), "compat": ("h264", "23", "100"),
-           # AV1 고효율: 화질은 표준 이상, 용량은 최소. 실측(1080p 20초): 원본의 44%, SSIM 0.9955 (표준 71%·0.9945), 압축도 더 빠름
-           # 압축 속도 fast(=SVT 8): 6 은 1080p 에서 메모리 2GB 넘게 써서 작은 NAS 에서 강제 종료됨
-           "av1": ("av1", "46", "40", "fast")}
-OVERRIDES = ("quality", "max_height", "folder")  # 유튜버별/영상별로 덮어쓸 수 있는 항목
-TAB_ONLY = ("stream_compress", "live_compress")  # 탭(플랫폼)별로만 정하는 항목 (비우면 공통)
-VAAPI_DEV = "/dev/dri/renderD128"  # 인텔 퀵싱크 장치 (compose 에서 /dev/dri 연결)
-HW_ENC = {"nvenc": {"h264": "h264_nvenc", "h265": "hevc_nvenc", "av1": "av1_nvenc"},  # AV1 은 RTX 40 이상·인텔 Arc 이상만 (시작할 때 실제로 시험)
-          "vaapi": {"h264": "h264_vaapi", "h265": "hevc_vaapi", "av1": "av1_vaapi"}}
-CPU_ENC = {"h264": "libx264", "h265": "libx265", "av1": "libsvtav1"}
-SVT_PRESET = {"ultrafast": "12", "superfast": "11", "veryfast": "10", "faster": "9", "fast": "8", "medium": "7",
-              "slow": "6", "slower": "5", "veryslow": "4"}  # x264/x265 이름 → SVT-AV1 숫자 (클수록 빠름)
-HW_NAME = {"cpu": "CPU", "nvenc": "엔비디아", "vaapi": "인텔 퀵싱크"}
-NV_PRESET = {"ultrafast": "p1", "superfast": "p1", "veryfast": "p2", "faster": "p3", "fast": "p4", "medium": "p5",
-             "slow": "p6", "slower": "p7", "veryslow": "p7"}
-HW = {}  # 시작할 때 detect_hw() 로 확인한 실제 동작하는 하드웨어 인코더 {"nvenc": {"h264", "h265"}}
-HW_WHY = {}  # 못 쓰는 하드웨어 인코더와 그 이유 (상태 탭에 표시) {"nvenc": "GPU 가 컨테이너에 연결 안 됨 …"}
+OVERRIDES = ("max_height", "folder")  # 채널별/영상별로 덮어쓸 수 있는 항목
 KINDS = ("videos", "shorts", "streams")          # 동영상 / 숏츠 / 라이브 탭
 # 플랫폼별 동시 다운로드·생방송 녹화 상한 (유튜브는 2개 이상부터 봇 차단 위험 → 화면에서 경고)
 # ponytail: 상한만큼 작업 스레드를 미리 띄워 둠(다운로드 40 + 녹화 40, 쉴 땐 5초마다 대기열 확인). 더 늘리면 대기열 알림 방식으로
@@ -139,7 +101,7 @@ ADULT_MSG = "성인 인증 필요 — 치지직 로그인(성인 인증된 계�
 BOT_RE = re.compile(r"not a bot|Sign in to confirm you|HTTP Error 429|Too Many Requests|try again later|rate.?limit|봇이 아님", re.I)
 UPCOMING_RE = re.compile(r"will begin|Premieres in|live event will", re.I)
 NOT_LIVE_RE = re.compile(r"not currently live", re.I)  # 치지직 API 가 막 시작한 방송을 잠깐 '종료'로 알려 줄 때 yt-dlp 오류
-WATCHDOG_SEC = {"live": 180, "download": 1200, "compress": 1800}  # 다운로드: 받은 뒤 합치기(긴 4K 영상 · 느린 NAS) 동안도 진행이 안 바뀜  # 전체 감시자: 이만큼 진행이 전혀 없으면 멈춘 것으로 보고 정리
+WATCHDOG_SEC = {"live": 180, "download": 1200, "save": 1800}  # 다운로드: 받은 뒤 합치기(긴 4K 영상 · 느린 NAS) 동안도 진행이 안 바뀜  # 전체 감시자: 이만큼 진행이 전혀 없으면 멈춘 것으로 보고 정리
 # 일시적인 오류(네트워크 · 서버) → 점검을 기다리지 않고 1분 → 5분 → 15분 뒤 다시 (유튜브 봇 차단은 BOT_RE 로 따로 쉼)
 TRANSIENT_RE = re.compile(r"timed? ?out|Connection (reset|refused|aborted)|Remote end closed|HTTP Error 5\d\d|Temporary failure|"
                           r"Network is unreachable|IncompleteRead|EOF occurred|Name or service not known|멈춰서 정리함|받은 파일 검사 실패", re.I)
@@ -181,7 +143,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "1.9.5"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.0.0"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -198,7 +160,7 @@ def q(sql, args=()):
 def init_db():
     c = sqlite3.connect(DB)
     if host_env()[0] != "windows":  # 윈도우 Docker Desktop 폴더 연결은 WAL 공유 메모리를 못 씀
-        # 읽기와 쓰기가 서로 막지 않음 → 받기 · 녹화 · 압축이 많이 동시에 돌 때 'database is locked' 가 크게 줄어듦
+        # 읽기와 쓰기가 서로 막지 않음 → 받기 · 녹화가 많이 동시에 돌 때 'database is locked' 가 크게 줄어듦
         try:
             c.execute("PRAGMA journal_mode=WAL")
         except sqlite3.OperationalError:
@@ -224,6 +186,18 @@ def init_db():
             c.execute(f"ALTER TABLE {t} ADD COLUMN {col}")
         except sqlite3.OperationalError:
             pass
+    # 2.0.0 에서 압축 기능을 없앰. 예전 '원본 그대로' 화질은 해상도 제한 없이 받았음 → 최대 해상도 '최고(0)'로 옮기고 화질 설정은 지움 (한 번만)
+    old = dict(c.execute("SELECT key, value FROM settings WHERE key IN ('quality','youtube_quality','chzzk_quality')"))
+    if old or c.execute("SELECT 1 FROM subs WHERE quality IS NOT NULL").fetchone():
+        orig = {p: (old.get(f"{p}_quality") or old.get("quality")) == "original" for p in PLATFORMS}
+        for k in ["max_height"] * (old.get("quality") == "original") + [f"{p}_max_height" for p in PLATFORMS if orig[p]]:
+            c.execute("INSERT OR REPLACE INTO settings VALUES(?, '0')", (k,))
+        for sid, url, qu in c.execute("SELECT id, url, quality FROM subs").fetchall():
+            if qu == "original" or (not qu and orig[platform_of(url)]):
+                c.execute("UPDATE subs SET max_height='0' WHERE id=?", (sid,))
+        c.execute("UPDATE subs SET quality=NULL")
+        c.execute("DELETE FROM settings WHERE key IN ('quality','youtube_quality','chzzk_quality')")
+        c.commit()
     # 자주 찾는 칸 색인 (영상이 수천 개일 때 목록 · 대기열 · 점검이 빨라짐)
     c.executescript("""CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status); CREATE INDEX IF NOT EXISTS jobs_sub ON jobs(sub_id);
                        CREATE INDEX IF NOT EXISTS jobs_url ON jobs(url); CREATE INDEX IF NOT EXISTS jobs_live_open ON jobs(live_open);""")
@@ -285,23 +259,17 @@ def done_today():  # 유튜브만 (하루 한도는 유튜브 봇 차단용 — 
 
 
 def resolve(s, *layers):
-    """기본 설정 위에 유튜버별 → 영상별 설정을 덮어쓰고 화질 프리셋을 실제 값으로 변환."""
+    """기본 설정 위에 채널별 → 영상별 설정(해상도 · 저장 폴더)을 덮어씀. 빈 값은 건너뜀"""
     s = dict(s)
     for layer in layers:
         s.update({k: v for k, v in layer.items() if k in OVERRIDES and v not in (None, "")})
-    if s["quality"] == "original":
-        s["codec"], s["max_height"] = "none", "0"
-    elif s["quality"] in QUALITY:
-        s["codec"], s["crf"], s["ratio"], *preset = QUALITY[s["quality"]]
-        s["preset"] = preset[0] if preset else s["preset"]  # 프리셋이 정한 압축 속도가 있으면 그걸로
     return s
 
 
 def job_settings(job):
-    """공통 설정 → 탭(플랫폼) 기본값 → 채널(구독)별 → 영상별 순으로 덮어씀"""
+    """공통 설정 → 플랫폼 기본값 → 채널(구독)별 → 영상별 순으로 덮어씀"""
     s, p = settings(), platform_of(job["url"])
-    subs = q("SELECT quality, max_height, folder FROM subs WHERE id=?", (job["sub_id"],)) if job["sub_id"] else []
-    s = s | {k: s[f"{p}_{k}"] or s[k] for k in TAB_ONLY}
+    subs = q("SELECT max_height, folder FROM subs WHERE id=?", (job["sub_id"],)) if job["sub_id"] else []
     return resolve(s, {k: s[f"{p}_{k}"] for k in OVERRIDES}, *subs, json.loads(job["opts"] or "{}"))
 
 
@@ -364,8 +332,8 @@ def base_opts(s, url=""):
         # yt-dlp 는 끝날 때 갖고 있던 쿠키를 그 파일에 다시 씀 → 진행 중이던 작업이 다시 로그인한 새 쿠키를
         # 옛 쿠키로 덮어쓰고, 여러 작업이 동시에 쓰면 파일이 꼬임. 스레드마다 복사본을 주고 원본은 로그인할 때만 바뀜
         tmp = f"/tmp/cookies-{threading.get_ident()}.txt"
-        shutil.copyfile(cf, tmp)
-        os.chmod(tmp, 0o600)
+        with open(cf, "rb") as src, open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as dst:  # 복사본도 처음부터 소유자만
+            shutil.copyfileobj(src, dst)
         o["cookiefile"] = tmp
     if s["rate_limit"]:
         o["ratelimit"] = yt_dlp.utils.parse_bytes(s["rate_limit"])
@@ -428,6 +396,9 @@ def add_entries(entries, kind, sub_id=None, opts=None, filt=True, skip_removed=T
     else:  # 주소를 넣어 직접 받거나 사용자가 직접 '받기'를 누르면 그 영상은 다시 받는 것으로
         for e in entries:
             q("DELETE FROM removed WHERE video_id=?", (e["id"],))
+            if not sub_id:  # 취소했거나 실패한 영상의 주소를 다시 넣음 → 다시 받기 (예전엔 '이미 목록에 있음'이라며 아무 일도 안 했음)
+                added += len(q("UPDATE jobs SET status='queued', progress=0, error=NULL, retry_at=NULL, retries=0, opts=? "
+                               "WHERE video_id=? AND status IN ('error','cancelled') RETURNING id", (json.dumps(opts or {}), e["id"])))
     if f := filt and sub_id and q("SELECT title_inc, title_exc, min_min FROM subs WHERE id=?", (sub_id,)):
         entries = [e for e in entries if sub_match(f[0], e)]
     for e in entries:
@@ -523,7 +494,7 @@ def recorded_replay(cid, v):
     except Exception:
         return False
     rec = q(f"SELECT filepath, meta, status, {CUT_SQL} AS cut FROM jobs WHERE url=? AND live_open=? AND status IN ('done','queued','downloading')", (live_url, opened))
-    if any(r["status"] != "done" for r in rec):  # 녹화 · 압축이 아직 안 끝남 → 이번엔 받지 않고 다음 확인 때 다시 판단
+    if any(r["status"] != "done" for r in rec):  # 녹화 · 저장이 아직 안 끝남 → 이번엔 받지 않고 다음 확인 때 다시 판단
         return True
     if not rec:
         return False
@@ -568,154 +539,17 @@ def host_env(proc="/proc/version"):
     return "linux", f"리눅스 · {name}" if name else "리눅스"
 
 
-# 하드웨어 가속이 안 될 때 환경별 이유 (장치가 컨테이너에 안 보일 때). 리눅스는 서버 설정으로 고칠 수 있어 방법까지
-NO_HW_WHY = {
-    "windows": {"vaapi": "윈도우 Docker Desktop 은 인텔 · AMD 내장 그래픽을 컨테이너에 연결하지 못합니다 → CPU 로 압축",
-                "nvenc": "윈도우 Docker Desktop 에서는 엔비디아 그래픽카드 압축을 지원하지 않습니다 → CPU 로 압축 (느리면 화질을 '원본 그대로')"},
-    "mac": {"vaapi": "맥은 Docker 가 가상 머신 안에서 돌아가 그래픽(애플 메탈)을 쓸 수 없습니다 → CPU 로 압축",
-            "nvenc": "맥에는 엔비디아 그래픽카드가 없습니다 → CPU 로 압축 (느리면 화질을 '원본 그대로')"},
-    "synology": {"vaapi": "이 시놀로지 모델에는 인텔 그래픽(퀵싱크)이 없습니다 (ARM · AMD 모델) → CPU 로 압축",
-                 "nvenc": "시놀로지 Container Manager 는 엔비디아 그래픽카드를 지원하지 않습니다 → CPU 로 압축"},
-    "linux": {"vaapi": f"{VAAPI_DEV} 없음 → 서버에 인텔 내장 그래픽이 없습니다 (있으면 자동 연결) → CPU 로 압축",
-              "nvenc": "GPU 가 컨테이너에 연결 안 됨 → 서버에 NVIDIA 드라이버 + NVIDIA Container Toolkit 설치, "
-                       "기본 런타임으로 설정: sudo nvidia-ctk runtime configure --runtime=docker --set-as-default → 도커 재시작"},
-}
-
-
-def gpu_vendor():
-    """VAAPI 장치의 제조사 번호 (0x8086 = 인텔, 0x15ad = VMware 화면 장치 등). 모르면 빈 값"""
-    try:
-        with open(f"/sys/class/drm/{os.path.basename(VAAPI_DEV)}/device/vendor") as f:
-            return f.read().strip()
-    except OSError:
-        return ""
-
-
-def detect_hw():
-    """하드웨어 인코더를 작은 테스트 영상으로 실제 인코딩해 보고 되는 것만 기록 (드라이버/장치 없으면 실패 → CPU).
-    인텔 퀵싱크는 VAAPI 로 사용 (데비안 ffmpeg 에 qsv 인코더가 없음, 같은 하드웨어)."""
-    env = STATE.setdefault("env", host_env())[0]
-    for hw, encs in HW_ENC.items():
-        if (hw == "vaapi" and not os.path.exists(VAAPI_DEV)) or (hw == "nvenc" and not os.path.exists("/dev/nvidiactl")):
-            HW_WHY[hw] = NO_HW_WHY[env][hw]  # 장치가 컨테이너에 안 보임 → 환경에 맞는 이유
-            continue
-        for codec, enc in encs.items():
-            pre, vf = (["-vaapi_device", VAAPI_DEV], ["-vf", "format=nv12,hwupload"]) if hw == "vaapi" else ([], [])
-            r = subprocess.run(["ffmpeg", "-v", "error", *pre, "-f", "lavfi", "-i", "color=s=256x256:d=0.2", *vf,
-                                "-frames:v", "1", "-c:v", enc, "-f", "null", "-"], capture_output=True, timeout=60)
-            if r.returncode == 0:
-                HW.setdefault(hw, set()).add(codec)
-            else:  # 실패 이유 (예: 드라이버가 너무 오래됨 "Driver does not support the required nvenc API version")
-                HW_WHY[hw] = (r.stderr.decode(errors="replace").strip().splitlines() or ["알 수 없음"])[-1][:200]
-                if hw == "vaapi" and gpu_vendor() not in ("0x8086", ""):  # ffmpeg 오류("Input/output error" 등)만으론 이유를 알 수 없음
-                    HW_WHY[hw] = f"{VAAPI_DEV} 는 인텔 그래픽이 아님 (가상 머신 화면 장치 · 다른 회사 그래픽카드) → CPU 로 압축"
-    for hw in HW:
-        HW_WHY.pop(hw, None)
-    log("영상 인코딩 장치: " + (", ".join(f"{HW_NAME[h]}({'/'.join(sorted(c))})" for h, c in HW.items()) or "CPU 만 사용"))
-    for hw, why in HW_WHY.items():
-        log(f"{HW_NAME[hw]} 사용 안 됨: {why}")
-
-
 def tune_defaults():
-    """이 서버 사양(CPU 코어 · 메모리 · 그래픽카드)에 맞춰 기본값 조정 → 설치하고 설정을 안 만져도 알맞게 돎.
-    기본값(DEFAULTS)만 바꿔서, 설정 화면에서 직접 저장한 값이 있으면 그 값이 우선 (gpu_bench 와 같은 방식)"""
-    cores, gpu = os.cpu_count() or 1, bool(HW)
+    """작은 NAS(메모리 4GB 미만 · 코어 2개 이하)는 치지직 동시 받기 · 녹화 기본값을 줄임 (메모리 · CPU 부족으로 녹화가 끊기지 않게).
+    기본값(DEFAULTS)만 바꿔서, 설정 화면에서 직접 저장한 값이 있으면 그 값이 우선"""
     try:
         with open("/proc/meminfo") as f:
             mem = int(f.readline().split()[1]) / 2**20  # MemTotal (GB)
     except (OSError, ValueError, IndexError):
         mem = 8
-    # 다 받은 뒤 압축 개수: 그래픽카드는 하나가 압축기를 꽉 채워 늘려도 안 빨라짐 → 1. CPU 만이면 코어 8개당 1개 (x265 하나가 코어 4~8개를 씀)
-    n = 1 if gpu else max(1, min(4, cores // 8))
-    DEFAULTS.update(compress_concurrency=str(n), chzzk_compress_concurrency=str(n))
-    if gpu:  # 녹화하면서 그래픽카드로 압축 (자리 없으면 녹화 후 압축) → 녹화 후 압축이 쌓이지 않음
-        DEFAULTS["live_compress"] = "gpu"
-    elif cores <= 4:  # 약한 CPU: 압축이 받는 속도를 못 따라가 쌓이지 않게 조금 빠른 설정
-        DEFAULTS["preset"] = "faster"
-    if mem < 4 or cores <= 2:  # 작은 NAS: 치지직 동시 받기 · 녹화 줄임 (메모리 · CPU 부족으로 녹화가 끊기지 않게)
+    if mem < 4 or (os.cpu_count() or 1) <= 2:
         DEFAULTS.update(chzzk_concurrency="1", chzzk_live_concurrency="3")
-    log(f"서버 사양: {cpu_name() or 'CPU'} {cores}코어 · 메모리 {mem:.0f}GB · {', '.join(HW_NAME[h] for h in HW) or '그래픽카드 없음'}"
-        f" → 기본 설정: 동시 압축 {n}개 · 녹화하면서 압축 {'그래픽카드' if gpu else '끔'} · 압축 속도 {DEFAULTS['preset']}"
-        f"{' · 치지직 동시 받기 1개' if mem < 4 or cores <= 2 else ''} (직접 저장한 설정이 우선)")
-
-
-def gpu_bench():
-    """그래픽카드로 1080p60 영상을 실제로 압축해 처리 속도(fps)를 재고 → 동시에 녹화하면서 압축할 생방송 수를 그 카드에 맞게 (70% 여유).
-    생방송 녹화처럼 CPU 가 풀고 그래픽카드가 압축. 직접 정한 값(설정 저장)이 있으면 그 값이 우선 — 측정값은 기본값만 바꿈"""
-    hw = next((h for h in ("nvenc", "vaapi") if HW.get(h)), None)
-    if not hw:
-        return
-    codec = "h265" if "h265" in HW[hw] else sorted(HW[hw])[0]
-    d = tempfile.mkdtemp()
-    try:
-        src = os.path.join(d, "bench.mp4")
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60", "-t", "5", "-c:v", "libx264",
-                        "-preset", "ultrafast", src], timeout=300, check=True, capture_output=True)
-        pre, enc = encode_args(settings() | {"codec": codec, "crf": "24", "preset": "fast"}, 0, hw, ts=True)
-        t = time.time()
-        subprocess.run(["ffmpeg", "-v", "error", *pre, "-i", src, *enc, "-f", "null", "-"], timeout=300, check=True, capture_output=True)
-        fps = 300 / (time.time() - t)
-    except (OSError, subprocess.SubprocessError) as e:
-        log(f"그래픽카드 속도 측정 실패 (기본값 그대로): {e}")
-        return
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
-    n = max(1, int(fps * 0.7 / 60))
-    STATE["gpu_bench"] = {"hw": HW_NAME[hw], "codec": codec.upper(), "fps": round(fps), "suggest": n}
-    DEFAULTS["gpu_live_max"] = str(n)
-    log(f"그래픽카드 속도 측정: {HW_NAME[hw]} {codec.upper()} 1080p60 압축 {fps:.0f}fps → 동시에 녹화하면서 압축 권장 {n}개")
-
-
-def encoder_for(s):
-    """auto = 엔비디아 > 인텔 > CPU. 고른 장치가 이 코덱을 못 하면 CPU (GPU 없는 제온 등)."""
-    want = ("nvenc", "vaapi") if s["hwaccel"] == "auto" else (s["hwaccel"],)
-    return next((h for h in want if s["codec"] in HW.get(h, ())), "cpu")
-
-
-def ffmpeg_cmd(src, dst, s, vbit=0, tags=None, hw="cpu", size=None):
-    """vbit = 원본 영상 비트레이트(bps). 있으면 '원본 대비 ratio%' 상한을 걸어 용량이 확실히 줄게 함.
-    tags = 파일에 넣을 메타데이터 (원본에 태그가 없는 라이브 녹화본용). hw = cpu | nvenc | vaapi. size = encode_args 참고"""
-    pre, enc = encode_args(s, vbit, hw, size=size)
-    return [*(["nice", "-n", "10"] if hw == "cpu" else []), "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *pre, "-i", src, "-map", "0:v:0", "-map", "0:a:0?", *enc,
-            "-map_metadata", "0", *[a for k, v in (tags or {}).items() if v for a in ("-metadata", f"{k}={v}")],
-            "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", dst]
-
-
-def encode_args(s, vbit=0, hw="cpu", ts=False, size=None):
-    """→ (입력 앞에 둘 옵션, 영상·소리 압축 옵션). 다 받은 뒤 압축(ffmpeg_cmd)과 받으면서 압축(run_job) 공용.
-    ts = 생방송 녹화(MPEG-TS 로 씀) — hvc1 태그는 mp4 전용이라 TS 에 넣으면 ffmpeg 가 거부
-    size = (가로, 세로) 생방송 녹화하면서 압축할 때 출력 크기 고정: 방송 중 해상도·화면 형식이 바뀌면(방송 설정 변경 등)
-    ffmpeg 가 필터를 다시 만들고, 이미 시작한 압축기는 크기가 달라진 화면을 거부해 녹화가 오류로 끝났음 (원본 그대로 녹화는 영향 없음)"""
-    pre = []
-    fix = f"scale={size[0]}:{size[1]}" if size and all(size) else ""
-    if s["codec"] == "copy":  # 영상은 그대로, 오디오만 다시 인코딩 (라이브 녹화본 mp4 변환용)
-        v = ["-c:v", "copy"] + (["-tag:v", "hvc1"] if s.get("src_codec") == "h265" else [])
-    else:
-        cap = int(vbit * int(s["ratio"]) / 100) if vbit and s.get("ratio") else 0
-        limit = ["-maxrate", str(cap), "-bufsize", str(cap * 2)] if cap else []
-        if hw == "nvenc":  # -cq 가 CRF 역할 (같은 0~51 범위), -b:v 0 = 화질 기준 VBR
-            v = ["-c:v", HW_ENC["nvenc"][s["codec"]], "-preset", NV_PRESET.get(s["preset"], "p4"),
-                 "-rc", "vbr", "-cq", str(s["crf"]), "-b:v", "0", *limit]
-        elif hw == "vaapi":  # 상한이 있으면 그 비트레이트로, 없으면(라이브) 고정 화질
-            pre = ["-vaapi_device", VAAPI_DEV]
-            v = ["-vf", (fix + "," if fix else "") + "format=nv12,hwupload", "-c:v", HW_ENC["vaapi"][s["codec"]],
-                 *(["-rc_mode", "VBR", "-b:v", str(cap), "-maxrate", str(cap)] if cap else
-                   # AV1 의 qp 는 0~255 단위 (CRF 0~63 의 약 4배) → 그대로 넣으면 거의 무압축
-                   ["-rc_mode", "CQP", "-qp", str(min(int(s["crf"]) * 4, 255) if s["codec"] == "av1" else s["crf"])])]
-        elif s["codec"] == "av1":  # SVT-AV1: 숫자 프리셋, 10비트(같은 용량에 띠 현상 적음)
-            v = ["-c:v", CPU_ENC["av1"], "-crf", str(s["crf"]), "-preset", SVT_PRESET.get(s["preset"], "8"),
-                 "-pix_fmt", "yuv420p10le", *limit]
-        else:
-            v = ["-c:v", CPU_ENC[s["codec"]], "-crf", str(s["crf"]), "-preset", s["preset"], *limit]
-            if s["codec"] == "h265" and 2 <= (n := len(os.sched_getaffinity(0))) <= 3:
-                # x265 는 코어가 적으면 스레드 풀을 안 만들어 사실상 싱글로 압축 (실측 2코어: 12.3초 → 8.3초). 코어 많은 PC 는 원래 멀티라 그대로
-                v += ["-x265-params", f"pools={n}:frame-threads=2"]
-        if fix and hw != "vaapi":
-            v += ["-vf", fix + ("" if s["codec"] == "av1" else ",format=yuv420p")]  # AV1 은 -pix_fmt 로 고정됨
-        if s["codec"] == "h265" and not ts:
-            v += ["-tag:v", "hvc1"]  # Apple/Plex 다이렉트 재생용
-    # 생방송: 소리 형식(샘플레이트·채널)이 중간에 바뀌어도 같은 형식으로 → 소리 압축기가 멈추지 않게
-    return pre, [*v, "-c:a", "aac", "-b:a", s["audio_bitrate"], *(["-ar", "48000", "-ac", "2"] if ts and s["codec"] != "copy" else [])]
+        log("작은 서버 → 기본 설정: 치지직 동시 받기 1개 · 동시 녹화 3개 (직접 저장한 설정이 우선)")
 
 
 def episode_code(season_dir, upload_date, vid):
@@ -744,7 +578,7 @@ def ensure_poster(video_path, info, sub_id):
     elif not url and info.get("channel_url"):  # 수동 다운로드: 채널 정보를 한 번 조회
         with yt_dlp.YoutubeDL(base_opts(settings(), info["channel_url"]) | {"extract_flat": "in_playlist", "playlistend": 1}) as y:
             url = avatar_of(y.extract_info(info["channel_url"] + "/videos", download=False))
-    if url:  # webp 등으로 올 수 있어 ffmpeg 로 jpg 변환. "=s0"(원본 크기)는 너무 커서 ffmpeg 가 죽음 → 1000px 로 요청
+    if url and url.startswith("https://"):  # (주소는 밖에서 온 값 · 백업 파일로도 들어옴 → 서버 안 파일 경로 등은 ffmpeg 에 넘기지 않음) webp 등으로 올 수 있어 ffmpeg 로 jpg 변환. "=s0"(원본 크기)는 너무 커서 ffmpeg 가 죽음 → 1000px 로 요청
         url = re.sub(r"=s\d+[^/]*$", "=s1000", url)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", url, "-frames:v", "1", poster],
                        timeout=60, check=True, capture_output=True)
@@ -825,8 +659,8 @@ def avatar_of(info):
     return next((t["url"] for t in thumbs if "avatar" in (t.get("id") or "")), thumbs[-1]["url"] if thumbs else None)
 
 
-def run_ffmpeg(cmd, duration, jid, enc=None):
-    """진행률을 LIVE 에 표시하며 실행. 성공이면 None, 실패면 오류 메시지. enc = 화면에 보일 압축 장치 이름 (CPU · 엔비디아 · 인텔 퀵싱크)"""
+def run_ffmpeg(cmd, duration, jid):
+    """진행률을 LIVE 에 표시하며 실행. 성공이면 None, 실패면 오류 메시지"""
     # 오류 출력은 파일로: 파이프로 받으면 깨진 녹화본처럼 오류가 많을 때 파이프가 꽉 차 ffmpeg 와 서로 기다리며 영원히 멈췄음
     with tempfile.TemporaryFile() as ef:
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=ef, text=True)
@@ -836,7 +670,7 @@ def run_ffmpeg(cmd, duration, jid, enc=None):
             if line.startswith("out_time_us=") and duration:
                 v = line.split("=", 1)[1].strip()
                 if v.isdigit():
-                    LIVE[jid] = {"status": "compressing", "progress": min(int(v) / 1e6 / duration * 100, 100), "encoder": enc}
+                    LIVE[jid] = {"status": "saving", "progress": min(int(v) / 1e6 / duration * 100, 100)}
         if p.wait() == 0:
             return None
         ef.seek(0)
@@ -850,59 +684,28 @@ def kill_on_cancel(p, jid):
         time.sleep(0.5)
 
 
-def compress(src, duration, s, jid, force=False, tags=None, live=False):
-    """→ (결과 경로, 사용한 인코딩 장치 — 압축해도 안 작아져 원본을 그대로 뒀으면 None). live = 생방송 녹화본 (중간에 해상도가 바뀔 수 있어 첫 화면 크기로 고정)"""
+def remux(src, duration, jid, tags=None):
+    """녹화 파일(MPEG-TS) → 재생 잘 되는 mp4 로 옮겨 담기만 (영상 · 소리는 그대로 복사, 다시 압축하지 않음) → 결과 경로.
+    tags = 파일에 넣을 제목 · 날짜 등 (녹화본에는 태그가 없음)"""
     base = os.path.splitext(src)[0]
-    tmp, dst = base + ".compressing.mp4", base + ".mp4"
-    LIVE[jid] = {"status": "compressing", "progress": 0}
-    # 전체 평균 비트레이트에서 오디오 몫을 빼서 원본 영상 비트레이트 추정
-    vbit = max(os.path.getsize(src) * 8 / duration - yt_dlp.utils.parse_bytes(s["audio_bitrate"]), 0) if duration else 0
-    hw = "cpu" if s["codec"] == "copy" else encoder_for(s)
-    if hw != "cpu" and gpu_live(hw):  # 끝난 녹화를 압축할 때도 (실시간이 아니라 기다려도 됨)
-        # 생방송 녹화는 실시간이라 압축기를 다른 작업과 나눠 쓰면 못 따라가고 멈춤 (실측: RTX A400 압축기 100% → 녹화 멈춤)
-        # → 녹화 중엔 다 받은 영상 압축을 CPU 로 (낮은 우선순위라 녹화 · 화면에 영향 적음)
-        hw = "cpu"
-    # 첫 화면 크기로 고정 (녹화 중간에 해상도가 바뀐 생방송 녹화본도 압축이 멈추지 않게). 일반 영상은 그대로 (10비트 등 유지)
-    size = None if s["codec"] == "copy" or not live else next(((w, h) for t, _, w, h in probe_streams(src)[0] if t == "video"), None)
-    enc = None if s["codec"] == "copy" else HW_NAME[hw]  # mp4 로 정리만 할 땐 압축이 아님
-    LIVE[jid] = {"status": "compressing", "progress": 0, "encoder": enc}
-    err = run_ffmpeg(ffmpeg_cmd(src, tmp, s, vbit, tags, hw, size), duration, jid, enc)
-    if err is not None and hw != "cpu" and jid not in CANCEL:  # 드라이버 문제 등 → CPU 로 한 번 더
-        log(f"{HW_NAME[hw]} 인코딩 실패 → CPU 로 다시 시도: {err.strip()[-120:]}")
-        hw = "cpu"
-        err = run_ffmpeg(ffmpeg_cmd(src, tmp, s, vbit, tags, hw, size), duration, jid, HW_NAME[hw])
+    tmp, dst = base + ".saving.mp4", base + ".mp4"
+    LIVE[jid] = {"status": "saving", "progress": 0}
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
+           *(["-tag:v", "hvc1"] if video_codec(src) == "hevc" else []),  # Apple/Plex 다이렉트 재생용
+           "-map_metadata", "0", *[a for k, v in (tags or {}).items() if v for a in ("-metadata", f"{k}={v}")],
+           "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", tmp]
+    err = run_ffmpeg(cmd, duration, jid)
     if err is not None:
         if os.path.exists(tmp):
             os.remove(tmp)
-        raise RuntimeError("ffmpeg 압축 실패 (원본 유지): " + err[-300:])
-    if not force and os.path.getsize(tmp) >= os.path.getsize(src):  # 압축이 오히려 커지면 원본 유지 → 장치 None
-        # (예전엔 호출한 쪽이 결과 경로 == 원본 경로로 판단했는데, 원본이 .mp4 면 압축본도 같은 이름이라 압축했는데도 '그대로'로 봤음)
-        os.remove(tmp)
-        return src, None
+        raise RuntimeError("mp4 로 저장 실패 (녹화 파일은 그대로): " + err[-300:])
     os.replace(tmp, dst)
     if src != dst:
         os.remove(src)
-    return dst, hw
+    return dst
 
 
 REC_END = {}  # 생방송 주소 → 마지막으로 녹화가 끝난 시각 (이어서 녹화할 참인지 판단용)
-GPU_LIVE = {}  # 그래픽카드로 녹화하면서 압축 중인 생방송 job → 장치(nvenc · vaapi)
-
-
-def gpu_live(hw):
-    return hw in GPU_LIVE.values()
-
-
-def reserve_gpu(jid, hw, most):
-    """그래픽카드로 녹화하면서 압축할 자리 잡기. 이미 most 개면 False → 원본으로 녹화하고 끝난 뒤 압축
-    (압축기 하나를 여러 생방송이 나눠 쓰면 다 같이 실시간을 못 따라가 멈춤)"""
-    with COMP_LOCK:
-        if len(GPU_LIVE) >= most:
-            return False
-        GPU_LIVE[jid] = hw
-        return True
-
-
 PP_NAME = {"Merger": "영상 · 소리 합치는 중", "Metadata": "제목 · 챕터 넣는 중", "FixupM3u8": "파일 고치는 중",
            "FixupStretched": "파일 고치는 중", "FixupDuplicateMoov": "파일 고치는 중"}  # 다 받은 뒤 오래 걸리는 정리 (큰 파일은 몇 분 ~ 몇십 분)
 
@@ -929,10 +732,8 @@ def run_job(job, s, dl=None):
         if d["status"] == "started" and not job["live"] and (what := PP_NAME.get(d.get("postprocessor"))):
             LIVE[jid] = {"status": st, "progress": 100, "post": what}
 
-    def fetch(stream_hw, fmt, cookies):
-        """stream_hw = None: 원본을 다 받은 뒤 압축 / 'cpu'·'nvenc'·'vaapi': ffmpeg 가 서버에서 읽으면서 바로 압축
-        (원본·영상/소리 따로 받은 파일·합친 파일 없이 압축본만 디스크에 씀 → 용량·저장장치 수명 절약)
-        fmt = 받을 포맷 고르는 규칙, cookies = 로그인 쿠키 쓸지 (화질이 막혔을 때 다시 시도용)"""
+    def fetch(fmt, cookies):
+        """fmt = 받을 포맷 고르는 규칙, cookies = 로그인 쿠키 쓸지 (화질이 막혔을 때 다시 시도용)"""
         nonlocal st
         stop = []  # 이번 시도의 진행률 표시 스레드 종료 신호
         h = int(s["max_height"] or 0)
@@ -963,8 +764,7 @@ def run_job(job, s, dl=None):
                 ts = raw.get("timestamp")    # (치지직 시각은 한국시간이 UTC 로 해석돼 있어 UTC 날짜 = 실제 한국 날짜)
                 raw["upload_date"] = (datetime.fromtimestamp(ts, timezone.utc) if ts else datetime.now()).strftime("%Y%m%d")
             is_live = raw.get("is_live") or raw.get("live_status") == "is_live"
-            stream_hw = None if is_live and not job["live"] else stream_hw  # 생방송 녹화하면서 압축 여부는 run_job 의 tries 가 정함
-            if cz and not stream_hw:  # 치지직 생방송 조각(.m4v)은 실제 형식(fMP4)과 확장자가 달라 ffmpeg 가 거부함
+            if cz:  # 치지직 생방송 조각(.m4v)은 실제 형식(fMP4)과 확장자가 달라 ffmpeg 가 거부함
                 # 다시보기: 네이버 CDN 이 연결 하나당 속도를 제한(실측 1~2.5MB/s) → mp4 는 aria2c 로, 조각(HLS)은 동시에 여러 갈래로
                 y.params.update(external_downloader={"http": "aria2c"}, concurrent_fragment_downloads=CHZZK_CONNS,
                                 external_downloader_args={"ffmpeg_i": ["-extension_picky", "0"],
@@ -979,7 +779,7 @@ def run_job(job, s, dl=None):
             if is_live and cz and part > 1:  # 이어서 녹화한 파일은 1번째 파일과 같은 폴더 · 같은 이름 (방송 중 제목이 바뀌어도)
                 first = (q("SELECT filepath FROM jobs WHERE video_id=?", (base_vid,)) or [{}])[0].get("filepath") or next(
                     (f for f in glob.glob(os.path.join(glob.escape(safe_dir(s["folder"])), "**", f"*{glob.escape(f'[{base_vid}]')}*"), recursive=True)
-                     if os.path.isfile(f)), None)  # 1번째 조각이 아직 압축 중이면 경로가 비어 있음 → 녹화 파일로
+                     if os.path.isfile(f)), None)  # 1번째 조각을 아직 저장 중일 수 있음 → 녹화 파일로
                 if m := re.match(r"(\d{4})-(\d\d)-(\d\d) - (.+) \[", os.path.basename(first or "")):
                     raw["upload_date"], raw["fname_title"] = "".join(m.groups()[:3]), m.group(4)
             season_dir = os.path.dirname(y.prepare_filename(raw))  # 치지직은 스트리머 폴더
@@ -1001,59 +801,18 @@ def run_job(job, s, dl=None):
                     y.add_post_processor(ModifyChaptersPP(y), when="post_process")
                 # 챕터: 유튜브 설명란의 타임스탬프 → 플레이어(Plex·VLC 등)에서 구간 이동
                 y.add_post_processor(FFmpegMetadataPP(y, add_metadata=True, add_chapters=True), when="post_process")
-            if stream_hw:
-                # 고를 포맷만 먼저 확인(다운로드 안 함) → 원본 비트레이트로 '원본 대비 최대 크기' 상한 계산
-                sel = y.process_ie_result(copy.deepcopy(raw), download=False)
-                vbit = (sel.get("vbr") or max((sel.get("tbr") or 0) - (sel.get("abr") or 0), 0)) * 1000
-                pre, enc = encode_args(s, vbit, stream_hw, ts=is_live, size=(sel.get("width"), sel.get("height")) if is_live else None)
-                # ffmpeg 가 진행 상황을 쓰는 파일 (yt-dlp 는 ffmpeg 진행률을 안 알려줌). 시도마다 따로 — 예전엔 작업마다 하나라
-                # 앞 시도의 정리가 다시 시작한 녹화의 기록 파일을 지워 진행 표시 · 멈춤 감시가 멈췄음
-                prog = f"/tmp/progress-{jid}-{time.time_ns()}.txt"
-                y.params.update(external_downloader={"default": "ffmpeg"},  # 영상·소리를 ffmpeg 하나가 같이 읽어 바로 압축
-                                # -extension_picky 는 HLS 전용 옵션 (일반 mp4 주소에 주면 ffmpeg 가 거부)
-                                external_downloader_args={"ffmpeg_i": pre + (["-extension_picky", "0"] if cz and "m3u8" in (sel.get("protocol") or "") else []),
-                                                          # 조각 mp4 로 써야 받는 중에도 열림 (미리보기). 끝나면 메타데이터 단계가 일반 mp4 로 다시 씀
-                                                          "ffmpeg_o": [*enc, *([] if is_live else ["-movflags", "+frag_keyframe+empty_moov"]),
-                                                                       "-progress", prog, "-nostats"]})
-                threading.Thread(target=watch_stream, args=(jid, prog, sel.get("duration"), stop, is_live, HW_NAME[stream_hw]), daemon=True).start()
-                if is_live and stream_hw != "cpu":
-                    GPU_LIVE[jid] = stream_hw
-            elif is_live or cz:
+            if is_live or cz:
                 name = os.path.basename(y.prepare_filename(raw)).split(f" [{raw['id']}]")[0]
                 threading.Thread(target=watch_size, args=(jid, season_dir, name, stop, is_live), daemon=True).start()
             try:
-                return raw, y.process_ie_result(raw, download=True), is_live, cz, stream_hw
+                return raw, y.process_ie_result(raw, download=True), is_live, cz
             finally:
                 stop.append(True)
-                GPU_LIVE.pop(jid, None)
                 if is_live:
                     REC_END[job["url"]] = time.time()
 
     orig = info = meta = None
     try:
-        # 받으면서 압축: 설정한 장치 → (실패하면) CPU → (그래도 실패하면) 예전처럼 다 받은 뒤 압축
-        hw0 = encoder_for(s)
-        if job["live"]:  # 녹화하면서 압축: 그래픽카드가 있을 때만 (CPU 만으론 실시간을 못 따라가면 녹화가 끊김) → 안 되면 CPU / 녹화 후 압축
-            lc = s["live_compress"]
-            tries = ([hw0] + (["cpu"] if lc == "gpu_cpu" else [])) if s["codec"] != "none" and lc != "off" and hw0 != "cpu" else []
-            if tries and not reserve_gpu(jid, hw0, int(s["gpu_live_max"])):
-                log(f"그래픽카드로 녹화하면서 압축 중인 생방송이 {s['gpu_live_max']}개라 원본으로 녹화 → 끝난 뒤 압축: {job['title']}")
-                tries = []
-        else:
-            # 받으면서 압축은 그래픽카드로만: CPU 로 하면 받는 속도가 압축 속도에 묶임 (실측 4코어 제온: 11시간 다시보기를 30KB/s 로
-            # 하루 넘게 받음 → 그사이 영상 주소가 만료돼 실패하기 쉬움). CPU · 그래픽카드 실패 → 원본을 빨리 다 받고 압축 차례에 압축
-            tries = [hw0] if s["codec"] != "none" and s["stream_compress"] == "1" and hw0 != "cpu" else []
-        def attempt(fmt, cookies):
-            for t in tries + [None]:
-                try:
-                    return fetch(t, fmt, cookies)
-                except Exception as e:  # ffmpeg 자체 실패만 다음 방법으로 (차단·멤버십 등은 방법을 바꿔도 같으니 그대로 오류)
-                    # 생방송이 한참 녹화되다 실패했으면(그래픽카드 오류 등) 다른 방법으로 처음부터 하지 않고 녹화분 보존 → 이어서 녹화
-                    if t is None or jid in CANCEL or jid in KILLED or "ffmpeg exited with code" not in str(e) or (job["live"] and keep_partial(job["video_id"], s, dry=True)):
-                        raise
-                    log(f"받으면서 압축 실패({HW_NAME[t]}) → {'CPU 로' if t != 'cpu' else '다 받은 뒤 압축으로'} 다시: {str(e)[-120:]}")
-                    cleanup_partial(job["video_id"], s)
-
         # "Requested format is not available": 최대한 원본 화질로
         # ① 같은 최고 화질을 로그인 없이 (로그인 쿠키를 보내면 유튜브가 일부 포맷을 숨기는 경우가 있음)
         # ② 받을 수 있는 것 중 최고 영상+소리 (예전엔 여기서 'b' = 영상·소리 합쳐진 360p 를 먼저 골라 화질이 떨어졌음) → ③ 로그인 없이 ②
@@ -1062,7 +821,7 @@ def run_job(job, s, dl=None):
         steps = [(fmt_best, True)] + ([(fmt_best, False)] if ck else []) + [(fmt_any, True)] + ([(fmt_any, False)] if ck else [])
         for i, (fmt, ck_) in enumerate(steps):
             try:
-                raw, info, is_live, cz, streamed = attempt(fmt, ck_)
+                raw, info, is_live, cz = fetch(fmt, ck_)
                 break
             except yt_dlp.utils.DownloadError as e:
                 # 화질 오류면 다음 단계로. 그 밖의 오류라도 로그인한 채로 실패했으면 같은 화질을 로그인 없이 한 번 더
@@ -1078,50 +837,17 @@ def run_job(job, s, dl=None):
         orig = path = info["requested_downloads"][0]["filepath"]
         meta = {k: info.get(k) for k in ("channel", "uploader", "upload_date", "duration", "view_count", "like_count",
                                          "description", "resolution", "fps", "vcodec", "acodec", "webpage_url")}
-        # 생방송은 길이 정보가 없어 녹화 파일에서 읽음 → 압축 진행률(%)이 보임 (없으면 끝날 때까지 0% 로 멈춰 보임)
-        dur = info.get("duration") or (probe_duration(orig) if is_live else 0)
-        # 받으면서(녹화하면서) 압축했으면 원본 파일이 없음 → 서버가 알려준 크기, 없으면(생방송) 방송 비트레이트 × 길이로 추정
-        # (예전엔 압축본 크기를 원본 크기로 적어 "원본 = 압축본"으로 보였음)
-        if streamed:
-            meta["orig_size"] = sum(f.get("filesize") or f.get("filesize_approx") or 0 for f in info.get("requested_formats") or [info]) \
-                or int((info.get("tbr") or 0) * 125 * dur)  # tbr: kbps → 바이트/초 = ×125
-            meta["orig_est"] = True
-        meta["orig_size"] = meta.get("orig_size") or os.path.getsize(orig)
-        meta["quality"] = s["quality"]
-        ud = meta["upload_date"] or raw["upload_date"]
-        tags = {"title": info.get("title"), "artist": meta["channel"], "date": f"{ud[:4]}-{ud[4:6]}-{ud[6:]}",
-                "synopsis": meta["description"], "description": meta["description"]} if is_live else None
-        # yt-dlp 가 "이미 받은 파일"로 건너뛴 경우 = 이미 압축까지 끝난 파일 → 다시 압축하면 화질만 떨어짐
-        fresh = info["requested_downloads"][0].get("__real_download", True)
-        # 이미 받은 파일이라 건너뛴 경우(fresh=False): 예전엔 '이미 압축 끝남'으로 봤는데, 압축을 기다리다 재시작 · 업데이트로 끊긴
-        # 원본일 수 있음 → 파일 코덱이 목표와 다르면 압축 (같으면 이미 압축본이라 다시 압축하면 화질만 떨어짐)
-        need = s["codec"] != "none" and (fresh or is_live or not same_codec(orig, s["codec"]))
-        if not streamed and need:
-            if job["live"]:  # 재시작으로 끊겨도 녹화본을 찾을 수 있게 (lifespan)
-                q("UPDATE jobs SET filepath=? WHERE id=?", (orig, jid))
-            compress_turn(jid, platform_of(job["url"]), dl)  # 다운로드 칸 비우고 압축 칸 기다림
-        encoded = bool(streamed)  # 실제로 압축했는지 (mp4 로 정리만 한 건 압축 아님)
-        if streamed and is_live:  # 녹화하면서 압축한 파일(MPEG-TS) → 재생 잘 되는 mp4 로 (영상은 복사라 빠름, 제목·날짜 태그)
-            path, _ = compress(orig, dur, s | {"codec": "copy", "src_codec": s["codec"]}, jid, force=True, tags=tags)
-            hw = streamed
-        elif streamed:
-            hw = streamed  # 이미 압축됨
-        elif need:
-            # 호환성 프리셋은 목적이 H.264 변환이므로 용량이 커져도 결과 유지
+        dur = info.get("duration") or (probe_duration(orig) if is_live else 0)  # 생방송은 길이 정보가 없어 녹화 파일에서 읽음
+        if is_live:  # 녹화 파일(MPEG-TS) → 재생 잘 되는 mp4 로 (화질 그대로 옮겨 담기만)
+            q("UPDATE jobs SET filepath=? WHERE id=?", (orig, jid))  # 저장 중 재시작으로 끊겨도 녹화본을 찾을 수 있게 (lifespan)
+            ud = meta["upload_date"] or raw["upload_date"]
             try:
-                path, hw = compress(orig, dur, s, jid, force=s["quality"] == "compat", tags=tags, live=is_live)
-            except RuntimeError as e:  # 압축만 실패 → 받은 원본으로 완료 (예전엔 '오류' → 점검이 다시 받고 또 실패하기를 반복)
+                path = remux(orig, dur, jid, {"title": info.get("title"), "artist": meta["channel"], "date": f"{ud[:4]}-{ud[4:6]}-{ud[6:]}",
+                                              "synopsis": meta["description"], "description": meta["description"]})
+            except RuntimeError as e:  # 저장만 실패 → 녹화 파일 그대로 완료 (대부분 플레이어에서 재생됨)
                 if jid in CANCEL:
                     raise
-                log(f"압축 실패 → 원본 그대로 저장 (인코딩 가능): {info.get('title')} — {str(e)[-120:]}")
-                meta["compress_error"] = str(e)[-300:]
-                path, hw = orig, None
-            encoded = hw is not None
-            if is_live and not encoded:  # 압축본이 오히려 크면(이미 효율 좋은 방송) · 압축 실패 → 화질 그대로 mp4 로만 정리
-                log(f"압축해도 작아지지 않아 원본 화질 유지: {info.get('title')}")
-                path, hw = compress(orig, dur, s | {"codec": "copy"}, jid, force=True, tags=tags)
-        elif is_live:  # 원본 화질 유지하면서 재생 가능한 mp4 로 변환
-            path, hw = compress(orig, dur, s | {"codec": "copy"}, jid, force=True, tags=tags)
+                log(f"{info.get('title')} — {str(e)[-150:]}")
         meta["size"] = os.path.getsize(path)
         bad, broken = check_file(path, None if is_live else info.get("duration"))
         if bad and broken and not is_live:  # 열리지 않는 파일은 지우고(남겨 두면 다음에 '이미 받은 파일'로 건너뜀) 조금 뒤 다시
@@ -1143,8 +869,6 @@ def run_job(job, s, dl=None):
                 step()
             except Exception as e:
                 log(f"{what} 저장 실패: {str(e)[:80]}")
-        if encoded:
-            meta["compressed"] = {"codec": s["codec"], "crf": s["crf"], "preset": s["preset"], "encoder": HW_NAME[hw]}
         for f in keep_files(job["filepath"]):  # 다시 받기 성공 → 비켜 둔 예전 파일 정리
             os.remove(f)
         q("UPDATE jobs SET status='done', progress=100, filepath=?, title=?, meta=?, finished=? WHERE id=?",
@@ -1170,12 +894,12 @@ def run_job(job, s, dl=None):
               (old, None if jid in CANCEL else f"다시 받기 실패 → 기존 파일 그대로 보존: {msg}"[:500], time.time(), jid))
             log(f"다시 받기 {'취소' if jid in CANCEL else '실패'} → 기존 파일 그대로 보존: {job['title']}")
         elif jid in CANCEL and info and orig and os.path.isfile(orig):
-            # 다 받고 압축하던 중 취소 (녹화하면서 압축한 녹화의 mp4 정리 중 포함 — 예전엔 이때 취소하면 녹화본을 지웠음) → 압축만 멈추고 받은 원본으로 완료 (받기는 끝났으니 버리지 않음)
+            # 녹화를 mp4 로 저장하던 중 취소 → 저장만 멈추고 녹화 파일 그대로 완료 (녹화는 끝났으니 버리지 않음)
             for f in keep_files(job["filepath"]):
                 os.remove(f)
             q("UPDATE jobs SET status='done', progress=100, filepath=?, title=?, meta=?, error=NULL, finished=? WHERE id=?",
               (orig, info.get("title"), json.dumps(meta | {"size": os.path.getsize(orig)}, ensure_ascii=False), time.time(), jid))
-            log(f"압축 취소 → 받은 원본 그대로 저장: {job['title']}")
+            log(f"저장 취소 → 녹화 파일 그대로 둠: {job['title']}")
         elif jid in CANCEL:
             q("UPDATE jobs SET status='cancelled', error=NULL WHERE id=?", (jid,))
             cleanup_partial(job["video_id"], s)
@@ -1197,7 +921,7 @@ def run_job(job, s, dl=None):
         elif job["live"] and NOT_LIVE_RE.search(msg) and (job["retries"] or 0) < 6 and not keep_partial(job["video_id"], s, dry=True):
             # 위에서 방송이 꺼진 걸 확인함: 방송이 끝났는데 치지직 API 가 몇 초 늦게 '방송 중'으로 알려 줘 만든 이어 녹화 조각 · 끝난 뒤 시작한 녹화
             # → 녹화한 게 없으니 오류 카드 대신 목록에서 빼고, 앞 조각을 방송 끝으로 (끊김 표시 지우고 자동 합치기)
-            # (예전엔 압축할 녹화 옆에 '방송 중이 아님' 오류 카드가 남고, 조각 자동 합치기도 안 됐음)
+            # (예전엔 오류 카드가 남고, 조각 자동 합치기도 안 됐음)
             q("DELETE FROM jobs WHERE id=?", (jid,))
             base, n = part_of(job["video_id"])
             if n > 1 and (prev := q("SELECT * FROM jobs WHERE video_id=?", (base if n == 2 else f"{base}-p{n - 1}",))):
@@ -1219,9 +943,9 @@ def run_job(job, s, dl=None):
             # 보존했으면 '완료'로 (오류로 두면 점검이 다시 받기로 같은 방송을 처음부터 또 녹화함). 끊긴 표시는 cut 으로
             kept = keep_partial(job["video_id"], s) if job["live"] else None
             ended = kept and not live_now(job)
-            if kept:  # 방송이 끝나서 끊긴 것(정상 종료) · 방송 중에 끊긴 조각 둘 다 설정대로 정리 (압축 · mp4 · 썸네일)
+            if kept:  # 방송이 끝나서 끊긴 것(정상 종료) · 방송 중에 끊긴 조각 둘 다 mp4 로 정리 (썸네일도)
                 # (예전엔 방송 중에 끊긴 조각은 MPEG-TS 원본 그대로 남아, 마지막 조각과 형식이 달라 자동 합치기도 안 됐음)
-                kept = finish_kept(job, kept, s, dl)
+                kept = finish_kept(job, kept)
             # 보존한 녹화의 오류 문구는 영상 정보 창에만 (확인한 오류로 → 카드·상태 화면에 빨간 오류로 안 뜸). 방송이 이어지면 새 파일로 이어서 녹화
             q("UPDATE jobs SET status=?, error=?, err_seen=?, filepath=COALESCE(?, filepath), finished=? WHERE id=?",
               ("done" if kept else "error", None if ended else msg[:500], int(bool(kept)), kept, time.time(), jid))
@@ -1230,8 +954,6 @@ def run_job(job, s, dl=None):
     finally:
         finished.append(True)
         ACTIVE.discard(jid)
-        GPU_LIVE.pop(jid, None)
-        compress_done(jid)
         LIVE.pop(jid, None)
         CANCEL.discard(jid)
 
@@ -1257,7 +979,7 @@ def watch_size(jid, d, name, stop, live=True):
                 continue
             hist.append((time.time(), got))  # 이어받기면 처음 받은 양이 커서 첫 측정만으로는 속도를 안 셈
             speed = max(got - hist[0][1], 0) / (hist[-1][0] - hist[0][0]) if len(hist) > 1 and hist[-1][0] > hist[0][0] else None
-            if stop:  # 녹화가 끝나 압축이 시작됐으면 '녹화 중'으로 덮어쓰지 않음 (예전엔 완료까지 '녹화 중'으로 멈춰 보였음)
+            if stop:  # 녹화가 끝나 저장이 시작됐으면 '녹화 중'으로 덮어쓰지 않음 (예전엔 완료까지 '녹화 중'으로 멈춰 보였음)
                 break
             LIVE[jid] = {"status": status, "bytes": got, "speed": speed, "total": total,
                          "eta": int((total - got) / speed) if total and speed else None,
@@ -1302,39 +1024,6 @@ def stall_check(jid, size, st):
     st["acted"] = 1
 
 
-def watch_stream(jid, prog, duration, stop, live=False, enc=None):
-    """받으면서(녹화하면서) 압축: ffmpeg -progress 파일(key=value 가 계속 덧붙음)의 마지막 값으로 진행률·남은 시간 표시.
-    bytes/speed 는 디스크에 쓴 압축본 기준 (받는 원본 양이 아님). 생방송은 끝을 몰라 녹화한 양·속도만"""
-    t0, st, prev = time.time(), {}, None
-    while not stop:
-        try:
-            with open(prog, "rb") as f:
-                f.seek(max(0, os.path.getsize(prog) - 2048))
-                kv = dict(line.split("=", 1) for line in f.read().decode(errors="replace").split("\n") if "=" in line)
-            done = int(kv["out_time_us"]) / 1e6 if kv.get("out_time_us", "").isdigit() else 0
-            size, el = int(kv["total_size"]) if kv.get("total_size", "").isdigit() else 0, time.time() - t0
-            if stop:
-                break
-            # 속도 = 직전 3초 동안 늘어난 양 (예전엔 시작부터 평균이라 측정이 다시 시작되면 초당 수백 GB 같은 값이 나왔음)
-            speed = (size - prev[0]) / (time.time() - prev[1]) if prev and size >= prev[0] and time.time() > prev[1] else None
-            prev = (size, time.time())
-            LIVE[jid] = {"status": "recording" if live else "downloading", "streaming": True, "encoder": enc, "bytes": size, "speed": speed,
-                         "progress": min(done / duration * 100, 100) if duration else 0,
-                         "eta": int((duration - done) * el / done) if duration and done > 0 else None}
-            if live:
-                stall_check(jid, size, st)
-        except OSError:
-            if live:  # 진행 기록 파일을 못 읽어도(ffmpeg 가 멈춰 안 씀 등) 멈춤 감시는 계속
-                stall_check(jid, st.get("size", 0), st)
-        except Exception as e:  # DB 잠김 등 — 예전엔 여기서 스레드가 죽어 진행 표시 · 멈춤 감시가 같이 멈췄음
-            log(f"진행 확인 오류 (계속 확인): {str(e)[:100]}")
-        time.sleep(3)
-    try:
-        os.remove(prog)
-    except OSError:
-        pass
-
-
 def aria2_bits(path):
     """aria2c 제어 파일 → (조각 크기, 전체 바이트, 조각마다 받았는지 목록). 형식(aria2 문서 'Control File Format' v1, 빅엔디언):
     버전2 · 확장4 · 해시길이4 · 해시 · 조각크기4 · 전체8 · 업로드8 · 비트맵길이4 · 완료 조각 비트맵(앞 조각이 높은 비트)"""
@@ -1373,10 +1062,10 @@ def aria2_seek(path, duration, sec=12):
 
 def stop_recording(vid, now=False):
     """녹화 중인 ffmpeg 에 'q' 를 보내 정상 종료 → yt-dlp 가 녹화분을 저장·후처리함. 10초 안에 안 끝나면 강제 종료
-    (실제 사례: 녹화하면서 압축하는 ffmpeg 가 'q' 를 받고 쓰기만 멈춘 채 안 끝남 → 녹화 중으로 남아 한 번 더 눌러야 했음).
+    (실제 사례: ffmpeg 가 'q' 를 받고 쓰기만 멈춘 채 안 끝남 → 녹화 중으로 남아 한 번 더 눌러야 했음).
     녹화 파일은 MPEG-TS 라 강제로 끝내도 그때까지 녹화분은 그대로 → 끊긴 녹화처럼 보존. now = 바로 강제 종료"""
     for pid, cmd in procs(b"ffmpeg", vid):
-        if b"pipe:1" not in cmd:  # -progress pipe:1 은 녹화 끝난 뒤 압축하는 ffmpeg (녹화하면서 압축은 -progress 파일)
+        if b"pipe:1" not in cmd:  # -progress pipe:1 은 녹화가 끝난 뒤 mp4 로 저장하는 ffmpeg (녹화 중인 것만 멈춤)
             try:
                 if now:
                     os.kill(pid, 9)
@@ -1415,12 +1104,8 @@ def procs(exe, vid):
 
 
 def sweep_temp():
-    """강제 종료/정전으로 /downloads 에 남은 압축 임시파일(.compressing.*)을 지운다.
-
-    compress() 는 base+'.compressing.mp4' 에 쓰다가 완성되면 rename 하는데,
-    도중에 죽으면 그 파일이 그대로 남는다. cleanup_partial 은 video_id 가 있는
-    작업만 다루므로, 시작할 때 폴더 전체를 한 번 훑는다.
-    """
+    """강제 종료/정전으로 남은 임시파일을 지운다: mp4 로 저장하던 것(.saving.*) · 조각 합치던 것(.merging.*) · 예전 버전의 압축 임시파일(.compressing.*).
+    cleanup_partial 은 video_id 가 있는 작업만 다루므로, 시작할 때 폴더 전체를 한 번 훑는다."""
     s, roots = settings(), {OUT}  # 다운로드 폴더 + 절대 경로로 정한 저장 위치(/volume1/… 등)도
     for f in {s["folder"], s["youtube_folder"], s["chzzk_folder"]} | {r["folder"] or "" for r in q("SELECT folder FROM subs")}:
         try:
@@ -1428,15 +1113,15 @@ def sweep_temp():
         except ValueError:
             pass
     n = 0
-    for f in {f for root in roots for pat in ("*.compressing.*", "*.merging.*")
-                          for f in glob.glob(os.path.join(glob.escape(root), "**", pat), recursive=True)}:  # 압축·조각 합치기 임시 파일
+    for f in {f for root in roots for pat in ("*.saving.*", "*.compressing.*", "*.merging.*")
+                          for f in glob.glob(os.path.join(glob.escape(root), "**", pat), recursive=True)}:
         try:
             os.remove(f)
             n += 1
         except OSError as e:
             log(f"임시파일 삭제 실패 {f}: {e}")
     if n:
-        log(f"압축 임시파일 {n}개 정리")
+        log(f"임시파일 {n}개 정리")
     for f in glob.glob("/tmp/cookies-*.txt") + glob.glob("/tmp/progress-*.txt"):  # 지난번 실행의 쿠키 복사본(계정 정보)·진행 기록
         os.remove(f)
 
@@ -1445,7 +1130,7 @@ def cleanup_partial(vid, s):
     """취소된 다운로드/녹화의 조각 파일(.part/.ytdl) 정리. 완성된 영상이 없으면 딸린 파일(썸네일·자막·nfo)도 삭제."""
     files = [f for f in glob.glob(os.path.join(glob.escape(safe_dir(s["folder"])), "**", f"*{glob.escape(f'[{vid}]')}*"),
                                   recursive=True) if os.path.isfile(f) and not f.endswith(".keep")]  # 영상별 폴더 이름에도 [ID] 가 있어 폴더는 제외, 다시 받기로 비켜 둔 파일 제외
-    partial = [f for f in files if ".part" in f or ".compressing." in f or f.endswith(".ytdl")]
+    partial = [f for f in files if ".part" in f or ".saving." in f or f.endswith(".ytdl")]
     if not any(f.endswith((".mkv", ".mp4", ".webm")) for f in files if f not in partial):
         partial = files
     for f in partial:
@@ -1475,53 +1160,8 @@ def keep_partial(vid, s, dry=False):
     return None
 
 
-COMPRESSING = {}  # 다 받고 압축 단계인 job → 플랫폼. 다운로드 개수에서 빠지고(다음 다운로드 시작) 압축 개수로 셈
-COMP_RUN = set()  # 그중 실제로 압축 중인 job
-COMP_LOCK = threading.Lock()
-
-
-def compress_turn(jid, p, dl=None):
-    """다운로드 칸을 비우고(dl 신호 → 작업 스레드가 다음 영상을 받기 시작) 이 플랫폼의 압축 칸이 날 때까지 기다림.
-    예전엔 압축이 끝나야 다음 다운로드가 시작됐음 (다운로드 개수 = 압축 개수)"""
-    with COMP_LOCK:
-        COMPRESSING[jid] = p
-    if dl:
-        dl.set()
-    LIVE[jid] = {"status": "compressing", "progress": 0, "waiting": True}
-    told, t0 = False, time.time()
-    while True:
-        # 부하 보호는 최대 30분만 (CPU 로 녹화하면서 압축하는 생방송이 계속 돌면 늘 95% 이상이라 영원히 미뤄졌음)
-        if busy := overloaded() and time.time() - t0 < 1800:  # 부하가 높으면 새 압축은 잠시 대기 (이미 압축 중인 건 그대로)
-            if not told:
-                log(f"CPU · 그래픽카드 부하가 높아 압축을 잠시 미룸 (녹화 우선): {job_col(jid, 'title')}")
-                told = True
-        with COMP_LOCK:
-            if not busy and sum(COMPRESSING.get(j) == p for j in COMP_RUN) < int(settings()[("chzzk_" if p == "chzzk" else "") + "compress_concurrency"]):
-                COMP_RUN.add(jid)
-                LIVE[jid] = {"status": "compressing", "progress": 0}
-                return
-        if jid in CANCEL:
-            raise yt_dlp.utils.DownloadCancelled("사용자가 취소함")
-        time.sleep(2)
-
-
-LOADS = collections.deque(maxlen=3)  # 최근 3분 부하 (1분마다)
-WD_CPU = [0, 0]  # 감시자용 CPU 사용률 기준점 (상태 화면 것과 따로 — 같이 쓰면 사용률 계산이 서로 꼬임)
-
-
-def overloaded():
-    """CPU 또는 그래픽카드 압축기가 3분째 95% 이상이고 생방송을 녹화 중이면 True → 새 압축은 잠시 기다림 (녹화에 자원 양보)"""
-    return len(LOADS) == 3 and all(l["cpu"] >= 95 or any(g["enc"] >= 95 for g in l["gpus"]) for l in LOADS) and live_recording() > 0
-
-
-def compress_done(jid):
-    with COMP_LOCK:  # claim · compress_turn 이 도는 중에 바꾸면 'changed size during iteration' 오류
-        COMP_RUN.discard(jid)
-        COMPRESSING.pop(jid, None)
-
-
 STOPPED = set()  # 사용자가 "녹화 중지"한 job → 이어서 녹화 안 함
-MERGE_AFTER = set()  # 방송이 끝났는데 마지막 조각을 아직 압축 중 → 압축이 끝나면 자동 합치기
+MERGE_AFTER = set()  # 방송이 끝났는데 마지막 조각을 아직 저장 중 → 저장이 끝나면 자동 합치기
 RETRY_LIVE = set()  # 방송 시작 직후라 같은 작업을 다시 녹화하기로 한 job → 이어서 녹화(새 파일) 안 함
 
 
@@ -1549,7 +1189,7 @@ def live_now(job):
 
 
 def live_ended(job):
-    """방송 끝 + 여러 조각 → 한 파일로 (이 조각을 압축 중이면 끝난 뒤에)"""
+    """방송 끝 + 여러 조각 → 한 파일로 (이 조각을 저장 중이면 끝난 뒤에)"""
     if part_of(job["video_id"])[1] > 1 and settings()["auto_merge"] == "1":
         if job_col(job["id"], "status") == "downloading":
             MERGE_AFTER.add(job["id"])
@@ -1603,33 +1243,17 @@ def job_col(jid, col):
     return (q(f"SELECT {col} FROM jobs WHERE id=?", (jid,)) or [{}])[0].get(col)
 
 
-FF_CODEC = {"h264": "h264", "h265": "hevc", "av1": "av1"}  # 설정 코덱 → ffprobe 코덱 이름
-
-
 def video_codec(path):
     return next((c for t, c, *_ in probe_streams(path)[0] if t == "video"), None)
 
 
-def same_codec(path, codec):
-    """파일의 영상 코덱이 설정 코덱(h264 · h265 · av1)과 같은지"""
-    return video_codec(path) == FF_CODEC.get(codec)
-
-
-def finish_kept(job, path, s, dl=None):
-    """방송이 끝나 오류로 멈춘 녹화(보존한 MPEG-TS) → 정상 종료와 같게 정리: 설정대로 압축(녹화하면서 이미 압축했으면 mp4 로만)
-    · 썸네일 · 크기/길이 기록. 실패하면 보존한 파일 그대로 → 그 경로"""
+def finish_kept(job, path):
+    """끊긴 녹화(보존한 MPEG-TS) → 정상 종료와 같게 정리: mp4 로 옮겨 담기 · 썸네일 · 크기/길이 기록. 실패하면 보존한 파일 그대로 → 그 경로"""
     if path.endswith(".part"):  # 이름을 못 바꾼 채 보존한 파일(잠김)은 건드리지 않음
         return path
     try:
         dur = probe_duration(path)
-        vc = video_codec(path)
-        enc = s["codec"] in FF_CODEC and vc != FF_CODEC[s["codec"]]
-        tags = {"title": job["title"]}
-        if enc:
-            compress_turn(job["id"], platform_of(job["url"]), dl)
-            out, hw = compress(path, dur, s, job["id"], tags=tags, live=True)
-        if not enc or hw is None:  # 압축 안 함 · 압축해도 안 작아짐 → 화질 그대로 mp4 로만
-            out, _ = compress(path, dur, s | {"codec": "copy", "src_codec": "h265" if vc == "hevc" else vc}, job["id"], force=True, tags=tags)
+        out = remux(path, dur, job["id"], {"title": job["title"]})
         meta = json.loads(job_col(job["id"], "meta") or "{}")
         q("UPDATE jobs SET meta=? WHERE id=?", (json.dumps(meta | {"size": os.path.getsize(out), "duration": dur}, ensure_ascii=False), job["id"]))
         frame_thumb(out, dur)
@@ -1639,25 +1263,28 @@ def finish_kept(job, path, s, dl=None):
         return path
 
 
+SAVING = set()  # 재시작 뒤 mp4 로 저장 중인 '완료' 녹화 (화면에 진행률 표시 · 그동안 삭제 막기)
+
+
 def finish_resumed(jid):
-    """재시작으로 끊긴 녹화 조각을 설정대로 정리 (압축 · mp4). 그동안 화면엔 '인코딩 중'"""
+    """재시작으로 끊긴 녹화를 mp4 로 정리. 그동안 화면엔 '저장 중'"""
     j = q("SELECT * FROM jobs WHERE id=?", (jid,))
     if not j or not j[0]["filepath"]:
         return
-    RECOMP.add(jid)
+    SAVING.add(jid)
     try:
-        out = finish_kept(j[0], j[0]["filepath"], job_settings(j[0]))
+        out = finish_kept(j[0], j[0]["filepath"])
         q("UPDATE jobs SET filepath=? WHERE id=?", (out, jid))
     finally:
-        compress_done(jid)
-        RECOMP.discard(jid)
+        SAVING.discard(jid)
         LIVE.pop(jid, None)
+        CANCEL.discard(jid)
 
 
 def auto_merge(job):
     try:
         merge_parts(job["id"])
-    except Exception as e:  # 형식이 다른 조각·오류 조각이 있으면 그대로 두고 알림 (영상 정보 창에서 직접 합치기 가능)
+    except Exception as e:  # 형식이 다른 조각·오류 조각이 있으면 그대로 두고 알림
         log(f"방송 끝 → 녹화 조각 자동 합치기 안 함: {job['title']} — {getattr(e, 'detail', e)}")
 
 
@@ -1679,8 +1306,7 @@ def claim(live, yt, cz):
     """대기 중인 작업 하나 가져오기. yt/cz = 유튜브/치지직 각각 동시에 돌릴 수 있는 최대 개수 (0 이면 그 플랫폼은 안 가져옴)
     개수 확인과 가져오기가 한 문장이라 여러 스레드가 동시에 불러도 한도를 넘지 않음"""
     cz_sql = "url LIKE '%chzzk.naver.com%'"
-    # 압축 단계(COMPRESSING)는 다운로드 개수에서 뺌 → 압축 중에도 다음 영상을 받음
-    running = f"(SELECT COUNT(*) FROM jobs WHERE status='downloading' AND COALESCE(live,0)=? AND id NOT IN ({','.join(map(str, COMPRESSING.copy())) or 0}) AND {{}})"
+    running = "(SELECT COUNT(*) FROM jobs WHERE status='downloading' AND COALESCE(live,0)=? AND {})"
     r = q(f"""UPDATE jobs SET status='downloading', error=NULL, err_seen=0, started={time.time()}, cut=NULL WHERE id=(
              SELECT id FROM jobs WHERE status='queued' AND COALESCE(live,0)=? AND COALESCE(retry_at,0) <= {time.time()}
                AND (({cz_sql} AND {running.format(cz_sql)} < ?) OR (NOT {cz_sql} AND {running.format('NOT ' + cz_sql)} < ?))
@@ -1719,46 +1345,12 @@ def worker(slot, live=0):
     forever(f"{'라이브 녹화' if live else '다운로드'} {slot + 1}", lambda: worker_step(slot, live))
 
 
-QC_LOCK = threading.Lock()  # 품질 검사는 한 번에 하나 (CPU 를 조금만)
-
-
-def quality_check(jid):
-    """끝난 녹화에서 화면이 멈춘 구간 · 소리가 없는 구간(10초 이상)을 찾아 영상 정보에 기록. 끊김 기록에 안 잡히는 품질 문제용.
-    화면은 참조 프레임만 작게 풀어서(빠름), 소리는 전부. 낮은 우선순위라 녹화 · 다운로드에 영향 적음. 실패해도 무시"""
-    with QC_LOCK:
-        j = q("SELECT filepath, title FROM jobs WHERE id=? AND status='done'", (jid,))
-        if not j or not j[0]["filepath"] or not os.path.isfile(j[0]["filepath"]):
-            return
-        try:
-            # 참조 프레임만 풀고 작게 줄여 봄 (빠름). 예전엔 키프레임만 봐서, 키프레임 간격이 긴 영상(H.265 압축본 등)의 거의 정지된
-            # 화면(토크 방송)을 '화면 멈춤'으로 잘못 보고 실제 멈춘 시각도 틀렸음 (실측: 오탐 12번 → 0번, 1080p60 이 실시간의 약 12배 속도)
-            r = subprocess.run(["nice", "-n", "19", "ffmpeg", "-hide_banner", "-nostats", "-threads", "2", "-skip_frame", "noref", "-i", j[0]["filepath"],
-                                "-map", "0:v:0?", "-map", "0:a:0?", "-vf", "scale=320:-2,freezedetect=n=0.003:d=10", "-af", "silencedetect=n=-50dB:d=10",
-                                "-f", "null", "-"], capture_output=True, text=True, timeout=6 * 3600)
-        except (OSError, subprocess.SubprocessError) as e:
-            log(f"녹화 품질 검사 실패: {j[0]['title']} — {e}")
-            return
-        total = probe_duration(j[0]["filepath"])
-
-        def pick(a, b):  # 시작 · 길이 쌍. 파일 끝까지 이어진 구간은 ffmpeg 가 길이를 안 적음 → 끝까지로
-            st, du = re.findall(rf"{a}: ([\d.]+)", r.stderr), re.findall(rf"{b}: ([\d.]+)", r.stderr)
-            return [[round(float(x)), round(float(du[i]) if i < len(du) else max(total - float(x), 0))] for i, x in enumerate(st)][:50]
-        qc = {"freeze": pick("freeze_start", "freeze_duration"), "silence": pick("silence_start", "silence_duration"), "t": time.time()}
-        row = q("SELECT meta FROM jobs WHERE id=?", (jid,))
-        if row:
-            q("UPDATE jobs SET meta=? WHERE id=?", (json.dumps(json.loads(row[0]["meta"] or "{}") | {"qc": qc}, ensure_ascii=False), jid))
-        if qc["freeze"] or qc["silence"]:
-            log(f"녹화 품질 검사: 화면 멈춤 {len(qc['freeze'])}번 · 무음 {len(qc['silence'])}번 — {j[0]['title']} (영상 정보에서 확인)")
-
-
 def job_thread(job, s, dl):
     try:
         run_job(job, s, dl)
         if job["id"] in MERGE_AFTER:
             MERGE_AFTER.discard(job["id"])
             auto_merge(job)
-        if job["live"]:  # 끝난 녹화 품질 검사 (백그라운드). 합쳐져 없어진 조각이면 그냥 끝남 — 합친 파일은 합치기가 따로 검사
-            threading.Thread(target=quality_check, args=(job["id"],), daemon=True).start()
     except Exception as e:  # 예상 못 한 오류로 이 영상이 '다운로드 중'으로 멈춰 있지 않게
         q("UPDATE jobs SET status='error', error=?, finished=? WHERE id=? AND status='downloading'",
           (f"내부 오류: {e}"[:500], time.time(), job["id"]))
@@ -1781,11 +1373,6 @@ def worker_step(slot, live):
         else:
             yt, cz = min(int(s["concurrency"]), MAX_PARALLEL), min(int(s["chzzk_concurrency"]), MAX_PARALLEL)
         yt = yt if yt_ok else 0
-        if not live:  # 압축 대기가 압축 개수의 2배를 넘으면 그 플랫폼은 새로 받지 않음 (생방송 녹화는 쉬지 않음)
-            # 인코딩(RECOMP)은 새로 받은 원본이 아니라 빼고 셈 — 예전엔 100개를 인코딩으로 걸면 끝날 때까지 새 다운로드가 멈췄음
-            waiting = [p for j, p in COMPRESSING.copy().items() if j not in COMP_RUN and j not in RECOMP]
-            yt = 0 if waiting.count("youtube") >= 2 * int(s["compress_concurrency"]) else yt
-            cz = 0 if waiting.count("chzzk") >= 2 * int(s["chzzk_compress_concurrency"]) else cz
         job = claim(live, yt, cz)
         if not job:
             time.sleep(5)
@@ -1796,11 +1383,11 @@ def worker_step(slot, live):
                 q("UPDATE jobs SET status='queued' WHERE id=?", (job["id"],))
                 time.sleep(60)
                 continue
-            # 받기는 따로 스레드에서. 다 받고 압축 단계로 넘어가면(또는 끝나면) dl 신호 → 이 스레드는 다음 영상을 받으러 감
+            # 받기는 따로 스레드에서 (진단 파일에 작업마다 스레드가 보임). 끝나면 dl 신호 → 이 스레드는 다음 영상을 받으러 감
             dl = threading.Event()
             threading.Thread(target=job_thread, args=(job, s, dl), daemon=True, name=f"작업 #{job['id']}").start()  # 진단 파일에서 어느 영상인지
             dl.wait()
-            if live:  # 녹화가 끝나면 압축을 기다리지 않고 바로 이어서 녹화
+            if live:  # 녹화가 끝남 → 방송이 이어지면 바로 이어서 녹화
                 continue_live(job)
         except Exception as e:  # 예상 못 한 오류로 스레드가 다시 시작돼도 이 영상이 '다운로드 중'으로 멈춰 있지 않게
             q("UPDATE jobs SET status='error', error=?, finished=? WHERE id=? AND status='downloading'",
@@ -1993,12 +1580,9 @@ def scheduler():
 def recording(cid):
     """이 채널을 녹화 중(대기 포함)이거나 방금(1분 안) 녹화가 끝나 이어서 녹화할 참이면 True → 새 녹화를 또 만들지 않음.
     예전엔 방송 중 제목을 바꾸는 등으로 방송 ID 가 바뀌면 같은 방송을 새 녹화(새 폴더)로 또 받았음"""
-    # 압축 단계(녹화는 끝남)는 빼야 함 — 예전엔 끝난 방송을 압축하는 동안(몇십 분) 새로 시작한 방송을 녹화하지 않았음
     url = f"https://chzzk.naver.com/live/{cid}"
-    # 방금 녹화가 끝남 = 녹화 자체가 끝난 시각 (예전엔 작업 완료 시각이라, 녹화 후 압축이 끝난 직후 1분 동안 새 방송을 늦게 잡았음)
     return REC_END.get(url, 0) > time.time() - 60 or bool(q(
-        f"""SELECT 1 FROM jobs WHERE url=? AND live=1 AND id NOT IN ({','.join(map(str, COMPRESSING.copy())) or 0})
-            AND status IN ('queued','downloading') LIMIT 1""", (url,)))
+        "SELECT 1 FROM jobs WHERE url=? AND live=1 AND status IN ('queued','downloading') LIMIT 1", (url,)))
 
 
 KILLED = set()  # 감시자가 멈춰서 정리한 작업 → 오류를 일시적 오류로 (조금 뒤 다시 · 녹화는 이어서)
@@ -2038,10 +1622,9 @@ def snapshot(why):
 
 
 def watchdog_step():
-    """1분마다 '받는 중' 작업 전부 확인: 진행(받은 양 · 압축 %)이 정해진 시간 동안 전혀 안 바뀌면 그 작업의 ffmpeg · aria2c 를 끝냄
+    """1분마다 '받는 중' 작업 전부 확인: 진행(받은 양 · 저장 %)이 정해진 시간 동안 전혀 안 바뀌면 그 작업의 ffmpeg · aria2c 를 끝냄
     → 생방송은 녹화분 보존 + 이어서 녹화, 다운로드는 조금 뒤 다시 받기 (작업별 감시가 어떤 이유로든 죽어도 살아남)
     스레드가 사라진 채 '받는 중'으로 남은 작업은 대기열로 되돌림"""
-    LOADS.append(load(WD_CPU))  # 부하 보호용 (1분마다)
     prune_logs()  # 오래 켜 두면 로그가 LOG_DAYS 넘게 쌓였음 (예전엔 시작할 때만 정리)
     if STATE.get("restart_after") and not live_recording():
         log("녹화가 모두 끝나 업데이트(재시작)합니다")
@@ -2050,11 +1633,11 @@ def watchdog_step():
     rows = q("SELECT id, video_id, title, live FROM jobs WHERE status='downloading'")
     for r in rows:
         jid, st = r["id"], LIVE.get(r["id"], {})
-        if st.get("waiting") or jid in MERGING:  # 압축 차례를 기다리는 중은 정상
+        if jid in MERGING:
             WD.pop(jid, None)
             continue
         sig = (st.get("status"), st.get("bytes"), round(st.get("progress") or 0, 1), jid in ACTIVE)
-        kind = "compress" if st.get("status") == "compressing" else "live" if r["live"] else "download"
+        kind = "save" if st.get("status") == "saving" else "live" if r["live"] else "download"
         if kind != "live":  # 다 받은 뒤 후처리(큰 파일 mp4 정리 · 자막 넣기 등)는 진행 표시가 없음 → ffmpeg 가 CPU 를 쓰고 있으면 진행 중
             # (예전엔 30GB 넘는 영상의 mp4 정리가 20분을 넘겨 '멈춤'으로 강제 종료 → 처음부터 다시 받기를 반복했음)
             t, t0 = cpu_ticks(r["video_id"]), WD_TICKS.get(jid)
@@ -2089,12 +1672,22 @@ def watchdog_step():
     time.sleep(60)
 
 
+WATCH_ERR = set()  # 방송 확인이 실패하고 있는 치지직 구독
+
+
 def chzzk_watch_step():
     """구독한 치지직 채널(생방송 체크)의 방송 시작을 10초마다 확인 → 바로 녹화.
     방송 상태 API 하나만 부르는 가벼운 요청이라 유튜브 같은 차단 걱정 없음"""
     for sub in q("SELECT id, url, name FROM subs WHERE enabled=1 AND url LIKE '%chzzk.naver.com%' AND kinds LIKE '%streams%'"):
-        if (m := CHZZK_CH_RE.match(sub["url"].strip())) and not recording(m.group(1)) and add_entries(chzzk_live(m.group(1)), "streams", sub["id"]):
-            log(f"치지직 방송 시작 → 녹화: {sub['name']}")
+        try:  # 채널 하나의 확인이 실패해도(없어진 채널 404 · 잠깐 끊긴 네트워크) 나머지 채널은 계속 감시
+            # (예전엔 여기서 멈추고 30초 뒤 처음부터 다시 → 목록에서 그 채널 뒤에 있는 채널은 방송을 시작해도 녹화가 안 됐음)
+            if (m := CHZZK_CH_RE.match(sub["url"].strip())) and not recording(m.group(1)) and add_entries(chzzk_live(m.group(1)), "streams", sub["id"]):
+                log(f"치지직 방송 시작 → 녹화: {sub['name']}")
+            WATCH_ERR.discard(sub["id"])
+        except Exception as e:
+            if sub["id"] not in WATCH_ERR:  # 같은 문구를 10초마다 남기지 않게 처음 한 번만
+                log(f"치지직 방송 확인 실패 (다른 채널은 계속 감시): {sub['name']} — {str(e)[:100]}")
+            WATCH_ERR.add(sub["id"])
     time.sleep(CHZZK_LIVE_SEC)
 
 
@@ -2170,14 +1763,13 @@ def start(name, f, *args):
 async def lifespan(app):
     os.makedirs(CONFIG, exist_ok=True)
     init_db()
-    redo = {}  # 녹화는 끝나고 압축을 기다리던 녹화 → 재시작 후 같은 화질로 이어서 압축
+    tidy = []  # 녹화는 끝나고 mp4 로 저장하던 중 재시작됨 → 다시 저장
     resume_live = []  # 재시작으로 끊긴 녹화 → 이어서 녹화할 것
     for j in q("SELECT * FROM jobs WHERE status='downloading' AND live=1"):
-        if j["filepath"] and os.path.isfile(j["filepath"]):  # 녹화는 끝나고 압축을 기다리던 중 → 녹화본으로 완료 후 다시 압축 차례로
+        if j["filepath"] and os.path.isfile(j["filepath"]):  # 녹화는 끝남 → 녹화본으로 완료, mp4 저장만 다시
             q("UPDATE jobs SET status='done', finished=? WHERE id=?", (time.time(), j["id"]))
-            if (qu := job_settings(j)["quality"]) in QUALITY:
-                redo.setdefault(qu, []).append(j["id"])
-            log(f"재시작으로 끊긴 녹화 압축 → 이어서 압축: {j['title']}")
+            tidy.append(j["id"])
+            log(f"재시작으로 끊긴 녹화 저장 → 다시 저장: {j['title']}")
         elif kept := keep_partial(j["video_id"], job_settings(j)):
             # 재시작으로 끊긴 녹화: 그때까지 녹화분은 그 작업의 '완료' 파일로 (끊김 표시), 방송이 이어지면 새 조각(-p2…)으로 이어서 녹화
             # (예전엔 같은 작업이 처음부터 다시 녹화해서, 재시작 전 녹화분이 목록에서 빠진 채 폴더에만 남았음 → 합치기 · 삭제에서도 빠짐)
@@ -2185,11 +1777,9 @@ async def lifespan(app):
             resume_live.append(j)
             log(f"재시작으로 끊긴 녹화 → 녹화분 보존, 이어서 녹화: {j['title']}")
     q("UPDATE jobs SET status='queued' WHERE status='downloading'")  # 재시작 시 중단된 작업 복구
-    sweep_temp()  # 강제 종료/취소로 남은 압축 임시파일 정리
+    sweep_temp()  # 강제 종료/취소로 남은 임시파일 정리
     VERSIONS.update(versions())
-    detect_hw()
     tune_defaults()
-    threading.Thread(target=gpu_bench, daemon=True).start()  # 시작을 늦추지 않게 뒤에서
     for i in range(MAX_PARALLEL * 2):  # 스레드는 공용, 플랫폼별 개수는 claim 에서 제한
         start(f"다운로드 {i + 1}", worker, i)
     for i in range(MAX_PARALLEL * 2):  # 유튜브·치지직 최대치만큼. 실제 개수는 claim 에서 설정값으로 제한
@@ -2198,9 +1788,9 @@ async def lifespan(app):
     start("치지직 방송 감시", forever, "치지직 방송 감시", chzzk_watch_step)
     start("작업 감시", forever, "작업 감시", watchdog_step)
     prune_logs()
-    for qu, ids in redo.items():
-        recompress(Recompress(ids=ids, quality=qu))
-    for j in resume_live:  # 방송이 아직이면 새 조각으로 (방송 확인이 느릴 수 있어 뒤에서) + 끊긴 조각은 설정대로 정리
+    for jid in tidy:
+        threading.Thread(target=finish_resumed, args=(jid,), daemon=True).start()
+    for j in resume_live:  # 방송이 아직이면 새 조각으로 (방송 확인이 느릴 수 있어 뒤에서) + 끊긴 조각은 mp4 로 정리
         threading.Thread(target=continue_live, args=(j,), daemon=True).start()
         threading.Thread(target=finish_resumed, args=(j["id"],), daemon=True).start()
     threading.Thread(target=backfill_nfo, daemon=True).start()
@@ -2215,9 +1805,83 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 
+# ── 문지기: 치튜브는 로그인 쿠키를 갖고 있고 서버 어느 폴더에나 저장할 수 있어, 화면을 여는 사람 = 그 권한을 가진 사람
+PASSWORD = os.environ.get("CHITUBE_PASSWORD", "")  # 비우면 비밀번호 없이 (집 안 네트워크에서만 쓸 때). 밖에서 접속하게 열어 둔다면 꼭 설정
+ALLOW_ORIGINS = {o.strip().lower() for o in os.environ.get("ALLOW_ORIGINS", "").split(",") if o.strip()}  # 주소를 바꿔 넘기는 리버스 프록시용 (예: tube.example.com). * = 검사 끔
+AUTH_COOKIE = "chitube=" + hmac.new(PASSWORD.encode(), b"chitube", hashlib.sha256).hexdigest()
+
+
+def cross_site(method, h, ws=False):
+    """다른 사이트가 내 브라우저를 시켜 보낸 요청이면 True (그 사이트를 열기만 해도 로그인 초기화 · 재시작 · 취소를 시키거나,
+    로그인용 브라우저 화면(웹소켓)에 붙어 로그인된 계정을 조작할 수 있었음). 읽기(GET)는 다른 사이트가 결과를 볼 수 없어 그대로.
+    브라우저가 아닌 호출(curl · 스크립트)은 Origin 이 없어 그대로 통과"""
+    if (method in ("GET", "HEAD", "OPTIONS") and not ws) or "*" in ALLOW_ORIGINS:
+        return False
+    if site := h.get("sec-fetch-site"):  # 브라우저가 직접 붙이는 값 (https · localhost 에서만 옴, 페이지가 못 바꿈)
+        return site not in ("same-origin", "none")
+    if (origin := h.get("origin")) is None:
+        return False
+    mine = {h.get("host", "").lower(), h.get("x-forwarded-host", "").split(",")[0].strip().lower()} | ALLOW_ORIGINS
+    return urllib.parse.urlsplit(origin).netloc.lower() not in mine - {""}
+
+
+def authed(h):
+    """비밀번호를 정했으면(CHITUBE_PASSWORD) 맞는 비밀번호(브라우저 기본 로그인 창, 아이디는 아무거나)나 그 뒤에 받은 쿠키가 있어야"""
+    if not PASSWORD:
+        return True
+    same = lambda a, b: hmac.compare_digest(a.encode(), b.encode())
+    if any(same(c.strip(), AUTH_COOKIE) for c in h.get("cookie", "").split(";")):
+        return True
+    try:
+        return same(base64.b64decode(h.get("authorization", "").removeprefix("Basic ")).decode().partition(":")[2], PASSWORD)
+    except ValueError:
+        return False
+
+
+class Guard:
+    """모든 요청(화면 · API · 로그인용 브라우저 웹소켓) 앞에서: 비밀번호 확인 → 다른 사이트가 시킨 요청 막기 → 보안 헤더 붙이기"""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        h = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
+        ws = scope["type"] == "websocket"
+        deny = None
+        if not authed(h):
+            deny = (401, "비밀번호가 필요합니다")
+            if h.get("authorization"):
+                await asyncio.sleep(1)  # 틀린 비밀번호를 빠르게 계속 넣어 보지 못하게
+        elif cross_site(scope.get("method", "GET"), h, ws):
+            deny = (403, "다른 사이트에서 보낸 요청이라 막았습니다 (리버스 프록시를 쓴다면 Host 헤더를 그대로 넘기거나 ALLOW_ORIGINS 에 접속 주소를 적어 주세요)")
+            log(f"다른 사이트에서 보낸 요청을 막음: {h.get('origin')} → {scope.get('path')}")
+        if deny and ws:
+            await receive()
+            return await send({"type": "websocket.close", "code": 1008})
+        if deny:
+            body = json.dumps({"detail": deny[1]}, ensure_ascii=False).encode()
+            await send({"type": "http.response.start", "status": deny[0], "headers": [
+                (b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),
+                *([(b"www-authenticate", b'Basic realm="ChiTube", charset="UTF-8"')] if deny[0] == 401 else [])]})
+            return await send({"type": "http.response.body", "body": body})
+
+        async def out(m):
+            if m["type"] == "http.response.start":
+                m["headers"] = [*m.get("headers", []), (b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"SAMEORIGIN"),
+                                (b"referrer-policy", b"same-origin"),  # 썸네일을 받아 올 때 내 서버 주소가 밖으로 안 나가게
+                                *([(b"set-cookie", (AUTH_COOKIE + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000").encode())] if PASSWORD else [])]
+            await send(m)
+        await self.app(scope, receive, send if ws else out)
+
+
+app.add_middleware(Guard)
+# 화면: 내 서버 것만 실행 · 연결 (혹시 제목 등에 섞인 코드가 실행돼도 밖으로 못 내보내게). 썸네일만 밖(https)에서
+CSP = ("default-src 'self'; img-src 'self' data: https:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
+       "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'")
+
 
 class Opts(BaseModel):
-    quality: str = ""
     max_height: str = ""
     folder: str = ""
     kinds: str = ""
@@ -2236,7 +1900,7 @@ class Url(Opts):
 @app.get("/")
 def index():
     # no-cache: 업데이트 후에도 브라우저가 예전 화면을 보여 주지 않게 (매번 바뀌었는지 확인)
-    return FileResponse(os.path.join(os.path.dirname(__file__), "index.html"), headers={"Cache-Control": "no-cache"})
+    return FileResponse(os.path.join(os.path.dirname(__file__), "index.html"), headers={"Cache-Control": "no-cache", "Content-Security-Policy": CSP})
 
 
 JOB_FILTERS = {"active": "status='downloading'", "queued": "status='queued'", "done": "status='done'",
@@ -2252,7 +1916,7 @@ SORTS = {"new": "id DESC", "old": "id", "title": "title COLLATE NOCASE, id DESC"
 def jobs(sub: int | None = None, platform: str | None = None, status: str | None = None, search: str | None = None,
          page: int = 1, per: int = 300, sort: str = "new"):
     """page/per: 화면 아래 1,2,3… 페이지. 대기 목록은 받을 순서(오래된 것부터), 나머지는 최근 것부터"""
-    cols = "id, video_id, url, title, sub_id, status, progress, error, err_seen, kind, live, thumb, cut, json_extract(meta, '$.source_gone') AS gone"  # meta(설명 등)는 상세에서만
+    cols = "id, video_id, url, title, sub_id, status, progress, error, err_seen, kind, live, thumb, cut, json_extract(meta, '$.source_gone') AS gone, json_extract(meta, '$.channel') AS channel, json_extract(meta, '$.duration') AS duration"  # meta(설명 등)는 상세에서만
     where, args = [], []
     if sub:
         where, args = ["sub_id=?"], [sub]
@@ -2298,7 +1962,7 @@ def bulk(body: Bulk):
                 redownload(jid)
             except HTTPException:  # 녹화 파일이 있는 생방송은 건너뜀
                 continue
-        elif body.action in ("delete", "delete_files") and st and st != "downloading" and jid not in RECOMP and jid not in MERGING:  # 인코딩 중 · 합치는 중은 건너뜀
+        elif body.action in ("delete", "delete_files") and st and st != "downloading" and jid not in SAVING and jid not in MERGING:  # 저장 중 · 합치는 중은 건너뜀
             delete_job(jid, files=body.action == "delete_files")
         else:
             continue
@@ -2321,10 +1985,10 @@ def job(jid: int):
 
 
 def live_state(row):
-    """화면에 덮어 보일 실시간 상태. 받는 중(또는 인코딩 중)인 것만 — 예전엔 끝난 작업에 진행 표시 스레드가 늦게 남긴
+    """화면에 덮어 보일 실시간 상태. 받는 중(또는 재시작 뒤 저장 중)인 것만 — 예전엔 끝난 작업에 진행 표시 스레드가 늦게 남긴
     '녹화 중' 상태가 그대로 보여, 오류 항목이 녹화 중으로 보이고 취소 · 목록에서 삭제가 안 됐음"""
-    if row["id"] in RECOMP:
-        return LIVE.get(row["id"], {}) | {"recomp": True}
+    if row["id"] in SAVING:
+        return LIVE.get(row["id"], {})
     return LIVE.get(row["id"], {}) | ({"stopping": True} if row["id"] in STOPPED else {}) if row["status"] == "downloading" else {}
 
 
@@ -2355,8 +2019,8 @@ def job_thumb(jid: int):
 
 @app.get("/api/jobs/{jid}/preview")
 def job_preview(jid: int):
-    """받는 중·녹화 중인 영상 확인용: 받고 있는 파일의 마지막 10초(안 되면 처음 10초)를 다시 인코딩 없이 잘라 줌
-    → 저장되는 영상과 같은 화질·비트레이트 (재생 가능 여부도 완료 후 재생과 같음, H.265 는 브라우저에 따라 다름).
+    """받는 중·녹화 중인 영상 확인용: 받고 있는 파일의 마지막 10초(안 되면 처음 10초)를 그대로 잘라 줌
+    → 저장되는 영상과 같은 화질 (재생 가능 여부도 완료 후 재생과 같음, H.265 는 브라우저에 따라 다름).
     녹화 조각(.part, MPEG-TS)·webm·분할 mp4 는 되고, 끝까지 받아야 열리는 일반 mp4 조각은 못 열 수 있음"""
     j = q("SELECT * FROM jobs WHERE id=? AND status='downloading'", (jid,))
     if not j:
@@ -2395,122 +2059,38 @@ def probe_streams(p):
 MERGING = set()  # 합치는 중인 녹화 (1번째 조각 id) → 두 번 누르기 방지
 
 
-RECOMP = set()  # 인코딩 중인 완료 영상 (화면에 압축 진행률 표시)
-
-
-class Recompress(BaseModel):
-    ids: list[int]
-    quality: str
-
-
-@app.post("/api/jobs/compress")
-def recompress(body: Recompress):
-    """다 받은 영상(원본 그대로 받은 것 · 녹화 · 다시보기)의 인코딩: 고른 화질로 다시 압축 → 압축 칸이 나는 대로 차례로. 작아질 때만 바꿈"""
-    if body.quality not in QUALITY:
-        raise HTTPException(400, "압축할 화질을 고르세요")
-    rows = [r for r in q(f"SELECT * FROM jobs WHERE status='done' AND id IN ({','.join('?' * len(body.ids)) or 'NULL'})", body.ids)
-            if r["filepath"] and os.path.isfile(r["filepath"]) and r["id"] not in RECOMP]
-    for r in rows:
-        RECOMP.add(r["id"])
-        LIVE[r["id"]] = {"status": "compressing", "progress": 0, "waiting": True}
-        threading.Thread(target=recompress_one, args=(r, body.quality), daemon=True, name=f"인코딩 #{r['id']}").start()
-    if rows:
-        log(f"인코딩 {len(rows)}개 시작 ({body.quality})")
-    return {"queued": len(rows)}
-
-
-def recompress_one(job, quality):
-    jid, src = job["id"], job["filepath"]
-    try:
-        s = resolve(job_settings(job), {"quality": quality})
-        compress_turn(jid, platform_of(job["url"]))
-        size0 = os.path.getsize(src)
-        out, hw = compress(src, probe_duration(src), s, jid, live=bool(job["live"]))
-        if hw is None:
-            log(f"압축해도 작아지지 않아 그대로 둠: {job['title']}")
-            return
-        meta = json.loads(job_col(jid, "meta") or "{}")
-        meta |= {"size": os.path.getsize(out), "orig_size": meta.get("orig_size") or size0, "quality": quality,
-                 "compressed": {"codec": s["codec"], "crf": s["crf"], "preset": s["preset"], "encoder": HW_NAME[hw]}}
-        q("UPDATE jobs SET filepath=?, meta=? WHERE id=?", (out, json.dumps(meta, ensure_ascii=False), jid))
-        log(f"인코딩 완료: {job['title']} ({size0 / 1e9:.2f}GB → {meta['size'] / 1e9:.2f}GB)")
-    except Exception as e:
-        log(f"인코딩 {'취소' if jid in CANCEL else '실패'} (원본 그대로): {job['title']} — {str(e)[-120:]}")
-    finally:
-        compress_done(jid)
-        RECOMP.discard(jid)
-        LIVE.pop(jid, None)
-        CANCEL.discard(jid)
-
-
 @app.post("/api/jobs/{jid}/merge")
-def merge_parts(jid: int, reencode: bool = False):
-    """끊겨서 -p2, -p3… 로 나뉜 녹화를 한 파일로. 1번째 파일 자리에 저장, 나머지 파일·목록은 정리.
-    형식이 같으면 재인코딩 없이 이어 붙임(빠름). 다르면(예: 처음엔 원본 H.264, 이어진 조각은 압축된 H.265)
-    그대로 붙이면 깨짐 → 409 로 알리고, reencode=1 이면 전부 풀어서 지금 화질 설정으로 다시 압축해 합침(오래 걸려 백그라운드)"""
+def merge_parts(jid: int):
+    """끊겨서 -p2, -p3… 로 나뉜 녹화를 한 파일로 이어 붙임 (다시 압축하지 않음). 1번째 파일 자리에 저장, 나머지 파일·목록은 정리.
+    조각마다 형식(코덱·해상도)이 다르면 그대로 붙이면 깨짐 → 409 로 알리고 조각은 그대로 둠"""
     parts = job(jid).get("parts") or []
     rows = [q("SELECT * FROM jobs WHERE id=?", (p["id"],))[0] for p in parts]
     if len(rows) < 2:
         raise HTTPException(400, "합칠 조각이 없습니다")
-    if any(r["status"] != "done" or not r["filepath"] or not os.path.isfile(r["filepath"]) for r in rows):
-        raise HTTPException(400, "모든 조각이 '완료'이고 파일이 있어야 합칠 수 있습니다 (녹화 중·오류·파일 없음)")
+    if any(r["status"] != "done" or not r["filepath"] or not os.path.isfile(r["filepath"]) or r["id"] in SAVING for r in rows):
+        raise HTTPException(400, "모든 조각이 '완료'이고 파일이 있어야 합칠 수 있습니다 (녹화 중·저장 중·오류·파일 없음)")
     if rows[0]["id"] in MERGING:
-        raise HTTPException(409, "이미 합치는 중입니다 (끝나면 로그에 표시)")
+        raise HTTPException(409, "이미 합치는 중입니다")
     probes = [probe_streams(r["filepath"]) for r in rows]
-    if len({tuple(p[0]) for p in probes}) == 1:
-        MERGING.add(rows[0]["id"])  # 예전엔 다시 압축할 때만 표시해, 버튼을 두 번 누르면 같은 조각을 동시에 합쳐 파일이 깨질 수 있었음
-        return do_merge(rows, probes, False)
-    if not reencode:
-        raise HTTPException(409, "조각마다 영상 형식(코덱·해상도)이 달라 그대로는 이어 붙일 수 없습니다")
-    MERGING.add(rows[0]["id"])
-    threading.Thread(target=do_merge, args=(rows, probes, True), daemon=True).start()
-    log(f"녹화 조각 {len(rows)}개 다시 압축해서 합치는 중: {rows[0]['title']}")
-    return {"started": True}
-
-
-def do_merge(rows, probes, reencode):
+    if len({tuple(p[0]) for p in probes}) != 1:
+        raise HTTPException(409, "조각마다 영상 형식(코덱·해상도)이 달라 이어 붙일 수 없습니다 (조각은 그대로 둠)")
+    MERGING.add(rows[0]["id"])  # 버튼을 두 번 누르면 같은 조각을 동시에 합쳐 파일이 깨질 수 있었음
     first = rows[0]["filepath"]
     out, lst = first + ".merging" + os.path.splitext(first)[1], f"/tmp/merge-{rows[0]['id']}.txt"
     try:
-        if reencode:
-            # concat 필터: 조각마다 따로 풀어서 이어 붙임 (코덱이 달라도 됨). 크기·소리 형식은 1번째 조각에 맞춤
-            s = job_settings(rows[0])
-            if s["codec"] in ("none", "copy"):  # '원본 그대로' 설정이면 H.265 표준으로
-                s = s | {"codec": "h265", "crf": QUALITY["standard"][1]}
-            compress_turn(rows[0]["id"], platform_of(rows[0]["url"]))  # 동시 압축 개수 · 부하 보호 (예전엔 무시하고 바로 압축)
-            hw = encoder_for(s)
-            hw = "cpu" if hw == "vaapi" or (hw != "cpu" and gpu_live(hw)) else hw  # ponytail: 퀵싱크는 필터 연결이 달라 CPU · 녹화 중이면 그래픽카드 양보
-            _, enc = encode_args(s, 0, hw)
-            w, h = next(((x[2], x[3]) for x in probes[0][0] if x[0] == "video"), (1920, 1080))
-            audio = all(any(x[0] == "audio" for x in p[0]) for p in probes)
-            fc = "".join(f"[{i}:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{i}];"
-                         + (f"[{i}:a:0]aformat=sample_rates=48000:channel_layouts=stereo[a{i}];" if audio else "") for i in range(len(rows)))
-            fc += "".join(f"[v{i}]" + (f"[a{i}]" if audio else "") for i in range(len(rows))) + f"concat=n={len(rows)}:v=1:a={int(audio)}[v]" + ("[a]" if audio else "")
-            cmd = ["nice", "-n", "19", "ffmpeg", "-y", "-v", "error", *[a for r in rows for a in ("-i", r["filepath"])], "-filter_complex", fc,
-                   "-map", "[v]", *(["-map", "[a]"] if audio else []), *enc, "-movflags", "+faststart", out]
-        else:
-            with open(lst, "w") as f:
-                f.writelines("file '" + r["filepath"].replace("'", "'\\''") + "'\n" for r in rows)
-            cmd = ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-map", "0", "-c", "copy", "-movflags", "+faststart", out]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=None if reencode else 3600)
+        with open(lst, "w") as f:
+            f.writelines("file '" + r["filepath"].replace("'", "'\\''") + "'\n" for r in rows)
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-map", "0", "-c", "copy",
+                            "-movflags", "+faststart", out], capture_output=True, text=True, timeout=3600)
         got = probe_streams(out)[1] if r.returncode == 0 else 0
         if got < sum(p[1] for p in probes) * 0.95:  # 길이가 모자라면 실패로 보고 원본 조각은 그대로 둠
             raise HTTPException(500, "합치기 실패: " + (r.stderr.strip().splitlines() or ["길이가 맞지 않음"])[-1][:200])
         os.replace(out, first)
-    except BaseException as e:
-        if os.path.exists(out):
-            os.remove(out)
-        if not reencode:
-            raise
-        log(f"녹화 조각 합치기 실패 (원본 조각은 그대로): {rows[0]['title']} — {getattr(e, 'detail', e)}")
-        return
     finally:
-        if os.path.exists(lst):
-            os.remove(lst)
+        for f in (out, lst):
+            if os.path.exists(f):
+                os.remove(f)
         MERGING.discard(rows[0]["id"])
-        if reencode:
-            compress_done(rows[0]["id"])
-            LIVE.pop(rows[0]["id"], None)
     for r in rows[1:]:  # 나머지 조각 영상과 딸린 파일(썸네일·nfo) 삭제, 비면 영상별 폴더도
         for f in glob.glob(glob.escape(os.path.splitext(r["filepath"])[0]) + "*"):
             os.remove(f)
@@ -2520,10 +2100,9 @@ def do_merge(rows, probes, reencode):
             pass
         q("DELETE FROM jobs WHERE id=?", (r["id"],))
     meta = json.loads(rows[0]["meta"] or "{}") | {"size": os.path.getsize(first), "duration": got, "merged": len(rows)}
-    meta.pop("qc", None)  # 1번째 조각만 본 품질 검사 결과 → 합친 파일 전체로 다시
+    meta.pop("qc", None)  # 예전 버전의 품질 검사 결과 (1번째 조각만 본 것)
     q("UPDATE jobs SET meta=?, cut=NULL WHERE id=?", (json.dumps(meta, ensure_ascii=False), rows[0]["id"]))
-    threading.Thread(target=quality_check, args=(rows[0]["id"],), daemon=True).start()
-    log(f"녹화 조각 {len(rows)}개 합침{' (다시 압축)' if reencode else ''}: {rows[0]['title']}")
+    log(f"녹화 조각 {len(rows)}개 합침: {rows[0]['title']}")
     return {"merged": len(rows)}
 
 
@@ -2538,23 +2117,34 @@ def job_sub(jid: int, lang: str):
     return Response("WEBVTT\n\n" + re.sub(r"(\d\d:\d\d:\d\d),(\d\d\d)", r"\1.\2", text), media_type="text/vtt")
 
 
-def lookup_error(e):
+def lookup_error(e, url=""):
     msg = str(e).replace("ERROR: ", "")
-    if BOT_RE.search(msg):
+    cz = platform_of(url) == "chzzk"
+    if BOT_RE.search(msg) and not cz:
         cooldown(msg)
-    return HTTPException(400, "유튜브 조회 실패: " + msg[:200])
+    return HTTPException(400, ("" if msg.startswith("치지직") else "치지직 조회 실패: " if cz else "유튜브 조회 실패: ") + msg[:200])
+
+
+def web_url(url):
+    url = url.strip()
+    if not re.match(r"https?://[^\s/]+", url):
+        raise HTTPException(400, "http:// 또는 https:// 로 시작하는 주소를 넣어 주세요")
+    return url
 
 
 @app.post("/api/download")
 def download(body: Url):
-    if paused() and platform_of(body.url) == "youtube":  # 봇 감지로 쉬는 중엔 어차피 실패 → 막고, 확인하면 재개 후 받기
+    if paused() and platform_of(body.url) == "youtube" and re.match(r"\s*https?://", body.url):  # 봇 감지로 쉬는 중엔 어차피 실패 → 막고, 확인하면 재개 후 받기
         if not body.force:
             raise HTTPException(409, "유튜브 봇 감지로 쉬는 중")
         resume()
+    url, opts = web_url(body.url), clean_opts(body)
     try:
-        added, name = enqueue(body.url, opts=clean_opts(body))
+        added, name = enqueue(url, opts=opts)
     except yt_dlp.utils.DownloadError as e:
-        raise lookup_error(e)
+        raise lookup_error(e, url)
+    except Exception as e:  # 치지직 API 가 잠깐 안 되거나 없는 채널 등 (예전엔 화면에 '500' 만 떴음)
+        raise HTTPException(400, f"주소를 확인하지 못했습니다: {str(e)[:200]}")
     return {"added": added, "name": name}
 
 
@@ -2564,9 +2154,9 @@ def to_top(jid: int):  # 대기열 맨 앞으로 (다음에 받을 영상)
 
 
 @app.post("/api/jobs/{jid}/cancel")
-def cancel(jid: int):  # 라이브 녹화는 중지 후 저장, 다운로드/압축 중이면 중단, 대기 중이면 대기열에서 제외
+def cancel(jid: int):  # 라이브 녹화는 중지 후 저장, 다운로드 중이면 중단, 대기 중이면 대기열에서 제외
     j = q("SELECT video_id, title, status FROM jobs WHERE id=?", (jid,))
-    if j and j[0]["status"] != "downloading" and jid not in RECOMP:  # 끝난 작업: 대기 중이면 빼기만 (남은 진행 상태로 취소 신호가 남지 않게)
+    if j and j[0]["status"] != "downloading" and jid not in SAVING:  # 끝난 작업: 대기 중이면 빼기만 (남은 진행 상태로 취소 신호가 남지 않게)
         q("UPDATE jobs SET status='cancelled', error=NULL WHERE id=? AND status='queued'", (jid,))
         return
     # 녹화는 취소 = 중지 후 저장. 이미 중지했는데 아직 안 끝났으면 바로 끝냄 (예전엔 두 번째 누름이 '취소'가 돼 녹화본까지 지워졌음)
@@ -2579,8 +2169,8 @@ def cancel(jid: int):  # 라이브 녹화는 중지 후 저장, 다운로드/압
             return {"saved": True}
     if jid in LIVE:
         CANCEL.add(jid)
-        # aria2c·받으면서 압축하는 ffmpeg 는 yt-dlp 진행률 콜백이 없어 직접 종료. 바로 끝내는 신호(9)로: 15 는 '마무리 후 종료'라
-        # ffmpeg 는 압축기를 비우고 aria2c 는 연결을 정리하느라 몇 분씩 걸려, 한 번 더 눌러야(두 번째 15 = 즉시 종료) 취소됐음.
+        # aria2c·ffmpeg 는 yt-dlp 진행률 콜백이 없어 직접 종료. 바로 끝내는 신호(9)로: 15 는 '마무리 후 종료'라
+        # ffmpeg 는 쓰던 것을 마무리하고 aria2c 는 연결을 정리하느라 몇 분씩 걸려, 한 번 더 눌러야(두 번째 15 = 즉시 종료) 취소됐음.
         # 취소는 받던 조각을 지우니 마무리가 필요 없음 (녹화는 위에서 '중지 후 저장'으로 따로)
         for exe in (b"aria2c", b"ffmpeg"):
             for pid, _ in procs(exe, j[0]["video_id"]) if j else ():
@@ -2606,8 +2196,8 @@ def remove_files(path):
 
 @app.delete("/api/jobs/{jid}")
 def delete_job(jid: int, files: bool = False):  # 목록에서 제거. files=1 이면 영상 파일과 딸린 파일까지 삭제
-    if jid in RECOMP:
-        raise HTTPException(409, "인코딩 중입니다 (끝난 뒤 또는 압축 취소 후에)")
+    if jid in SAVING:
+        raise HTTPException(409, "녹화를 mp4 로 저장하는 중입니다 (끝난 뒤에)")
     if files and jid in MERGING:
         raise HTTPException(409, "녹화 조각을 합치는 중입니다 (끝난 뒤에)")
     if files:
@@ -2652,7 +2242,10 @@ def subs(platform: str | None = None):
 @app.post("/api/subs")
 def add_sub(body: Url):
     o, (kinds, iv, flt) = clean_opts(body), clean_sub(body)
-    url, m = body.url.strip(), CHZZK_CH_RE.match(body.url.strip())
+    url, m = web_url(body.url), CHZZK_CH_RE.match(body.url.strip())
+    if not m and not re.search(r"[?&]list=", url) and re.search(r"youtu\.be/|[?&]v=|/(shorts|live)/[\w-]{11}|chzzk\.naver\.com/(video|clips)/", url):
+        # 예전엔 영상 주소로도 '구독'이 만들어져, 그 영상 하나만 받고 아무것도 확인하지 않는 구독이 남았음
+        raise HTTPException(400, "영상 하나의 주소입니다. 구독은 채널 · 재생목록 주소로 해 주세요 (영상 하나는 '받기')")
     if m:  # 치지직 채널
         try:
             ch = chzzk_api(f"/v1/channels/{m.group(1)}")
@@ -2665,12 +2258,12 @@ def add_sub(body: Url):
             with yt_dlp.YoutubeDL(yo) as y:
                 info = y.extract_info(normalize(url), download=False)
         except yt_dlp.utils.DownloadError as e:
-            raise lookup_error(e)
+            raise lookup_error(e, url)
         name, avatar = info.get("channel") or info.get("uploader") or info.get("title"), avatar_of(info)
         if pl := re.search(r"[?&]list=([\w-]+)", url):  # 재생목록: 주소를 재생목록으로 고정 (watch?v=…&list=… 도), 이름은 재생목록 제목
             url, name = f"https://www.youtube.com/playlist?list={pl.group(1)}", f"{info.get('title')} (재생목록)"
-    q("INSERT OR IGNORE INTO subs(url,name,avatar,quality,max_height,folder,kinds,interval_min,title_inc,title_exc,min_min) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-      (url, name, avatar, o["quality"], o["max_height"], o["folder"], kinds, iv, *flt))  # 스케줄러가 1분 내 확인
+    q("INSERT OR IGNORE INTO subs(url,name,avatar,max_height,folder,kinds,interval_min,title_inc,title_exc,min_min) VALUES(?,?,?,?,?,?,?,?,?,?)",
+      (url, name, avatar, o["max_height"], o["folder"], kinds, iv, *flt))  # 스케줄러가 1분 내 확인
     log(f"구독 추가: {name}")
     if body.backfill:
         start_backfill(q("SELECT * FROM subs WHERE url=?", (url,))[0])
@@ -2709,20 +2302,8 @@ def backfill_sub(sid: int):
 @app.put("/api/subs/{sid}")
 def update_sub(sid: int, body: Opts):  # 이후 다운로드부터 적용 (대기 중인 영상 포함)
     o, (kinds, iv, flt) = clean_opts(body), clean_sub(body)
-    q("UPDATE subs SET quality=?, max_height=?, folder=?, kinds=?, interval_min=?, title_inc=?, title_exc=?, min_min=? WHERE id=?",
-      (o["quality"], o["max_height"], o["folder"], kinds, iv, *flt, sid))
-
-
-@app.get("/api/subs/{sid}/pattern")
-def sub_pattern(sid: int):
-    """이 구독의 생방송 녹화 시작 시각 → 요일(월=0) × 시간 칸별 방송 수. 이어서 녹화한 조각(-p2…)은 같은 방송이라 뺌"""
-    grid = [[0] * 24 for _ in range(7)]
-    rows = [r for r in q("SELECT video_id, started FROM jobs WHERE sub_id=? AND live=1 AND started IS NOT NULL", (sid,))
-            if part_of(r["video_id"])[1] == 1]
-    for r in rows:
-        t = time.localtime(r["started"])
-        grid[t.tm_wday][t.tm_hour] += 1
-    return {"grid": grid, "n": len(rows)}
+    q("UPDATE subs SET max_height=?, folder=?, kinds=?, interval_min=?, title_inc=?, title_exc=?, min_min=? WHERE id=?",
+      (o["max_height"], o["folder"], kinds, iv, *flt, sid))
 
 
 @app.post("/api/subs/{sid}/check")
@@ -2747,52 +2328,6 @@ def delete_sub(sid: int):
         log(f"구독 삭제 → 대기 중이던 영상 {n}개도 대기열에서 뺌")
 
 
-CPU_PREV = [0, 0]  # 직전 /proc/stat (유휴, 전체) → 상태 화면 새로고침 사이의 CPU 사용률
-CORE_PREV = {}  # 코어마다 같은 것 (상태 화면 전용)
-
-
-@functools.cache
-def cpu_name():
-    """CPU 모델 이름 (ARM 등 'model name' 이 없으면 Hardware · 비움)"""
-    try:
-        with open("/proc/cpuinfo") as f:
-            info = {k.strip(): v.strip() for k, v in (l.split(":", 1) for l in f if ":" in l)}
-        return next((info[k] for k in ("model name", "Hardware", "Model") if info.get(k)), "")
-    except OSError:
-        return ""
-
-
-def load(prev=None):
-    """서버 CPU·메모리 사용률(컨테이너에서도 서버 전체 값), 엔비디아 GPU 사용률(nvidia-smi 있을 때만). prev = 직전 측정 기준점"""
-    prev = CPU_PREV if prev is None else prev
-    with open("/proc/stat") as f:  # 첫 줄 = 전체, cpu0 · cpu1… = 코어마다 (코어별은 상태 화면에서만)
-        rows = [[int(x) for x in l.split()[1:]] for l in f if l.startswith("cpu")]
-    use = []
-    for i, v in enumerate(rows if prev is CPU_PREV else rows[:1]):
-        p = prev if i == 0 else CORE_PREV.setdefault(i, [0, 0])
-        idle, total = v[3] + v[4], sum(v)
-        d_idle, d_total = idle - p[0], total - p[1]
-        p[:] = [idle, total]
-        use.append(round(100 * (1 - d_idle / d_total), 1) if d_total > 0 else 0)
-    mem = {}
-    with open("/proc/meminfo") as f:
-        for line in f:
-            k, val = line.split(":")
-            mem[k] = int(val.split()[0]) * 1024
-    gpus = []
-    if shutil.which("nvidia-smi"):
-        try:
-            r = subprocess.run(["nvidia-smi", "--query-gpu=name,utilization.gpu,utilization.encoder,memory.used,memory.total",
-                                "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5)
-            for line in r.stdout.strip().splitlines():
-                name, util, enc, used, tot = [x.strip() for x in line.split(",")]
-                gpus.append({"name": name, "util": float(util), "enc": float(enc), "mem": float(used) * 2**20, "mem_total": float(tot) * 2**20})
-        except (subprocess.SubprocessError, ValueError):
-            pass
-    return {"cpu": use[0], "per_core": use[1:], "cpu_name": cpu_name(), "cores": os.cpu_count(),
-            "mem": mem["MemTotal"] - mem["MemAvailable"], "mem_total": mem["MemTotal"], "gpus": gpus}
-
-
 NEW_ERR = "error IS NOT NULL AND status IN ('error', 'done') AND COALESCE(err_seen, 0)=0"
 
 
@@ -2809,24 +2344,15 @@ def errors_seen(body: Ids):
 
 
 def setting_warnings(s, disks):
-    """상태 화면에 보일 '위험한 설정' 안내 (실제 사례: 보급형 그래픽카드 + 생방송 동시 녹화하면서 압축 + 압축 5개 → 녹화 멈춤)"""
-    w, cores = [], os.cpu_count() or 1
-    gpu_live = [p for p in PLATFORMS if (s[f"{p}_live_compress"] or s["live_compress"]) != "off"] if HW else []
-    b = STATE.get("gpu_bench")
-    if gpu_live and int(s["gpu_live_max"]) > (b["suggest"] if b else 3):
-        w.append(f"그래픽카드로 동시에 녹화하면서 압축 {s['gpu_live_max']}개: " + (
-            f"이 카드 측정값(1080p60 {b['fps']}fps)으로는 {b['suggest']}개가 적당합니다" if b else
-            "보급형 카드(RTX A400 · GTX 1650 등)는 1080p 생방송 2~3개가 한계입니다") + " — 넘으면 녹화가 멈출 수 있음 (설정 → 공통 → 압축)")
-    if not HW and int(s["compress_concurrency"]) + int(s["chzzk_compress_concurrency"]) > max(2, cores // 2):  # 코어 절반 넘게 압축에 쓰면
-        w.append(f"CPU 로 동시에 압축 {int(s['compress_concurrency']) + int(s['chzzk_compress_concurrency'])}개는 이 서버(코어 {cores}개)에 많습니다 "
-                 "→ 생방송 녹화 · 다운로드가 느려질 수 있음 (설정 → YouTube / 치지직 → 동시 압축)")
+    """화면에 보일 '위험한 설정' 안내"""
+    w = []
     if int(s["concurrency"]) >= 2:
         w.append(f"유튜브 동시 다운로드 {s['concurrency']}개: 2개 이상은 유튜브 차단(봇 감지) 위험이 큽니다")
     if float(s["min_free_gb"]) == 0:
         w.append("최소 여유 공간이 0 (끔): 디스크가 가득 차면 받던 영상 · 녹화가 깨집니다")
     for d in disks:
-        if (hours := d["free"] / 3.6e9) < 48:  # 원본 녹화 약 8Mbps = 시간당 3.6GB 기준
-            w.append(f"{d['path'].replace(HOST, '') or '/'} 남은 공간 {d['free'] / 1e9:.0f}GB ≈ 원본 녹화 약 {hours:.0f}시간 분량")
+        if (hours := d["free"] / 3.6e9) < 48:  # 녹화 약 8Mbps = 시간당 3.6GB 기준
+            w.append(f"{d['path'].replace(HOST, '') or '/'} 남은 공간 {d['free'] / 1e9:.0f}GB ≈ 녹화 약 {hours:.0f}시간 분량")
     if int(s["stall_sec"]) > 120:
         w.append(f"녹화 멈춤 판단 {s['stall_sec']}초: 길수록 멈췄을 때 빠지는 구간이 깁니다 (기본 45초)")
     return w
@@ -2836,7 +2362,10 @@ def setting_warnings(s, disks):
 def status():
     s, disks, seen = settings(), [], set()
     for f in {"", s["folder"], s["youtube_folder"], s["chzzk_folder"]} | {r["folder"] or "" for r in q("SELECT folder FROM subs")}:
-        p, free = free_space(safe_dir(f))
+        try:
+            p, free = free_space(safe_dir(f))
+        except (ValueError, OSError):  # 절대 경로를 쓰다가 서버 루트 연결(/host)을 뺀 경우 등 (예전엔 상태 응답이 통째로 실패 → 화면이 '연결 끊김'에서 안 돌아옴)
+            continue
         if os.stat(p).st_dev not in seen:  # 같은 디스크는 한 번만
             seen.add(os.stat(p).st_dev)
             disks.append({"path": p, "total": shutil.disk_usage(p).total, "free": free,
@@ -2853,23 +2382,13 @@ def status():
         "chzzk_concurrency": min(int(s["chzzk_concurrency"]), MAX_PARALLEL),
         "live_concurrency": min(int(s["live_concurrency"]), MAX_PARALLEL),
         "chzzk_live_concurrency": min(int(s["chzzk_live_concurrency"]), MAX_PARALLEL),
-        "compress_concurrency": int(s["compress_concurrency"]), "chzzk_compress_concurrency": int(s["chzzk_compress_concurrency"]),
         "disks": disks, "versions": VERSIONS, "cookies": {p: os.path.exists(f) for p, f in COOKIE_FILES.items()},
         "app_version": APP_VERSION, "updates": STATE.get("updates"),
-        "hw": {HW_NAME[h]: sorted(c) for h, c in HW.items()}, "gpu_bench": STATE.get("gpu_bench"),
-        # 탭(플랫폼)마다 고른 화질의 코덱으로 실제 쓰일 장치 (예전엔 안 쓰는 공통 화질 기준이라 틀리게 보였음)
-        "hw_use": {p: "압축 안 함" if (r := resolve(s, {k: s[f"{p}_{k}"] for k in OVERRIDES}))["codec"] == "none"
-                   else f"{r['codec'].upper()} · {HW_NAME[encoder_for(r)]}" for p in PLATFORMS},
-        "hw_why": {HW_NAME[h]: why for h, why in HW_WHY.items()}, "load": load(),
         "env": STATE.setdefault("env", host_env())[1],  # 실행 환경 (윈도우 · 맥 · 시놀로지 · 리눅스)
         # 확인(숨기기)하지 않은 오류만. '다시 받기 실패 → 기존 파일 보존' 처럼 완료인데 남은 안내도 포함
         "errors": q(f"SELECT id, title, error FROM jobs WHERE {NEW_ERR} ORDER BY id DESC LIMIT 10"),
         "errors_new": q(f"SELECT COUNT(*) n FROM jobs WHERE {NEW_ERR}")[0]["n"],
         "warnings": setting_warnings(s, disks),
-        # 채널별 받은 용량 (많은 순 10개). 구독 이름, 없으면(수동 다운로드) 영상 정보의 채널
-        "usage": q("""SELECT COALESCE(s.name, json_extract(j.meta, '$.channel'), '기타') AS name, SUM(json_extract(j.meta, '$.size')) AS size,
-                      COUNT(*) AS n FROM jobs j LEFT JOIN subs s ON s.id = j.sub_id WHERE j.status='done' AND json_extract(j.meta, '$.size') > 0
-                      GROUP BY 1 ORDER BY 2 DESC LIMIT 10"""),
         "log": list(LOG)[:100],
     }
 
@@ -2919,8 +2438,6 @@ def audit_now():  # 구독 확인 스레드가 바로 실행
 
 @app.post("/api/jobs/{jid}/redownload")
 def redownload(jid: int):  # 기존 파일과 딸린 파일(썸네일·자막·nfo) 지우고 다시 받기
-    if jid in RECOMP:
-        raise HTTPException(409, "인코딩 중입니다 (끝난 뒤 또는 압축 취소 후에)")
     j = q("SELECT filepath, live FROM jobs WHERE id=? AND status!='downloading'", (jid,))
     if j and j[0]["live"] and j[0]["filepath"] and os.path.isfile(j[0]["filepath"]):
         # 끝난 방송은 다시 녹화할 수 없음 → 지우면 녹화본만 사라짐 (예전엔 지운 뒤 '방송 중이 아님' 오류로 녹화를 잃었음)
@@ -2979,7 +2496,7 @@ def save_login(p: str, body: CookieText):
     if not re.match(r"#( Netscape)? HTTP Cookie File", text):
         text = "# Netscape HTTP Cookie File\n" + text
     tmp = COOKIE_FILES[p] + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as fh:  # 계정 로그인 정보 → 쓰는 동안에도 소유자만
         fh.write(text + "\n")
     try:
         doms = LOGIN_COOKIES[p][0]
@@ -2996,6 +2513,8 @@ def save_login(p: str, body: CookieText):
 
 @app.delete("/api/login/{p}")
 def delete_login(p: str):
+    if p not in PLATFORMS:
+        raise HTTPException(404)
     # 예전 공용 cookies.txt 도 지움 — 남아 있으면 로그아웃해도 그 옛 쿠키로 계속 받아서 로그인 상태가 꼬임
     for f in (COOKIE_FILES[p], COOKIES) if p in PLATFORMS else ():
         if os.path.exists(f):
@@ -3018,7 +2537,10 @@ def reset_login():
 def check_login(p: str):
     """실제로 로그인된 상태인지 확인 (치지직: 닉네임, 유튜브: 구독 피드를 열 수 있는지)"""
     if p == "chzzk":
-        c = chzzk_api("https://comm-api.game.naver.com/nng_main/v1/user/getUserStatus")
+        try:
+            c = chzzk_api("https://comm-api.game.naver.com/nng_main/v1/user/getUserStatus") or {}
+        except Exception as e:  # 예전엔 네이버가 잠깐 안 되면 화면에 '500' 만 떴음
+            return {"ok": False, "error": str(e)[:200]}
         return {"ok": bool(c.get("loggedIn")), "name": c.get("nickname")}
     if not cookie_file("youtube.com"):
         return {"ok": False, "error": "저장된 쿠키가 없습니다"}
@@ -3134,26 +2656,6 @@ if os.path.isdir("/usr/share/novnc"):
     app.mount("/novnc", StaticFiles(directory="/usr/share/novnc"), name="novnc")
 
 
-@app.post("/api/organize")
-def organize():
-    """이미 받은 영상도 영상별 폴더로 정리: 영상·썸네일·자막·nfo 를 '영상이름/' 폴더로 옮기고 경로 갱신"""
-    moved = 0
-    for j in q("SELECT id, filepath FROM jobs WHERE status='done' AND filepath IS NOT NULL"):
-        p = j["filepath"]
-        base, d = os.path.splitext(p)[0], os.path.dirname(p)
-        # 없거나 이미 정리됨 (치지직은 폴더 "날짜 - 제목" 안에 파일 "날짜 - 제목 [ID]" → 폴더 이름이 파일 이름 앞부분)
-        if not os.path.exists(p) or os.path.basename(base).startswith(os.path.basename(d)):
-            continue
-        new_dir = os.path.join(d, os.path.basename(base))
-        os.makedirs(new_dir, exist_ok=True)
-        for f in glob.glob(glob.escape(base) + ".*"):
-            os.replace(f, os.path.join(new_dir, os.path.basename(f)))
-        q("UPDATE jobs SET filepath=? WHERE id=?", (os.path.join(new_dir, os.path.basename(p)), j["id"]))
-        moved += 1
-    log(f"기존 영상 {moved}개를 영상별 폴더로 정리")
-    return {"moved": moved}
-
-
 def hide_secret(a):
     """명령줄 인자에서 쿠키 · 인증 헤더 값과 주소의 토큰(? 뒤)을 가림 → 진단 파일을 남에게 보여 줘도 계정이 안 새게"""
     a = re.sub(r"(?i)(cookie|authorization)\s*[:=][^\r\n]*", r"\1: ***", a)
@@ -3188,7 +2690,7 @@ def diag_procs():
 
 @app.get("/api/diag")
 def diag():
-    """문제 원인 찾기용 한 파일: 로그 · 상태(장치 · 부하 · 디스크 · 진행 중 · 최근 오류) · 설정 · 진행 중인 작업 (로그인 정보 · 쿠키는 넣지 않음)"""
+    """문제 원인 찾기용 한 파일: 로그 · 상태(디스크 · 진행 중 · 최근 오류) · 설정 · 진행 중인 작업 (로그인 정보 · 쿠키는 넣지 않음)"""
     import io, zipfile
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -3198,19 +2700,18 @@ def diag():
         z.writestr("processes.txt", diag_procs())
         for f in sorted(glob.glob(os.path.join(LOG_DIR, "stall-*.log"))):  # 멈춤으로 정리한 순간들의 기록
             z.write(f, os.path.basename(f))
-        # 스레드마다 지금 실행 중인 코드 줄 → 멈춘 작업이 어디서(압축 차례 · ffmpeg 기다림 · DB 등) 기다리는지 바로 보임
+        # 스레드마다 지금 실행 중인 코드 줄 → 멈춘 작업이 어디서(ffmpeg 기다림 · DB 등) 기다리는지 바로 보임
         z.writestr("threads.txt", thread_stacks())
         now = time.time()
         z.writestr("state.json", json.dumps({  # 프로그램 안 상태 (작업 id 기준)
-            "live": LIVE, "active": ACTIVE, "cancel": CANCEL, "stopped": STOPPED, "killed": KILLED, "recomp": RECOMP, "merging": MERGING,
-            "compressing": COMPRESSING, "comp_run": COMP_RUN, "gpu_live": GPU_LIVE,
-            "watchdog_idle_sec": {j: round(now - t) for j, (_, t) in WD.copy().items()}, "recent_loads": list(LOADS)},
+            "live": LIVE, "active": ACTIVE, "cancel": CANCEL, "stopped": STOPPED, "killed": KILLED, "saving": SAVING, "merging": MERGING,
+            "watchdog_idle_sec": {j: round(now - t) for j, (_, t) in WD.copy().items()}},
             ensure_ascii=False, indent=1, default=lambda o: sorted(o) if isinstance(o, set) else str(o)))
         jobs = q("SELECT id, video_id, title, status, live, started, finished, cut, retries, retry_at, error, filepath, meta FROM jobs "
                  "WHERE status IN ('downloading','queued') OR finished > ?", (time.time() - 86400,))
-        for j in jobs:  # 영상 설명 등은 빼고 원인 찾는 데 필요한 것만 (압축 실패 · 파일 검사 경고 · 크기 · 장치)
+        for j in jobs:  # 영상 설명 등은 빼고 원인 찾는 데 필요한 것만 (파일 검사 경고 · 크기)
             m = json.loads(j.pop("meta") or "{}")
-            j["meta"] = {k: m[k] for k in ("compress_error", "check_warn", "compressed", "size", "orig_size", "duration", "resolution", "vcodec") if k in m}
+            j["meta"] = {k: m[k] for k in ("check_warn", "size", "duration", "resolution", "vcodec") if k in m}
         z.writestr("jobs_active.json", json.dumps(jobs, ensure_ascii=False, indent=1))
     return Response(buf.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": f"attachment; filename=chitube-diag-{time.strftime('%Y%m%d-%H%M')}.zip"})
@@ -3231,8 +2732,8 @@ def updates_check():
 
 
 def live_recording():
-    """지금 녹화 중인 생방송 수 (녹화가 끝나고 압축 중인 건 빼고)"""
-    return q(f"SELECT COUNT(*) n FROM jobs WHERE status='downloading' AND live=1 AND id NOT IN ({','.join(map(str, COMPRESSING.copy())) or 0})")[0]["n"]
+    """지금 녹화 중인 생방송 수"""
+    return q("SELECT COUNT(*) n FROM jobs WHERE status='downloading' AND live=1")[0]["n"]
 
 
 @app.post("/api/updates/apply")
@@ -3260,15 +2761,12 @@ def get_settings():
     return settings()
 
 
-# crf: H.264/H.265 는 51 까지, AV1 은 63 까지
-NUMERIC = {"max_height": (0, 4320), "crf": (0, 63), "ratio": (10, 200), "concurrency": (1, MAX_PARALLEL), "chzzk_concurrency": (1, MAX_PARALLEL),
-           "live_concurrency": (1, MAX_PARALLEL), "chzzk_live_concurrency": (1, MAX_PARALLEL),
-           "compress_concurrency": (1, MAX_PARALLEL), "gpu_live_max": (1, MAX_PARALLEL), "stall_sec": (20, 600), "chzzk_compress_concurrency": (1, MAX_PARALLEL),
+NUMERIC = {"max_height": (0, 4320), "concurrency": (1, MAX_PARALLEL), "chzzk_concurrency": (1, MAX_PARALLEL),
+           "live_concurrency": (1, MAX_PARALLEL), "chzzk_live_concurrency": (1, MAX_PARALLEL), "stall_sec": (20, 600),
            "daily_limit": (1, 10000), "bot_cooldown_min": (1, 1440), "sleep_min": (0, 3600), "sleep_max": (0, 3600),
            "sleep_requests": (0, 60), "min_free_gb": (0, 100000), "login_refresh_days": (0, 365), "check_interval_min": (MIN_INTERVAL, 10080), "sub_fetch_limit": (1, 200)}
-CHOICES = {"quality": {*QUALITY, "original", "custom"}, "codec": {"none", "h264", "h265", "av1"},
-           "subtitles": {"all", "manual", "off"}, "hwaccel": {"auto", "cpu", "nvenc", "vaapi"}, "video_folder": {"0", "1"}, "stream_compress": {"0", "1"}, "auto_merge": {"0", "1"}, "gap_fill": {"0", "1"}, "gap_keep_rec": {"0", "1"}, "sponsorblock": {"0", "1"}, "live_compress": {"off", "gpu", "gpu_cpu"},
-           "preset": {"ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"}}
+CHOICES = {"subtitles": {"all", "manual", "off"}, "video_folder": {"0", "1"}, "auto_merge": {"0", "1"}, "gap_fill": {"0", "1"},
+           "gap_keep_rec": {"0", "1"}, "sponsorblock": {"0", "1"}}
 
 
 def bad_setting(k, v):
@@ -3282,8 +2780,6 @@ def bad_setting(k, v):
         return None if ok else f"{lo}~{hi} 사이 숫자"
     if k in CHOICES and v not in CHOICES[k]:
         return "선택지에 없는 값"
-    if k == "audio_bitrate" and not re.fullmatch(r"\d+[kK]?", v):
-        return "예: 128k"
     if k == "rate_limit" and v and yt_dlp.utils.parse_bytes(v) is None:
         return "예: 10M (비우면 무제한)"
     if k == "audit_hours" and v and not re.fullmatch(r"\d{1,2}(,\d{1,2})*", v):
@@ -3294,12 +2790,12 @@ def bad_setting(k, v):
         except ValueError as e:
             return str(e)
     p, _, base = k.partition("_")
-    if p in PLATFORMS and base in OVERRIDES + TAB_ONLY:  # 탭별 기본값: 비우면 공통 설정, 아니면 공통 항목과 같은 규칙
+    if p in PLATFORMS and base in OVERRIDES:  # 탭별 기본값: 비우면 공통 설정, 아니면 공통 항목과 같은 규칙
         return bad_setting(base, v) if v else None
     return None
 
 
-SUB_COLS = ("url", "name", "avatar", "enabled", "quality", "max_height", "folder", "kinds", "interval_min", "title_inc", "title_exc", "min_min")
+SUB_COLS = ("url", "name", "avatar", "enabled", "max_height", "folder", "kinds", "interval_min", "title_inc", "title_exc", "min_min")
 
 
 @app.get("/api/backup")
@@ -3323,8 +2819,8 @@ def restore_sub(sub):
     o = {k: txt(sub.get(k)) for k in OVERRIDES}
     o = {k: (v if v and not bad_setting(k, v) else None) for k, v in o.items()}
     iv = txt(sub.get("interval_min"))
-    return (url, txt(sub.get("name")) or url, txt(sub.get("avatar")) or None, 0 if sub.get("enabled") in (0, "0", False) else 1,
-            o["quality"], o["max_height"], o["folder"], ",".join(k for k in KINDS if k in txt(sub.get("kinds")).split(",")) or "videos",
+    return (url, txt(sub.get("name")) or url, txt(sub.get("avatar")) if txt(sub.get("avatar")).startswith("https://") else None, 0 if sub.get("enabled") in (0, "0", False) else 1,
+            o["max_height"], o["folder"], ",".join(k for k in KINDS if k in txt(sub.get("kinds")).split(",")) or "videos",
             iv if iv.isdigit() and int(iv) >= MIN_INTERVAL else None,
             txt(sub.get("title_inc")), txt(sub.get("title_exc")), txt(sub.get("min_min")) if txt(sub.get("min_min")).isdigit() else "")
 

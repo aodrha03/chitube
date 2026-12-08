@@ -1,6 +1,6 @@
 import io
 import json
-from main import BOT_RE, DEFAULTS, ffmpeg_cmd, next_check, normalize, resolve, safe_dir, sub_urls
+from main import BOT_RE, DEFAULTS, next_check, normalize, resolve, safe_dir, sub_urls
 
 sub = {"url": "https://www.youtube.com/@abc/videos", "kinds": "videos,shorts,streams"}
 assert sub_urls(sub) == [f"https://www.youtube.com/@abc/{k}" for k in ("videos", "shorts", "streams")]
@@ -16,27 +16,13 @@ assert normalize("https://www.youtube.com/@abc/") == "https://www.youtube.com/@a
 assert normalize("https://www.youtube.com/@abc/shorts") == "https://www.youtube.com/@abc/shorts"
 assert normalize(" https://www.youtube.com/watch?v=x ") == "https://www.youtube.com/watch?v=x"
 
-s = {"codec": "h265", "crf": "28", "preset": "slow", "audio_bitrate": "128k"}
-c = ffmpeg_cmd("a.mkv", "a.mp4", s)
-assert c[-1] == "a.mp4" and "libx265" in c and "hvc1" in c and c[c.index("-crf") + 1] == "28"
-assert "hvc1" not in ffmpeg_cmd("a.mkv", "a.mp4", s | {"codec": "h264"})
-c = ffmpeg_cmd("a.mkv", "a.mp4", s | {"ratio": "70"}, vbit=1_000_000)
-assert c[c.index("-maxrate") + 1] == "700000" and c[c.index("-bufsize") + 1] == "1400000"
-assert "-maxrate" not in ffmpeg_cmd("a.mkv", "a.mp4", s | {"ratio": "70"})  # 길이 모르면(라이브) 상한 없음
-c = ffmpeg_cmd("a.ts", "a.mp4", s | {"codec": "copy"}, tags={"title": "라이브", "description": None})
-assert c[c.index("-metadata") + 1] == "title=라이브" and c.count("-metadata") == 1  # 빈 태그는 빼고 넣음
 from main import ver
 assert ver("2026.08.19") == (2026, 8, 19) and ver("deno 2.9.7 (stable, aarch64)") == (2, 9, 7)
 assert ver("v2.10.0") > ver("deno 2.9.7") and ver("2026.10.1") > ver("2026.08.19")
-assert c[c.index("-c:v") + 1] == "copy" and "-crf" not in c and c[c.index("-c:a") + 1] == "aac"
 
 # 기본 → 유튜버 → 영상 순서로 덮어쓰기, 빈 값은 무시
 r = resolve(DEFAULTS, {"quality": "small", "max_height": "720", "folder": "키즈"}, {"max_height": ""})
-assert (r["codec"], r["crf"], r["ratio"], r["max_height"], r["folder"]) == ("h265", "26", "70", "720", "키즈")
-r = resolve(DEFAULTS, {"quality": "original", "max_height": "720"})
-assert (r["codec"], r["max_height"]) == ("none", "0")  # 원본 = 최고 해상도 + 재압축 없음
-r = resolve(DEFAULTS | {"quality": "custom", "codec": "h264", "crf": "20"})
-assert (r["codec"], r["crf"]) == ("h264", "20")
+assert (r["max_height"], r["folder"]) == ("720", "키즈") and "quality" not in r  # 화질 설정은 2.0.0 에서 없어짐 (예전 값이 와도 무시)
 
 # 저장 경로: 상대 경로 → 다운로드 폴더 아래, '/' 로 시작 → 서버 절대 경로 (컨테이너의 /host 아래)
 import tempfile, main as _m
@@ -76,7 +62,7 @@ assert episode_code(d, "20180605", "N") == "s2018e060502" and episode_code(d, "2
 from main import bad_setting
 assert bad_setting("daily_limit", "") and bad_setting("daily_limit", "abc") and bad_setting("concurrency", "21")
 assert not bad_setting("daily_limit", "100") and not bad_setting("sleep_requests", "0.5")
-assert bad_setting("codec", "vp9") and bad_setting("audio_bitrate", "abc") and not bad_setting("audio_bitrate", "128k")
+assert bad_setting("subtitles", "vp9") and not bad_setting("subtitles", "manual")
 assert bad_setting("rate_limit", "fast") and not bad_setting("rate_limit", "") and not bad_setting("rate_limit", "10M")
 assert bad_setting("folder", "../x") and not bad_setting("folder", "YouTube") and not bad_setting("audit_hours", "")
 assert bad_setting("audit_hours", "새벽") and not bad_setting("audit_hours", "4,16") and not bad_setting("unknown", "x")
@@ -96,24 +82,7 @@ write_nfo(v, {"channel": "채널", "upload_date": "20230401", "description": "�
 e = ET.parse(v[:-4] + ".nfo").getroot()
 assert (e.find("title").text, e.find("season").text, e.find("episode").text, e.find("aired").text, e.find("plot").text, e.find("runtime").text, e.find("uniqueid").text) == ("제목 & <특수>", "2023", "40102", "2023-04-01", "설명 <b>", "2", "abc")
 assert ET.parse(f"{d}/채널/tvshow.nfo").getroot().find("title").text == "채널"
-# 하드웨어 인코딩: 장치별 명령, 없으면 CPU
 import main
-from main import encoder_for
-base = DEFAULTS | {"codec": "h265", "crf": "26", "ratio": "70"}
-c = ffmpeg_cmd("a", "b.mp4", base, vbit=1_000_000, hw="nvenc")
-assert "hevc_nvenc" in c and c[c.index("-cq") + 1] == "26" and c[c.index("-maxrate") + 1] == "700000" and c[c.index("-preset") + 1] == "p4"
-c = ffmpeg_cmd("a", "b.mp4", base | {"codec": "h264"}, vbit=1_000_000, hw="vaapi")
-assert c.index("-vaapi_device") < c.index("-i") and "h264_vaapi" in c and c[c.index("-b:v") + 1] == "700000" and "hvc1" not in c
-assert c[c.index("-vf") + 1] == "format=nv12,hwupload"
-assert "-qp" in ffmpeg_cmd("a", "b.mp4", base, hw="vaapi")  # 길이 모르는 라이브는 고정 화질
-assert "libx265" in ffmpeg_cmd("a", "b.mp4", base) and "-vaapi_device" not in ffmpeg_cmd("a", "b.mp4", base)
-main.HW.clear()
-assert encoder_for(base | {"hwaccel": "auto"}) == "cpu" and encoder_for(base | {"hwaccel": "nvenc"}) == "cpu"  # GPU 없는 제온
-main.HW.update({"nvenc": {"h264"}, "vaapi": {"h264", "h265"}})
-assert encoder_for(base | {"hwaccel": "auto"}) == "vaapi"           # 엔비디아가 h265 못 하면 인텔
-assert encoder_for(base | {"hwaccel": "auto", "codec": "h264"}) == "nvenc"
-assert encoder_for(base | {"hwaccel": "cpu"}) == "cpu"
-main.HW.clear()
 # 영상별 폴더 / 치지직 주소 판별
 from main import outtmpl, show_dir, CHZZK_CH_RE, sub_urls as su
 t = outtmpl("s2026e101601", True)
@@ -143,7 +112,7 @@ from main import platform_of
 assert platform_of("https://chzzk.naver.com/video/1") == "chzzk" and platform_of("https://youtu.be/x") == "youtube"
 r = resolve(DEFAULTS, {"quality": "", "max_height": "720", "folder": "/volume1/video/Chzzk"}, {"folder": ""}, {})
 assert (r["max_height"], r["folder"]) == ("720", "/volume1/video/Chzzk")
-assert bad_setting("chzzk_folder", "") is None and bad_setting("chzzk_quality", "nope") and bad_setting("youtube_max_height", "abc")
+assert bad_setting("chzzk_folder", "") is None and bad_setting("youtube_max_height", "abc")
 assert not bad_setting("youtube_folder", "/volume1/video/YouTube") and bad_setting("youtube_folder", "/../etc")
 print("ok")
 
@@ -204,16 +173,10 @@ order = [r["video_id"] for r in main.q("SELECT video_id FROM jobs WHERE status='
 p1, p2 = (main.jobs(status="queued", search="t", per=2, page=n) for n in (1, 2))
 assert [j["video_id"] for j in p1["jobs"]] == order[:2] and [j["video_id"] for j in p2["jobs"]] == order[2:4]
 assert p1["total"] == len(order)
-# AV1 고효율: SVT-AV1 10비트, 프리셋 이름 → 숫자 (fast = 8, 메모리 적게)
-a = main.ffmpeg_cmd("a.mkv", "a.mp4", main.resolve(main.settings(), {"quality": "av1"}))
-assert "libsvtav1" in a and a[a.index("-preset") + 1] == "8" and a[a.index("-crf") + 1] == "46" and "yuv420p10le" in a and "hvc1" not in a
 # 맨 앞으로: 나중에 넣은 영상이라도 먼저 받음
 last = main.q("SELECT id, video_id FROM jobs WHERE status='queued' ORDER BY id DESC LIMIT 1")[0]
 main.bulk(main.Bulk(ids=[last["id"]], action="top"))
 assert main.claim(0, 99, 99)["video_id"] == last["video_id"]
-# 퀵싱크 AV1 고정 화질: qp 는 0~255 단위 → CRF 46 은 184
-_, v = main.encode_args(main.resolve(main.settings(), {"quality": "av1"}), 0, "vaapi")
-assert v[v.index("-qp") + 1] == "184" and "av1_vaapi" in v
 # 유튜브 하루 한도는 치지직 완료를 세지 않음
 n = main.done_today()
 main.q("INSERT INTO jobs(video_id,url,title,opts,status,finished) VALUES('cz-done','https://chzzk.naver.com/video/9','t','{}','done',?)", (main.time.time(),))
@@ -267,9 +230,6 @@ with open(o["cookiefile"], "w") as fh:
 assert "옛 쿠키" not in open(ck).read()
 if not had:
     os.remove(ck)
-# 생방송 녹화하면서 압축은 TS 로 써서 hvc1 태그를 빼야 ffmpeg 가 거부하지 않음
-assert "hvc1" not in main.encode_args(main.resolve(main.settings(), {"quality": "standard"}), 0, "nvenc", ts=True)[1]
-assert "hvc1" in main.encode_args(main.resolve(main.settings(), {"quality": "standard"}), 0, "nvenc")[1]
 # 봇 감지로 쉬는 중엔 유튜브 다운로드 막힘 (확인하면 force 로 재개)
 main.STATE["paused_until"] = main.time.time() + 60
 try:
@@ -282,8 +242,6 @@ main.STATE["paused_until"] = 0
 assert main.part_of("chzzk-live-7-p3") == ("chzzk-live-7", 3) and main.part_of("chzzk-live-7") == ("chzzk-live-7", 1)
 assert main.part_of("abcdefgh-p1") == ("abcdefgh-p1", 1) and main.part_of("abcdefgh-p1-p2") == ("abcdefgh-p1", 2)
 assert main.low_disk(main.settings() | {"min_free_gb": "99999999"}) and not main.low_disk(main.settings() | {"min_free_gb": "0"})
-l = main.load()
-assert 0 <= l["cpu"] <= 100 and l["mem_total"] > l["mem"] > 0
 try:  # 미리보기는 받는 중인 영상만
     main.job_preview(main.q("SELECT id FROM jobs WHERE status='done' LIMIT 1")[0]["id"]); raise AssertionError
 except main.HTTPException as e:
@@ -305,9 +263,9 @@ assert main.jobs(sort="title; DROP TABLE jobs")["jobs"] and main.jobs(sort="size
 # 백업 → 복원: 구독 추가, 설정 적용, 잘못된 값은 건너뜀, 다른 파일은 거부
 bk = json.loads(main.backup().body)
 assert "settings" in bk and "subs" in bk
-r = main.restore({"app": "docker_youtube", "settings": {"crf": "30", "concurrency": "abc"},
+r = main.restore({"app": "docker_youtube", "settings": {"sub_fetch_limit": "15", "concurrency": "abc", "crf": "30"},
                   "subs": [{"url": "https://www.youtube.com/@restore_test", "name": "복원"}]})
-assert r == {"settings": 1, "subs": 1} and main.settings()["crf"] == "30"
+assert r == {"settings": 1, "subs": 1} and main.settings()["sub_fetch_limit"] == "15"  # 없어진 설정(crf)은 건너뜀
 assert main.q("SELECT enabled FROM subs WHERE url='https://www.youtube.com/@restore_test'")[0]["enabled"] == 1
 try:
     main.restore({"settings": {}}); raise AssertionError
@@ -336,7 +294,7 @@ main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,filepath,created,st
        (f"{td}/r [chzzk-live-77].mp4",))
 main.init_db()
 assert main.q("SELECT status, started, error FROM jobs WHERE video_id='chzzk-live-77'") == [{"status": "done", "started": 100, "error": None}]
-# 형식이 다른 조각(원본 H.264 + 압축본 H.265): 그냥은 409, reencode 면 다시 압축해서 한 파일로
+# 형식이 다른 조각(H.264 + H.265): 이어 붙이면 깨지므로 409, 조각은 그대로 둠
 for i, cv in ((1, "libx264"), (2, "libx265")):
     main.subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=s={'160x90' if i == 1 else '320x180'}:d=2", "-f", "lavfi", "-i", "sine=d=2",
                          "-c:v", cv, "-c:a", "aac", "-shortest", f"{md}/mix{i}.mp4"], check=True)
@@ -348,13 +306,7 @@ try:
     main.merge_parts(xj); raise AssertionError
 except main.HTTPException as e:
     assert e.status_code == 409
-assert main.merge_parts(xj, reencode=True) == {"started": True}
-for _ in range(120):
-    if not main.MERGING: break
-    main.time.sleep(0.5)
-st, dur = main.probe_streams(f"{md}/mix1.mp4")
-assert [x[:2] for x in st] == [("video", "hevc"), ("audio", "aac")] and st[0][2:] == (160, 90) and 3.8 < dur < 4.3, (st, dur)
-assert not os.path.exists(f"{md}/mix2.mp4") and not main.q("SELECT 1 FROM jobs WHERE video_id='chzzk-live-88-p2'")
+assert os.path.exists(f"{md}/mix2.mp4") and main.q("SELECT 1 FROM jobs WHERE video_id='chzzk-live-88-p2'") and not main.MERGING
 # 끝난 생방송 녹화는 '다시 받기'로 지워지지 않음 (다시 녹화 불가 → 녹화만 사라졌음)
 rec = f"{td}/live [chzzk-live-99].mp4"; open(rec, "wb").close()
 main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,filepath) VALUES('chzzk-live-99','u','t','{}','done',1,?)", (rec,))
@@ -460,7 +412,7 @@ main.os.replace = lambda a, b: (_ for _ in ()).throw(PermissionError("locked"));
 real_out, main.OUT = main.OUT, kd
 assert main.keep_partial("chzzk-live-556", {"folder": ""}) == pf and os.path.exists(pf)
 main.os.replace, main.time.sleep, main.OUT = real_rep, real_sleep, real_out
-# 실행 환경 구분 (윈도우 · 맥 · 시놀로지 · 리눅스) → 하드웨어 가속 안 되는 이유를 환경에 맞게
+# 실행 환경 구분 (윈도우 · 맥 · 시놀로지 · 리눅스)
 def env_of(kernel, *paths, osrel=None):
     d = tempfile.mkdtemp(); pv = os.path.join(d, "version"); open(pv, "w").write(kernel)
     h = os.path.join(d, "host")
@@ -479,7 +431,6 @@ assert env_of("Linux version 5.15.167.4-microsoft-standard-WSL2")[0] == "windows
 assert env_of("Linux version 6.8.0-117-generic", "Users/")[0] == "mac"
 assert env_of("Linux version 4.4.302+", "etc/synoinfo.conf")[0] == "synology"
 assert env_of("Linux version 6.1.0-18-amd64", osrel='PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"\n') == ("linux", "리눅스 · Debian GNU/Linux 12 (bookworm)")
-assert all(set(v) == {"vaapi", "nvenc"} for v in main.NO_HW_WHY.values())
 # 원본 사라짐: 목록의 가장 오래된 받은 영상보다 새로운데 목록에 없으면 표시, 다시 나오면 지움, 더 오래된 건 판단 안 함
 main.q("INSERT INTO subs(url, name) VALUES('https://www.youtube.com/@gone_test', 'g')")
 gsid = main.q("SELECT id FROM subs WHERE url='https://www.youtube.com/@gone_test'")[0]["id"]
@@ -492,13 +443,6 @@ gone_of = lambda v: json.loads(main.q("SELECT meta FROM jobs WHERE video_id=?", 
 assert gone_of("goneB000001") and not gone_of("goneC000001")
 assert any(j["gone"] for j in main.jobs(sub=gsid)["jobs"])  # 목록 카드에 표시 칸
 assert main.mark_source_gone(gsid, "videos", {"goneA000001", "goneB000001"}) == [] and not gone_of("goneB000001")  # 다시 나오면 지움
-# 코어 2~3개면 x265 멀티스레드를 직접 켬, 많으면 x265 기본값 그대로
-real_aff = main.os.sched_getaffinity
-main.os.sched_getaffinity = lambda pid: {0, 1}
-assert "pools=2:frame-threads=2" in main.encode_args(main.settings() | {"codec": "h265"})[1]
-main.os.sched_getaffinity = lambda pid: set(range(112))
-assert "-x265-params" not in main.encode_args(main.settings() | {"codec": "h265"})[1]
-main.os.sched_getaffinity = real_aff
 # 치튜브 새 버전 알림: GitHub 최신 릴리스가 더 높으면 '새 버전 있음'
 class FakeResp(io.BytesIO):
     def __enter__(self): return self
@@ -521,15 +465,7 @@ main.q("INSERT INTO subs(url, name, title_exc) VALUES('https://www.youtube.com/@
 fsid = main.q("SELECT id FROM subs WHERE url='https://www.youtube.com/@flt_test'")[0]["id"]
 assert main.add_entries([{"id": "fltA0000001", "url": "u", "title": "본편"}, {"id": "fltB0000001", "url": "u", "title": "예고편"}], "videos", fsid) == 1
 assert main.add_entries([{"id": "fltB0000001", "url": "u", "title": "예고편"}], "videos") == 1  # 수동 다운로드는 필터 없음
-# 방송 시간 패턴: 이어서 녹화한 조각은 같은 방송이라 한 번만
-ts = main.time.mktime((2026, 10, 19, 21, 5, 0, 0, 0, -1))  # 월요일 21시
-for vid in ("chzzk-live-901", "chzzk-live-901-p2"):
-    main.q("INSERT INTO jobs(video_id,url,title,opts,live,sub_id,started) VALUES(?,?,?,?,1,?,?)", (vid, "u", "방송", "{}", fsid, ts))
-pt = main.sub_pattern(fsid)
-assert pt["n"] == 1 and pt["grid"][0][21] == 1
-# 채널별 용량: 구독 이름으로 묶음
 main.q("UPDATE jobs SET status='done', meta=? WHERE video_id='fltA0000001'", (json.dumps({"size": 5e9}),))
-assert {"name": "f", "size": 5e9, "n": 1} in main.status()["usage"]
 assert main.bad_setting("auto_merge", "2") and not main.bad_setting("sponsorblock", "1")
 # 방송 끝 → 조각이 여러 개면 자동 합치기 (설정으로 끔), 조각 하나면 안 함
 calls, real_ln, real_mp = [], main.live_now, main.merge_parts
@@ -560,23 +496,17 @@ assert main.aria2_done(af) == (50 << 20, 100 << 20)
 assert main.aria2_seek(af, 100) == 75  # 70~90초 받아 둠 → 끝(90초)에서 15초 전
 assert main.aria2_seek(aria2_file([1] * 30 + [0] * 60 + [1] * 5 + [0] * 5), 100) == 15  # 뒤쪽 5초는 짧아 앞 구간 끝에서
 assert main.aria2_seek(aria2_file([0] * 10), 100) is None
-# 녹화하면서 압축: 방송 해상도가 바뀌어도 출력 크기 · 소리 형식 고정
-_, enc = main.encode_args(main.settings() | {"codec": "h265"}, hw="cpu", ts=True, size=(1920, 1080))
-assert enc[enc.index("-vf") + 1] == "scale=1920:1080,format=yuv420p" and enc[enc.index("-ar") + 1] == "48000"
-_, enc = main.encode_args(main.settings() | {"codec": "h265"}, hw="vaapi", ts=True, size=(1280, 720))
-assert enc[enc.index("-vf") + 1] == "scale=1280:720,format=nv12,hwupload" and enc.count("-vf") == 1
-assert "-vf" not in main.encode_args(main.settings() | {"codec": "h265"})[1] and "-ar" not in main.encode_args(main.settings() | {"codec": "h265"})[1]
 # '지금 확인'은 구독 확인 스레드를 바로 깨움
 main.WAKE.clear(); main.check_now(fsid); assert main.WAKE.is_set()
 main.WAKE.clear(); main.audit_now(); assert main.WAKE.is_set()
 main.STATE.pop("audit_now", None)
-# 방송이 끝나 오류로 멈춘 녹화 → 정상 종료처럼 mp4 정리 (원본 그대로 설정이면 다시 압축 안 함)
+# 방송이 끝나 오류로 멈춘 녹화 → 정상 종료처럼 mp4 정리 (화질 그대로 옮겨 담기만)
 td = tempfile.mkdtemp()
 main.subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-f", "lavfi", "-i", "sine", "-t", "3",
                      "-c:v", "libx264", "-c:a", "aac", "-f", "mpegts", f"{td}/rec.mp4"], check=True)
 main.q("INSERT INTO jobs(video_id,url,title,opts,live) VALUES('chzzk-live-9077','u','끝난 방송','{}',1)")
 kj = main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-9077'")[0]
-out = main.finish_kept(kj, f"{td}/rec.mp4", main.settings() | {"codec": "none"})
+out = main.finish_kept(kj, f"{td}/rec.mp4")
 assert out == f"{td}/rec.mp4" and main.probe_streams(out)[1] > 2 and os.path.exists(f"{td}/rec.jpg")
 assert json.loads(main.q("SELECT meta FROM jobs WHERE id=?", (kj["id"],))[0]["meta"])["size"] == os.path.getsize(out)
 assert b"ftyp" in open(out, "rb").read(16)  # MPEG-TS → mp4
@@ -598,81 +528,18 @@ assert sj not in main.CANCEL  # 끝난 작업엔 취소 신호를 남기지 않�
 main.delete_job(sj)
 assert not main.q("SELECT 1 FROM jobs WHERE id=?", (sj,))
 main.LIVE.pop(sj, None)
-# 압축 단계는 다운로드 개수에서 빠짐 → 압축 중에도 다음 영상을 받음. 압축 개수는 플랫폼별
-main.q("UPDATE jobs SET status='done' WHERE status IN ('queued','downloading')")
-main.q("INSERT INTO jobs(video_id,url,title,opts,status) VALUES('compA000001','https://www.youtube.com/watch?v=compA000001','a','{}','downloading'),"
-       "('compB000001','https://www.youtube.com/watch?v=compB000001','b','{}','queued')")
-ca = main.q("SELECT id FROM jobs WHERE video_id='compA000001'")[0]["id"]
-assert main.claim(0, 1, 1) is None  # 유튜브 1개 받는 중 → 다음 거 안 가져감
-ev = main.threading.Event()
-main.compress_turn(ca, "youtube", ev)
-assert ev.is_set() and ca in main.COMP_RUN
-assert main.claim(0, 1, 1)["video_id"] == "compB000001"  # 앞의 것이 압축 단계라 다음 영상 시작
-cb = main.q("SELECT id FROM jobs WHERE video_id='compB000001'")[0]["id"]
-waiter = main.threading.Thread(target=main.compress_turn, args=(cb, "youtube"))
-waiter.start(); waiter.join(3)
-assert waiter.is_alive() and main.LIVE[cb].get("waiting")  # 압축 칸(1개)이 차서 기다림
-main.compress_done(ca); waiter.join(5)
-assert not waiter.is_alive() and cb in main.COMP_RUN
-main.compress_done(cb)
-for x in (ca, cb):
-    main.LIVE.pop(x, None)
-main.q("UPDATE jobs SET status='done' WHERE id IN (?, ?)", (ca, cb))
-# 압축 방식은 탭(플랫폼)별, 비우면 공통
-main.q("INSERT OR REPLACE INTO settings(key, value) VALUES('chzzk_live_compress', 'off')")
-assert main.job_settings({"url": "https://chzzk.naver.com/live/x", "sub_id": None, "opts": "{}"})["live_compress"] == "off"
-assert main.job_settings({"url": "https://www.youtube.com/watch?v=x", "sub_id": None, "opts": "{}"})["live_compress"] == main.DEFAULTS["live_compress"]
-main.q("DELETE FROM settings WHERE key='chzzk_live_compress'")
-assert main.bad_setting("youtube_stream_compress", "2") and not main.bad_setting("youtube_stream_compress", "")
 # 치지직: 녹화 중(또는 방금 끝나 이어서 녹화할 참)인 채널은 방송 ID 가 바뀌어도 새 녹화를 또 만들지 않음
 rc = "d" * 32
 main.q("INSERT INTO jobs(video_id,url,title,opts,status,live) VALUES('chzzk-live-955501',?,'방송','{}','downloading',1)", (f"https://chzzk.naver.com/live/{rc}",))
 assert main.recording(rc) and not main.recording("e" * 32)
 main.q("UPDATE jobs SET status='done', finished=? WHERE video_id='chzzk-live-955501'", (main.time.time() - 120,))
 assert not main.recording(rc)
-# 나중에 압축: 완료된 원본(mkv) → 고른 화질의 mp4, 작아질 때만 바꿈
-td = tempfile.mkdtemp()
-main.subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=25", "-t", "2", "-c:v", "libx264", "-qp", "0",
-                     f"{td}/big [recomp00001].mkv"], check=True)
-main.q("INSERT INTO jobs(video_id,url,title,opts,status,filepath,meta) VALUES('recomp00001','https://www.youtube.com/watch?v=recomp00001','r','{}','done',?,'{}')",
-       (f"{td}/big [recomp00001].mkv",))
-rj = main.q("SELECT id FROM jobs WHERE video_id='recomp00001'")[0]["id"]
-assert main.recompress(main.Recompress(ids=[rj], quality="small"))["queued"] == 1
-for _ in range(60):
-    if rj not in main.RECOMP:
-        break
-    main.time.sleep(1)
-r = main.q("SELECT filepath, meta FROM jobs WHERE id=?", (rj,))[0]
-assert r["filepath"].endswith(".mp4") and os.path.isfile(r["filepath"]) and not os.path.exists(f"{td}/big [recomp00001].mkv")
-assert json.loads(r["meta"])["compressed"]["codec"] == "h265"
-try:
-    main.recompress(main.Recompress(ids=[rj], quality="original")); assert False
-except main.HTTPException:
-    pass
-# 녹화가 끝나 압축 단계인 녹화는 '녹화 중'으로 안 셈 → 그동안 시작한 새 방송도 녹화
-main.q("UPDATE jobs SET status='downloading', finished=NULL WHERE video_id='chzzk-live-955501'")
-cid_ = main.q("SELECT id FROM jobs WHERE video_id='chzzk-live-955501'")[0]["id"]
-assert main.recording(rc)
-main.COMPRESSING[cid_] = "chzzk"
-assert not main.recording(rc)
-main.compress_done(cid_)
-main.q("UPDATE jobs SET status='done', finished=0 WHERE id=?", (cid_,))
-# 끝난 녹화를 압축했는데 안 작아지면 MPEG-TS 그대로 두지 않고 mp4 로
-main.subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "2", "-c:v", "libx264", "-crf", "40",
-                     "-f", "mpegts", f"{td}/rec2.mp4"], check=True)
-main.q("INSERT INTO jobs(video_id,url,title,opts,live) VALUES('chzzk-live-9078','https://chzzk.naver.com/live/x','끝난 방송','{}',1)")
-kj2 = main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-9078'")[0]
-out = main.finish_kept(kj2, f"{td}/rec2.mp4", main.settings() | {"codec": "h265", "crf": "0", "ratio": "200", "preset": "ultrafast"})
-assert b"ftyp" in open(out, "rb").read(16)
-main.compress_done(kj2["id"]); main.LIVE.pop(kj2["id"], None)
 # ffmpeg 오류 출력이 많아도(깨진 녹화본) 멈추지 않고 끝남
 err = main.run_ffmpeg(["sh", "-c", "head -c 300000 /dev/zero | tr '\\0' x >&2; exit 1"], 0, -1)
 assert err and len(err) <= 3000
 assert main.run_ffmpeg(["true"], 0, -1) is None
 # 썸네일 만들기가 실패해도 예외로 받기를 망치지 않음
 main.frame_thumb(f"{td}/없는파일.mp4")
-# 코덱 비교: 재시작으로 압축을 못 한 원본은 다시 압축, 이미 압축본이면 그대로
-assert main.same_codec(f"{td}/rec2.mp4", "h264") and not main.same_codec(f"{td}/rec2.mp4", "h265")
 # 방송 상태 확인이 잠깐 실패하면 다시 확인 (바로 '방송 끝'으로 보지 않음)
 calls_, real_cl = [], main.chzzk_live
 def flaky(cid):
@@ -683,15 +550,15 @@ def flaky(cid):
 main.chzzk_live, real_sleep, main.time.sleep = flaky, main.time.sleep, lambda x: None
 assert main.live_now({"video_id": "chzzk-live-1", "url": "https://chzzk.naver.com/live/" + "a" * 32, "title": "t"}) and len(calls_) == 2
 main.chzzk_live, main.time.sleep = real_cl, real_sleep
-# 나중에 압축 중엔 다시 받기 · 목록에서 삭제 막음
-main.RECOMP.add(rj)
-for f_ in (main.redownload, main.delete_job):
-    try:
-        f_(rj); assert False
-    except main.HTTPException as e:
-        assert e.status_code == 409
+# 재시작 뒤 녹화를 mp4 로 저장하는 중엔 목록에서 삭제 막음
+rj = main.q("INSERT INTO jobs(video_id,url,title,opts,status) VALUES('saving00001','u','s','{}','done') RETURNING id")[0]["id"]
+main.SAVING.add(rj)
+try:
+    main.delete_job(rj); assert False
+except main.HTTPException as e:
+    assert e.status_code == 409
 assert main.bulk(main.Bulk(ids=[rj], action="delete"))["done"] == 0
-main.RECOMP.discard(rj)
+main.SAVING.discard(rj)
 # 이어 녹화는 구독 필터 없이 (방송 중 제목이 제외 단어로 바뀌어도)
 main.q("INSERT INTO subs(url, name, title_exc) VALUES('https://chzzk.naver.com/" + "f" * 32 + "', 'fx', '휴방')")
 fx = main.q("SELECT id FROM subs WHERE name='fx'")[0]["id"]
@@ -701,58 +568,39 @@ main.live_now = lambda j: True
 main.continue_live(main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-9601'")[0])
 main.live_now = real_ln
 assert main.q("SELECT 1 FROM jobs WHERE video_id='chzzk-live-9601-p2'")
-# 녹화가 아직 압축 중이면 다시보기는 이번엔 건너뛰되 기억하지 않음 (끝난 뒤 다시 판단)
+# 녹화가 아직 안 끝났으면 다시보기는 이번엔 건너뛰되 기억하지 않음 (끝난 뒤 다시 판단)
 main.q("INSERT INTO jobs(video_id,url,title,opts,live,status,live_open) VALUES('chzzk-live-9602',?,'방송','{}',1,'downloading','2026-10-26 20:00:00')",
        (f"https://chzzk.naver.com/live/{cz}",))
 real_api, main.chzzk_api = main.chzzk_api, lambda path: {"liveOpenDate": "2026-10-26 20:00:00"}
 assert main.recorded_replay(cz, {"videoNo": 601, "videoType": "REPLAY", "duration": 3000}) and "601" not in main.REPLAY_SEEN
 main.chzzk_api = real_api
 # 정수 설정에 소수가 들어가면 거부 (쓰는 곳의 int() 가 실패해 작업 스레드가 멈췄음). 대기 시간 · 여유 공간은 소수 허용
-assert main.bad_setting("concurrency", "1.5") and main.bad_setting("chzzk_compress_concurrency", "2.0")
+assert main.bad_setting("concurrency", "1.5") and main.bad_setting("chzzk_concurrency", "2.0")
 assert not main.bad_setting("concurrency", "3") and not main.bad_setting("sleep_requests", "1.5") and not main.bad_setting("min_free_gb", "0.5")
-# 다 받고 압축을 기다리던 중 취소 → 받은 원본으로 완료 (버리지 않음)
+# 생방송 녹화가 끝남 → 녹화 파일(MPEG-TS)을 다시 압축하지 않고 mp4 로 옮겨 담아 완료 (코덱 그대로)
 cd_ = tempfile.mkdtemp()
-main.subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "2", f"{cd_}/v [cancel00001].mkv"], check=True)
+rec_ = f"{cd_}/v [liverec0001].mp4"
+main.subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-f", "lavfi", "-i", "sine", "-t", "2",
+                     "-c:v", "libx264", "-c:a", "aac", "-f", "mpegts", rec_], check=True)
 class FakeDL:
     def __init__(self, o): self.params = {"outtmpl": {"default": ""}}
     def __enter__(self): return self
     def __exit__(self, *a): pass
-    def extract_info(self, *a, **k): return {"title": "취소 시험", "upload_date": "20261027"}
-    def prepare_filename(self, raw): return f"{cd_}/v [cancel00001].mkv"
+    def extract_info(self, *a, **k): return {"title": "녹화 시험", "upload_date": "20261027", "is_live": True}
+    def prepare_filename(self, raw): return rec_
     def add_post_processor(self, *a, **k): pass
     def process_ie_result(self, raw, download=True):
-        return {"title": "취소 시험", "duration": 2, "requested_downloads": [{"filepath": f"{cd_}/v [cancel00001].mkv"}]}
+        return {"title": "녹화 시험", "requested_downloads": [{"filepath": rec_}]}
 real_dl, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, FakeDL
-main.q("INSERT OR REPLACE INTO settings(key, value) VALUES('youtube_stream_compress', '0')")
-main.q("INSERT INTO jobs(video_id,url,title,opts,status) VALUES('cancel00001','https://www.youtube.com/watch?v=cancel00001','t','{\"quality\": \"small\"}','downloading')")
-xj = main.q("SELECT * FROM jobs WHERE video_id='cancel00001'")[0]
-main.COMPRESSING[-5], _ = "youtube", main.COMP_RUN.add(-5)  # 압축 칸을 채워 둬서 기다리게
-ev = main.threading.Event()
-th = main.threading.Thread(target=main.run_job, args=(xj, main.job_settings(xj), ev))
-th.start(); ev.wait(20)
-main.time.sleep(1); assert main.job(xj["id"])["status"] == "compressing"
-main.cancel(xj["id"]); th.join(20)
-main.compress_done(-5)
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,live) VALUES('liverec0001','https://www.youtube.com/watch?v=liverec0001','t','{}','downloading',1)")
+xj = main.q("SELECT * FROM jobs WHERE video_id='liverec0001'")[0]
+main.run_job(xj, main.job_settings(xj), main.threading.Event())
 main.yt_dlp.YoutubeDL = real_dl
-main.q("DELETE FROM settings WHERE key='youtube_stream_compress'")
-r = main.q("SELECT status, filepath FROM jobs WHERE id=?", (xj["id"],))[0]
-assert r == {"status": "done", "filepath": f"{cd_}/v [cancel00001].mkv"} and os.path.isfile(r["filepath"])
-# 녹화 진행 감시: 다른 종류 오류(DB 잠김 등)가 나도 죽지 않고 계속, 속도는 직전 구간 기준
-pf = os.path.join(tempfile.mkdtemp(), "progress.txt")
-open(pf, "w").write("total_size=1500000000\nout_time_us=100\n")
-calls_w, real_sc = [], main.stall_check
-def flaky_sc(jid, size, st):
-    calls_w.append(size)
-    if len(calls_w) == 1:
-        raise main.sqlite3.OperationalError("database is locked")
-main.stall_check, stop_w = flaky_sc, []
-tw = main.threading.Thread(target=main.watch_stream, args=(-7, pf, None, stop_w, True)); tw.start()
-main.time.sleep(4)
-open(pf, "a").write("total_size=1503000000\nout_time_us=200\n")
-main.time.sleep(4); stop_w.append(True); tw.join(5)
-main.stall_check = real_sc
-assert len(calls_w) >= 2 and main.LIVE[-7]["speed"] < 2e6  # 3MB / 약 3초 (예전 방식이면 시작부터 평균이라 수백 MB/s 이상)
-main.LIVE.pop(-7, None)
+main.REC_END.clear()
+r = main.q("SELECT status, filepath, meta FROM jobs WHERE id=?", (xj["id"],))[0]
+assert r["status"] == "done" and r["filepath"] == rec_ and b"ftyp" in open(rec_, "rb").read(16), r
+assert main.video_codec(rec_) == "h264" and json.loads(r["meta"])["size"] == os.path.getsize(rec_) and xj["id"] not in main.LIVE
+assert not [f for f in os.listdir(cd_) if ".saving." in f]
 # 로그인한 상태에서 녹화가 한참 되다 강제로 끝남 → '로그인 없이 다시'로 처음부터 다시 녹화하지 않고 녹화분 보존 (실제 로그 사례)
 lvd = main.safe_dir("Chzzk")
 os.makedirs(lvd, exist_ok=True)
@@ -777,12 +625,6 @@ main.yt_dlp.YoutubeDL, main.live_now = real_dl, real_ln
 os.remove(ckf)
 r = main.q("SELECT status, filepath FROM jobs WHERE id=?", (kj3["id"],))[0]
 assert len(tries_) == 1 and r["status"] == "done" and r["filepath"] == lpart[:-5] and os.path.isfile(lpart[:-5])
-# 그래픽카드로 녹화하면서 압축하는 생방송은 정한 개수까지만, 넘으면 원본 녹화 → 끝난 뒤 압축
-assert main.reserve_gpu(-21, "nvenc", 2) and main.reserve_gpu(-22, "nvenc", 2) and not main.reserve_gpu(-23, "nvenc", 2)
-main.GPU_LIVE.pop(-21); assert main.reserve_gpu(-23, "nvenc", 2)
-for x in (-22, -23):
-    main.GPU_LIVE.pop(x)
-assert main.bad_setting("gpu_live_max", "0") and not main.bad_setting("gpu_live_max", "3")
 # 1. DB 는 WAL (읽기 · 쓰기가 서로 막지 않음)
 assert main.q("PRAGMA journal_mode")[0]["journal_mode"] == "wal"
 # 3. 로그 파일
@@ -790,8 +632,9 @@ main.log("로그 파일 시험 줄")
 assert "로그 파일 시험 줄" in main.logs_file().body.decode()
 # 7. 받은 직후 파일 검사
 assert main.check_file(f"{td}/없는파일.mp4")[1]  # 열리지 않음 = 깨짐
-assert main.check_file(f"{cd_}/v [cancel00001].mkv", 60) == ("길이가 원본과 다름 (2초 / 원본 60초)", False)  # 길이 차이는 깨짐 아님
-assert main.check_file(f"{cd_}/v [cancel00001].mkv", 2) == (None, False)
+main.subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "2", f"{cd_}/len.mkv"], check=True)
+assert main.check_file(f"{cd_}/len.mkv", 60) == ("길이가 원본과 다름 (2초 / 원본 60초)", False)  # 길이 차이는 깨짐 아님
+assert main.check_file(f"{cd_}/len.mkv", 2) == (None, False)
 # 5. 일시적 오류 → 바로 '오류' 말고 조금 뒤 다시 (그 전엔 안 가져감)
 class NetDL(FakeDL):
     def process_ie_result(self, raw, download=True):
@@ -866,12 +709,7 @@ try:
 except main.HTTPException as e:
     assert e.status_code == 409
 assert main.updates_apply(after=True) == {"after": True} and main.STATE.pop("restart_after")
-# 5. 부하 보호: 3분째 95% 이상 + 녹화 중이면 새 압축은 대기
-main.LOADS.extend([{"cpu": 99, "gpus": []}] * 3)
-assert main.overloaded()
 main.q("UPDATE jobs SET status='done' WHERE video_id='chzzk-live-9702'")
-assert not main.overloaded()  # 녹화가 없으면 압축을 막지 않음
-main.LOADS.clear()
 # 4. 위험한 설정 안내
 main.q("INSERT OR REPLACE INTO settings(key, value) VALUES('concurrency', '3')")
 assert any("유튜브 동시 다운로드 3개" in w for w in main.status()["warnings"])
@@ -880,23 +718,11 @@ main.q("INSERT OR REPLACE INTO settings(key, value) VALUES('concurrency', '20')"
 import zipfile
 zf = zipfile.ZipFile(io.BytesIO(main.diag().body))
 assert {"logs.txt", "status.json", "settings.json", "jobs_active.json", "processes.txt", "threads.txt", "state.json"} <= set(zf.namelist()) and "cookie" not in zf.read("settings.json").decode().lower()
-# 녹화 품질 검사: 10초 넘는 화면 멈춤 · 무음 구간 기록
-qd = tempfile.mkdtemp()
-main.subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=320x240:r=10:d=8", "-f", "lavfi", "-i", "color=c=gray:s=320x240:r=10:d=15",
-                     "-f", "lavfi", "-i", "sine=d=8", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=15",
-                     "-filter_complex", "[0:v][2:a][1:v][3:a]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]", "-g", "10", f"{qd}/qc.mp4"], check=True)
-main.q("INSERT INTO jobs(video_id,url,title,opts,live,status,filepath,meta) VALUES('chzzk-live-9801','u','품질','{}',1,'done',?,'{}')", (f"{qd}/qc.mp4",))
-qj = main.q("SELECT id FROM jobs WHERE video_id='chzzk-live-9801'")[0]["id"]
-main.quality_check(qj)
-qc = json.loads(main.q("SELECT meta FROM jobs WHERE id=?", (qj,))[0]["meta"])["qc"]
-assert len(qc["freeze"]) == 1 and 7 <= qc["freeze"][0][0] <= 10 and len(qc["silence"]) == 1 and qc["silence"][0][1] >= 13
-# 그래픽카드가 없으면 측정 안 함 (기본값 그대로)
-main.gpu_bench(); assert "gpu_bench" not in main.STATE
-# '방금 녹화가 끝남'은 녹화 끝난 시각으로 (작업 완료 시각 X → 압축이 끝난 직후 새 방송을 늦게 잡지 않음)
+# '방금 녹화가 끝남'은 녹화 끝난 시각으로 (작업 완료 시각 X)
 re_c = "8" * 32
 main.q("INSERT INTO jobs(video_id,url,title,opts,live,status,finished) VALUES('chzzk-live-9901',?,'끝','{}',1,'done',?)",
        (f"https://chzzk.naver.com/live/{re_c}", main.time.time()))
-assert not main.recording(re_c)  # 방금 압축이 끝났어도 녹화는 오래전에 끝남 → 새 방송 바로 녹화
+assert not main.recording(re_c)  # 작업은 방금 끝났어도 녹화는 오래전에 끝남 → 새 방송 바로 녹화
 main.REC_END[f"https://chzzk.naver.com/live/{re_c}"] = main.time.time()
 assert main.recording(re_c)  # 녹화가 방금 끝남 → 이어서 녹화할 참이라 새 녹화를 만들지 않음
 main.REC_END.clear()
@@ -904,13 +730,14 @@ main.REC_END.clear()
 ld = tempfile.mkdtemp()
 main.subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "2", f"{ld}/l [lenwarn0001].mkv"], check=True)
 class LenDL(FakeDL):
+    def extract_info(self, *a, **k): return {"title": "길이 다름", "upload_date": "20261027"}
     def prepare_filename(self, raw): return f"{ld}/l [lenwarn0001].mkv"
     def process_ie_result(self, raw, download=True):
         return {"title": "길이 다름", "duration": 60, "requested_downloads": [{"filepath": f"{ld}/l [lenwarn0001].mkv"}]}
 real_dl, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, LenDL
 main.q("INSERT INTO jobs(video_id,url,title,opts,status) VALUES('lenwarn0001','https://www.youtube.com/watch?v=lenwarn0001','l','{}','downloading')")
 lj2 = main.q("SELECT * FROM jobs WHERE video_id='lenwarn0001'")[0]
-main.run_job(lj2, main.job_settings(lj2) | {"codec": "none"})
+main.run_job(lj2, main.job_settings(lj2))
 main.yt_dlp.YoutubeDL = real_dl
 r = main.q("SELECT status, filepath, meta FROM jobs WHERE id=?", (lj2["id"],))[0]
 assert r["status"] == "done" and os.path.isfile(r["filepath"]) and "길이가 원본과 다름" in json.loads(r["meta"])["check_warn"]
@@ -930,19 +757,6 @@ main.q("INSERT INTO jobs(video_id,url,title,opts,status,filepath) VALUES('delfil
 dj2 = main.q("SELECT id FROM jobs WHERE video_id='delfile0002'")[0]["id"]
 assert main.bulk(main.Bulk(ids=[dj2], action="delete_files"))["done"] == 0 and os.path.exists(os.path.join(dd, "other [other000001].mp4"))  # 받는 중은 안 지움
 main.q("UPDATE jobs SET status='done' WHERE id=?", (dj2,))
-# 압축하는 장치 표시: 압축 진행 상태에 장치 이름
-ev_src = f"{cd_}/v [cancel00001].mkv"
-main.q("INSERT INTO jobs(video_id,url,title,opts,status,filepath) VALUES('encname001','u','장치','{}','done',?)", (ev_src,))
-ej = main.q("SELECT id FROM jobs WHERE video_id='encname001'")[0]["id"]
-seen_enc, real_rf = [], main.run_ffmpeg
-main.run_ffmpeg = lambda cmd, d, jid, enc=None: (seen_enc.append((main.LIVE[jid].get("encoder"), enc)), "fail")[1]
-try:
-    main.compress(ev_src, 2, main.settings() | {"codec": "h265", "crf": "28", "ratio": "100"}, ej)
-except RuntimeError:
-    pass
-main.run_ffmpeg = real_rf
-assert seen_enc and seen_enc[0] == ("CPU", "CPU")
-main.LIVE.pop(ej, None)
 # 지운 영상은 구독 확인 · 점검으로 다시 받지 않음, 주소를 넣어 직접 받으면 다시 받음
 main.q("INSERT INTO subs(url, name) VALUES('https://www.youtube.com/@rm_test', 'rm')")
 rsub = main.q("SELECT id FROM subs WHERE name='rm'")[0]["id"]
@@ -1002,14 +816,14 @@ assert [x["name"] for x in res["subs"]] == ["cz_audit"] and res["subs"][0]["plat
 main.q("DELETE FROM subs WHERE name IN ('cz_audit','yt_audit')")
 print("queue page ok")
 
-# 압축 취소: ffmpeg 가 출력 없이 멈춰 있어도 바로 끝남 (예전엔 출력 줄이 와야 취소를 봤음)
+# 저장 취소: ffmpeg 가 출력 없이 멈춰 있어도 바로 끝남 (예전엔 출력 줄이 와야 취소를 봤음)
 main.CANCEL.add(9901)
 t0 = main.time.time()
 assert main.run_ffmpeg(["sleep", "30"], 0, 9901) is not None and main.time.time() - t0 < 5
 main.CANCEL.discard(9901)
 # 녹화 중지를 이미 눌렀으면 다시 눌러도 '취소(파일 삭제)'가 되지 않음 → 저장 유지
 jid = main.q("INSERT INTO jobs(video_id, url, title, status, live) VALUES('stopx', 'https://chzzk.naver.com/live/x', 't', 'downloading', 1) RETURNING id")[0]["id"]
-main.STOPPED.add(jid); main.LIVE[jid] = {"status": "compressing"}
+main.STOPPED.add(jid); main.LIVE[jid] = {"status": "saving"}
 assert main.cancel(jid) == {"saved": True} and jid not in main.CANCEL
 assert main.live_state(main.q("SELECT * FROM jobs WHERE id=?", (jid,))[0]).get("stopping")
 main.STOPPED.discard(jid); main.LIVE.pop(jid, None); main.q("DELETE FROM jobs WHERE id=?", (jid,))
@@ -1017,16 +831,6 @@ main.STOPPED.discard(jid); main.LIVE.pop(jid, None); main.q("DELETE FROM jobs WH
 pr = main.subprocess.Popen(["sleep", "30"])
 main.kill_same(pr.pid, [b"other"]); assert pr.poll() is None
 main.kill_same(pr.pid, open(f"/proc/{pr.pid}/cmdline", "rb").read().split(b"\0")); assert pr.wait(5) == -9
-# CPU 이름 · 코어별 사용률
-main.load(); L = main.load()
-assert len(L["per_core"]) == main.os.cpu_count() and isinstance(L["cpu_name"], str) and main.load([0, 0])["per_core"] == []
-# 사양별 기본값: 그래픽카드 없음 → 코어 수로 압축 개수, 직접 저장한 값은 그대로
-hw0, d0 = dict(main.HW), dict(main.DEFAULTS)
-main.HW.clear(); main.tune_defaults()
-assert main.DEFAULTS["compress_concurrency"] == str(max(1, min(4, main.os.cpu_count() // 8)))
-main.HW["nvenc"] = {"h265"}; main.tune_defaults()
-assert main.DEFAULTS["live_compress"] == "gpu" and main.DEFAULTS["compress_concurrency"] == "1"
-main.HW.clear(); main.HW.update(hw0); main.DEFAULTS.clear(); main.DEFAULTS.update(d0)
 print("cancel/tune ok")
 
 # 진단: 쿠키 · 토큰은 가리고 프로세스 · 스레드 · 상태 · 멈춤 순간 기록이 들어감
@@ -1087,3 +891,70 @@ main.cancel(cj)
 assert pr.wait(3) == -9 and cj in main.CANCEL
 main.CANCEL.discard(cj); main.LIVE.pop(cj, None); main.q("DELETE FROM jobs WHERE id=?", (cj,))
 print("cancel once ok")
+
+# ── 2.0.0 보안 · 다운로드 고침 ──
+# 다른 사이트가 내 브라우저를 시켜 보낸 요청은 막음 (읽기 · 같은 주소 · 브라우저가 아닌 호출은 그대로)
+H = {"host": "nas:8945"}
+assert main.cross_site("POST", H | {"origin": "http://evil.example"}) and main.cross_site("DELETE", H | {"origin": "null"})
+assert main.cross_site("GET", H | {"origin": "http://evil.example"}, ws=True)  # 로그인용 브라우저 화면(웹소켓)
+assert not main.cross_site("POST", H | {"origin": "http://nas:8945"}) and not main.cross_site("POST", H) and not main.cross_site("GET", H | {"origin": "http://evil.example"})
+assert not main.cross_site("POST", {"host": "127.0.0.1:8000", "x-forwarded-host": "tube.example.com", "origin": "https://tube.example.com"})  # 리버스 프록시
+assert main.cross_site("POST", H | {"origin": "http://nas:8945", "sec-fetch-site": "cross-site"}) and not main.cross_site("POST", {"host": "x", "origin": "https://y", "sec-fetch-site": "same-origin"})
+# 비밀번호: 안 정하면 누구나, 정하면 맞는 비밀번호나 받은 쿠키만
+import base64 as _b64
+assert main.authed({})
+main.PASSWORD = "비밀번호 1"
+basic = lambda pw: {"authorization": "Basic " + _b64.b64encode(f"아무개:{pw}".encode()).decode()}
+assert main.authed(basic("비밀번호 1")) and not main.authed(basic("틀림")) and not main.authed({}) and not main.authed({"authorization": "Basic !!!"})
+assert main.authed({"cookie": "a=b; " + main.AUTH_COOKIE}) and not main.authed({"cookie": "chitube=0"})
+main.PASSWORD = ""
+# 문지기를 실제로 거쳐서: 다른 사이트 요청 403, 웹소켓 닫기, 정상 응답엔 보안 헤더
+import asyncio as _aio
+def through(scope_type, method="POST", headers=()):
+    sent = []
+    async def recv(): return {"type": "websocket.connect" if scope_type == "websocket" else "http.request", "body": b""}
+    async def send(m): sent.append(m)
+    async def inner(scope, receive, send_):
+        await send_({"type": "http.response.start", "status": 200, "headers": []})
+    _aio.run(main.Guard(inner)({"type": scope_type, "method": method, "path": "/api/x", "headers": [(k.encode(), v.encode()) for k, v in headers]}, recv, send))
+    return sent
+assert through("http", headers=[("host", "nas"), ("origin", "http://evil.example")])[0]["status"] == 403
+assert through("websocket", headers=[("host", "nas"), ("origin", "http://evil.example")])[0] == {"type": "websocket.close", "code": 1008}
+ok = through("http", headers=[("host", "nas"), ("origin", "http://nas")])[0]
+assert ok["status"] == 200 and (b"x-frame-options", b"SAMEORIGIN") in ok["headers"] and (b"x-content-type-options", b"nosniff") in ok["headers"]
+# 주소: http(s) 만, 구독은 영상 하나의 주소를 받지 않음
+for bad_url, fn in (("file:///etc/passwd", main.download), ("javascript:alert(1)", main.download), ("https://www.youtube.com/watch?v=abcdefghijk", main.add_sub), ("https://youtu.be/abcdefghijk", main.add_sub)):
+    try:
+        fn(main.Url(url=bad_url)); assert False, bad_url
+    except main.HTTPException as e:
+        assert e.status_code == 400
+# 취소했거나 실패한 영상의 주소를 다시 넣으면 다시 대기열로 (고른 해상도도 반영). 받은 영상 · 구독 확인은 그대로
+for vid, st in (("requeue0001", "cancelled"), ("requeue0002", "error"), ("requeue0003", "done")):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,error,retries) VALUES(?,?,?,?,?,?,?)", (vid, "u", "t", "{}", st, "오류" if st == "error" else None, 6))
+ents = [{"id": v, "url": "u", "title": "t"} for v in ("requeue0001", "requeue0002", "requeue0003")]
+main.add_entries(ents, "videos", sub_id=fx)  # 구독 확인으로 다시 보여도 취소한 영상은 그대로
+assert main.job_col(main.q("SELECT id FROM jobs WHERE video_id='requeue0001'")[0]["id"], "status") == "cancelled"
+assert main.add_entries(ents, "videos", opts={"max_height": "720"}) == 2
+rq = {r["video_id"]: r for r in main.q("SELECT * FROM jobs WHERE video_id LIKE 'requeue%'")}
+assert [rq[f"requeue000{i}"]["status"] for i in (1, 2, 3)] == ["queued", "queued", "done"] and rq["requeue0002"]["error"] is None and rq["requeue0002"]["retries"] == 0
+assert json.loads(rq["requeue0001"]["opts"]) == {"max_height": "720"}
+# 치지직 방송 감시: 채널 하나가 실패해도(없어진 채널 404) 뒤 채널은 계속 확인 → 녹화 시작
+main.q("DELETE FROM subs WHERE url LIKE '%chzzk.naver.com%'")
+bad_c, good_c = "1" * 32, "2" * 32
+for c_, n_ in ((bad_c, "없어진 채널"), (good_c, "방송 중 채널")):
+    main.q("INSERT INTO subs(url, name, kinds, enabled) VALUES(?, ?, 'streams', 1)", (f"https://chzzk.naver.com/{c_}", n_))
+def live_or_404(cid):
+    if cid == bad_c:
+        raise OSError("HTTP Error 404: Not Found")
+    return [{"id": "chzzk-live-9701", "url": f"https://chzzk.naver.com/live/{cid}", "title": "방송", "live_status": "is_live"}]
+real_cl, main.chzzk_live, real_sleep, main.time.sleep = main.chzzk_live, live_or_404, main.time.sleep, lambda x: None
+main.chzzk_watch_step(); main.chzzk_watch_step()
+main.chzzk_live, main.time.sleep = real_cl, real_sleep
+assert main.q("SELECT 1 FROM jobs WHERE video_id='chzzk-live-9701'") and sum("방송 확인 실패" in l["msg"] for l in main.LOG) == 1
+# 저장 폴더 하나가 잘못돼도 상태 화면은 열림 (절대 경로를 쓰다가 서버 루트 연결을 뺀 경우)
+main.q("INSERT OR REPLACE INTO settings VALUES('chzzk_folder', '/volume9/없는연결')")
+real_host, main.HOST = main.HOST, "/없는_host"
+assert main.status()["disks"]
+main.HOST = real_host
+main.q("DELETE FROM settings WHERE key='chzzk_folder'")
+print("보안 · 다운로드 고침 검사 통과")

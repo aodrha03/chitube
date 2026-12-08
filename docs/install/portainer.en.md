@@ -30,12 +30,7 @@ Update: rebuild with the new files (`docker build -t chitube:latest .`) → stac
 
 ## Files being recorded
 
-**Do not copy or move a file that is still downloading or recording — on any OS.** Depending on how you copy (Explorer, Finder, network share) and how Docker maps folders, the recording can stall, or ChiTube may not find the file at the end to finish/compress it. Use **▶ Preview** in the video info window to check a recording, and copy files after they show **Done**. (If a recording stalls, ChiTube saves it after 45 s — configurable — and continues in a new file, but the stalled time is missing.)
-
-## GPU
-
-- Intel Quick Sync: nothing to do (don't remove the `device_cgroup_rules` line).
-- NVIDIA: install the NVIDIA Container Toolkit on the server, then once `sudo nvidia-ctk runtime configure --runtime=docker --set-as-default && sudo systemctl restart docker`
+**Do not copy or move a file that is still downloading or recording — on any OS.** Depending on how you copy (Explorer, Finder, network share) and how Docker maps folders, the recording can stall, or ChiTube may not find the file at the end to save it as mp4. Use **Preview** in the video window to check a recording, and copy files after they appear under **Downloaded**. (If a recording stalls, ChiTube saves it after 45 s — configurable — and continues in a new file, but the stalled time is missing.)
 
 ## Moving from the old name (docker_youtube)
 

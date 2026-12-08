@@ -10,7 +10,7 @@
 # ChiTube — one file for Linux / macOS / Windows (WSL) / Synology Container Manager / Portainer.
 #   Linux/macOS/Windows: docker compose up -d --build · Synology: Container Manager → Project → Create (this folder)
 #   Works with the defaults. Settings (save folder, owner) go in .env — see .env.example.
-#   Hardware encoding is detected automatically (Intel Quick Sync, NVIDIA with the Container Toolkit; CPU otherwise).
+#   Videos are saved as downloaded (no re-encoding), so no graphics card setup is needed.
 #   Keep "restart: unless-stopped" — the web UI's "Restart to update" relies on it.
 name: chitube
 services:
@@ -24,17 +24,12 @@ services:
       - TZ=${TZ:-Asia/Seoul}
       - PUID=${PUID:-0}              # 저장 파일 소유자. NAS 는 .env 에서 `id 계정명` 의 uid 로 (기본 0=root 도 동작)
       - PGID=${PGID:-0}
+      - CHITUBE_PASSWORD=${CHITUBE_PASSWORD:-}   # 웹 화면 비밀번호 (비우면 없음). 집 밖에서 접속하게 열어 둔다면 꼭 .env 에 설정
+      - ALLOW_ORIGINS=${ALLOW_ORIGINS:-}         # 리버스 프록시가 주소(Host)를 바꿔 넘길 때만: 접속 주소 (예: tube.example.com)
     volumes:
       - ./config:/config                         # 설정·DB (이 폴더 안에 자동 생성)
       - ${DOWNLOAD_DIR:-./downloads}:/downloads   # 저장 경로를 상대 경로(예: YouTube)로 쓸 때의 기준 폴더
       - /:/host                                   # 서버 전체 → 웹에서 저장 경로를 /volume1/video/YouTube 처럼 절대 경로로 지정 가능
-    # ── 하드웨어 인코딩: 따로 건드릴 것 없음 (시작할 때 실제로 인코딩해 보고 되는 것만 사용, 없으면 CPU) ──
-    # 인텔 퀵싱크: 서버에 /dev/dri 가 있으면 자동 연결 (그래픽 장치(226번)만 허용, 없는 서버에서도 오류 없음)
-    # 엔비디아: 서버에 NVIDIA Container Toolkit 설치 후 한 번만
-    #   sudo nvidia-ctk runtime configure --runtime=docker --set-as-default && sudo systemctl restart docker
-    # 맥(애플 메탈)·윈도우 Docker Desktop: 컨테이너가 GPU 에 접근할 수 없어 CPU 사용
-    device_cgroup_rules:
-      - "c 226:* rmw"
     restart: unless-stopped          # 필수: 웹 화면의 "재시작해서 업데이트"가 이걸로 다시 켜짐
     init: true                       # 종료 신호를 치튜브에 제대로 전달 (재부팅 때 녹화를 정상 종료하고 빨리 끝남 · 남은 하위 프로그램 정리)
     stop_grace_period: 30s           # 녹화 마무리할 시간 (그 뒤엔 강제 종료)

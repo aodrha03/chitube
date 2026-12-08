@@ -31,18 +31,9 @@ nano .env          # DOWNLOAD_DIR=/mnt/hdd/ChiTube, PUID/PGID = values from the 
 docker compose up -d
 ```
 
-## GPU (optional)
-
-- **Intel integrated graphics**: nothing to do (connected automatically if the server has `/dev/dri`).
-- **NVIDIA**: install the NVIDIA driver + [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), then once:
-  ```sh
-  sudo nvidia-ctk runtime configure --runtime=docker --set-as-default && sudo systemctl restart docker
-  ```
-- macOS (Docker Desktop) cannot give containers the GPU, so it compresses on the CPU.
-
 ## Files being recorded
 
-**Do not copy or move a file that is still downloading or recording — on any OS.** Depending on how you copy (Explorer, Finder, network share) and how Docker maps folders, the recording can stall, or ChiTube may not find the file at the end to finish/compress it. Use **▶ Preview** in the video info window to check a recording, and copy files after they show **Done**. (If a recording stalls, ChiTube saves it after 45 s — configurable — and continues in a new file, but the stalled time is missing.)
+**Do not copy or move a file that is still downloading or recording — on any OS.** Depending on how you copy (Explorer, Finder, network share) and how Docker maps folders, the recording can stall, or ChiTube may not find the file at the end to save it as mp4. Use **Preview** in the video window to check a recording, and copy files after they appear under **Downloaded**. (If a recording stalls, ChiTube saves it after 45 s — configurable — and continues in a new file, but the stalled time is missing.)
 
 ## Common commands
 
