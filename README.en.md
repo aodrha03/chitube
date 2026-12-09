@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.0.0-ff0033" alt="v2.0.0"></a>
+  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.0.1-ff0033" alt="v2.0.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -140,7 +140,7 @@ The defaults are deliberately slow (1 download at a time, 15–45 s between vide
 
 ## ⚠️ Notes
 
-- **The web UI has no password by default.** Use it on your home network only. If you need outside access, set `CHITUBE_PASSWORD` in `.env` and put it behind https (reverse proxy or VPN).
+- **The web UI has no password by default.** Use it on your home network only. If you need outside access, set `CHITUBE_PASSWORD` in `.env` and put it behind https (reverse proxy or VPN). Without a password it only opens on home addresses (an IP, `localhost`, `.local`) — to open it on a domain name, set the password or list the address in `ALLOW_ORIGINS`.
 - This is a tool for personal archiving and backup. You are responsible for respecting copyright and each platform's terms of service.
 - The `config/` folder (login cookies, settings, DB) is as sensitive as your account. Do not share it or commit it (excluded by `.gitignore`).
 - **Trademarks**: YouTube is a trademark of Google LLC, and Chzzk (치지직) is a trademark of NAVER Corp. ChiTube is an unofficial tool, not affiliated with, sponsored or endorsed by either company.

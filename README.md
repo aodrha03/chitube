@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.0.0-ff0033" alt="v2.0.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.0.1-ff0033" alt="v2.0.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -215,14 +215,14 @@ flowchart LR
 <details>
 <summary><b>업데이트는 어떻게 하나요?</b></summary>
 
-유튜브가 바뀌어 안 받아질 때는 설정 → 상태 → **재시작해서 업데이트** (yt-dlp 최신 설치). 이 프로그램 자체는 새 파일을 받고 `docker compose up -d --build`. 설정 · 기록은 `config/` 에 그대로 남습니다.
+유튜브가 바뀌어 안 받아질 때는 설정 → 현황 → 상태 → **재시작해서 업데이트** (yt-dlp 최신 설치). 이 프로그램 자체는 새 파일을 받고 `docker compose up -d --build`. 설정 · 기록은 `config/` 에 그대로 남습니다.
 </details>
 
 더 많은 내용은 **[사용 설명서](docs/MANUAL.md)** 의 [문제 해결](docs/MANUAL.md#11-문제-해결)을 보세요.
 
 ## ⚠️ 주의
 
-- **웹 화면은 기본으로 비밀번호가 없습니다.** 집 안 네트워크에서만 쓰세요. 밖에서 접속해야 하면 `.env` 에 `CHITUBE_PASSWORD` 를 정하고 https(리버스 프록시 · VPN) 뒤에 두세요.
+- **웹 화면은 기본으로 비밀번호가 없습니다.** 집 안 네트워크에서만 쓰세요. 밖에서 접속해야 하면 `.env` 에 `CHITUBE_PASSWORD` 를 정하고 https(리버스 프록시 · VPN) 뒤에 두세요. 비밀번호 없이는 집 안 주소(IP · `localhost` · `.local`)로만 열립니다 — 도메인 주소로 열려면 비밀번호를 정하거나 `ALLOW_ORIGINS` 에 그 주소를 적으세요.
 - 개인 소장 · 백업 용도의 도구입니다. 받은 영상의 저작권과 각 플랫폼(YouTube · 치지직) 이용약관을 지키는 책임은 사용자에게 있습니다.
 - `config/` 폴더(로그인 쿠키 · 설정 · DB)는 계정 정보와 같습니다. 공유하거나 저장소에 올리지 마세요. (`.gitignore` 에서 제외됨)
 - **상표 고지**: YouTube 는 Google LLC 의, 치지직(CHZZK)은 NAVER Corp. 의 상표입니다. 치튜브는 두 회사와 관련이 없는 비공식 도구이며, 두 회사의 후원이나 승인을 받지 않았습니다.

@@ -4,6 +4,81 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.0.1 — 2026-12-08
+Fixes the speed and thumbnail shown while downloading, plus the bugs and security holes found in a full review. Settings, videos and subscriptions carry over.
+### Added
+- **The Waiting row says why it is waiting and how long it will take**: "Next YouTube video in 20 s · at 100 a day, about 3 days"; also when the daily limit is reached or free space is low
+- **Pause downloads / Resume** button on the Waiting row: no new video is started; running downloads and live recordings continue
+- **Statistics** (Settings): number and size of downloaded videos — overall, last 7/30/90 days and per day on average — with daily bars (YouTube and Chzzk, by count or size) and the 10 channels using the most space. Hover or tap a bar for that day's numbers
+- **Live chat is saved**: while a Chzzk or YouTube live stream is recorded, its chat is saved too (on by default). In the video window open "Chat" and it scrolls along with the video; click a time to jump there. When split recordings are joined, the chat is joined too. Settings → "Save chat" can also fetch the chat of past broadcasts (replays) or turn it off (YouTube replay chat takes many requests, so it is off by default)
+- **Quality upgrade**: a freshly uploaded YouTube video sometimes only has low quality while HD is still processing → during the audit, videos downloaded in the last 7 days below the chosen quality are re-downloaded once a higher quality exists (once a day per video, up to 3 times, at most 10 per audit)
+- **Title and thumbnail change history**: when the uploader changes a title (noticed at subscription checks) or a thumbnail (noticed at the audit), the old one is kept (the thumbnail is replaced and the old one is shown under "Change history" in the video window)
+- **Save YouTube comments**: Settings → "Save YouTube comments" keeps the top 20 / 100 / 500 comments (off by default); see them under "Comments" in the video window
+- **Find duplicates** (Settings → Maintenance): groups videos with almost the same length and title, and the recording and replay of the same broadcast. Series that only differ by number ("Ep 1 / Ep 2") are left out; you choose what to delete
+- Chat, comments and old thumbnails are stored in the config folder (`config/extra`), not next to the video, so Plex/Jellyfin folders stay clean. They are removed when the video is removed from the list
+- A **total speed** next to In progress when several videos download at once
+- The "about N hours of recording" free-space notice only appears if you record live streams (it used to show all the time); "6 h 0 min" → "6 h"
+### Fixed (in-progress display)
+- **The numbers shown while downloading belonged to the subtitle file, not the video**: on a fast line you briefly saw something like "13 KB · 423 KB/s" and then it was done → while subtitles download it only says "Downloading subtitles"; the numbers are the video's
+- **The speed was not live**: it was the average since the download started, so it barely moved when the line slowed down or sped up → the speed of **the last few seconds**, and the time left is computed from it
+- **Progress dropped back to 0% when the audio started after the video** → one line for **video + audio together** (downloaded / total · speed · time left)
+- **Videos added from a subscription, channel or playlist had no thumbnail while downloading** (the file was already saved, the page just did not show it) → shown while waiting and downloading; videos queued by an older version get it when they start
+- The in-progress row was redrawn every 2 s, making the thumbnail flicker → only the changed text and bar are updated
+- "Starting" stayed up for a long time → it now says what is happening (checking video info · downloading subtitles · starting download) and, after the download, the size and the step (joining video and audio …)
+- The video dialog shows the thumbnail for waiting and downloading videos too
+- **The download audit restores missing thumbnails of downloaded videos** (original URL → for YouTube the URL built from the video ID → otherwise a frame of the video); the audit result shows "thumbnails restored N"
+- **Chzzk replays: if there is no quality near the chosen resolution, the next one up is used**: Chzzk replays often only have 1080 / 720 / 144p, so choosing 360p downloaded 144p (256×144) → now 720p
+- Chzzk replay download speed only appeared after 6 s (never for short replays) → checked every second
+- A non-existent Chzzk channel address created a "(unknown)" subscription → "Chzzk channel not found"
+- The length of live recordings was not stored, so their cards showed no length
+- "Cancel all / Remove all" took over 40 s for 10,000 waiting videos → about a second
+- When the 2-second refresh was slow (very large libraries) the Problems and Waiting lists could stay empty
+- With 2 or more YouTube downloads at once, several started at the same moment → they now start one by one, spaced by the pause
+- Linking an existing video to a subscription was counted as a "new video / broadcast started"
+- Nonsense requests (huge numbers, thousands of nested brackets, broken characters) get "bad request (400)" instead of "server error (500)"; lists or objects sent as settings were stored as text → rejected
+- In Safari (iPhone, iPad, Mac) drop-downs were drawn 23 px tall and hard to tap; long error messages filled the notice strip and problem rows → two lines; Korean text broke in the middle of words
+### Fixed (avoiding YouTube blocks)
+- **"Pause between videos" (15–45 s by default) was not honoured**: only the worker that had just finished paused, another one picked up the next video within 5 s, so videos were downloaded back to back (risky when hundreds are queued) → the next YouTube video starts only when the pause is over. **Downloading a whole channel is now slower — that is intended**
+- A Chzzk "too many requests (429)" made that video retry in a tight loop and paused unrelated YouTube downloads as "blocked" → the YouTube block signal only applies to YouTube
+- **A download audit that failed midway restarted from scratch every 30 s** (asking YouTube about every subscription each time) → the audit is recorded even when it fails and runs again at the next hour; a file check that times out on a slow NAS only skips that file
+- A second recording of the same YouTube live stream was created while the first one was resting because of a block
+### Fixed (downloads and recordings)
+- **After deleting a subscription and adding a new one, the deleted channel's videos were attached to the new channel** (subscription numbers are reused → mixed lists, the new channel's save folder, false "Source gone" marks)
+- **Cancelling a video waiting for "Retry", or deleting its subscription, left the downloaded files renamed to `.keep`** (gone from Plex) → the files are restored and the video stays "done"
+- **A cancel pressed before the recorder had started lingered, and a later "Stop" then deleted the recording**. A quick double press on "Stop" turned the second press into a forced kill
+- **Downloaded videos with `.saving.` or `.merging.` in the title could be deleted at every start** (mistaken for temp files)
+- An empty playlist or channel tab was queued as "one video" that then tried to download the whole list; a channel-tab address queued as a video now fails with a clear message instead
+- Videos of a playlist subscription were falsely marked "Source gone" by the audit (it only looked at the first 30 entries)
+- The same channel entered as `…/@name` and `…/@name/videos` created two subscriptions; subscribing again said "Subscribed" → "Already subscribed"
+- A file check that failed for a moment counted as "damaged", deleting a good file and downloading it again → checked twice
+- A failed retry that kept the old file counted towards the daily limit; a manual retry now also resets the automatic retry counter
+- Chzzk: a second recording of the same broadcast after its broadcast number changed, the just-started retry overlapping with another recorder, 50 back-to-back attempts when a recording could not start (now backs off), auto-join skipped after a restart or after a manual stop, and joining twice at once on a double press
+- On a slow NAS a timed-out length check turned hours of recording into an "error" detached from its file; a single file that could not be deleted (locked, permissions) no longer derails the job state
+- Letters, or digit-like characters such as `²`, in resolution and number fields made that video or subscription fail forever
+- Errors that only showed "500" now show the reason and are logged; a worker thread that dies is logged too (and lands in the diagnostics file)
+### Security
+- **Without a password ChiTube could be driven through "DNS rebinding"**: a malicious site that points its own domain at your server's home IP was treated as the same site → with no password ChiTube **only opens on home addresses** (an IP, `localhost`, a name without dots, `.local` …). To use a domain name set `CHITUBE_PASSWORD` (recommended) or list the address in `ALLOW_ORIGINS`
+- Downloaded files opened in the browser cannot run scripts; anything that is not video or audio is download-only
+- Logging out or resetting logins also deletes the workers' copies of the login cookies; tokens in URLs are masked in the diagnostics log; wrong passwords can no longer be tried in parallel; channel pictures are fetched over https only
+- At most two previews are built at a time
+### Fixed (UI)
+- **Settings page tidied up**: the long single page is split into three tabs (**Settings · Overview · Maintenance**). Each row has the name on the left and the control on the right; more settings are grouped in five (parallel downloads · avoiding YouTube blocks · live recording · subscription checks and audit · other) with shorter labels. Changing a value shows a **Save · Undo** bar at the bottom, so you no longer scroll down to save. Each maintenance button has a one-line description. Tabs also move with the arrow keys
+- "Show more" stopped at 300 downloaded videos; "Cancel all / Retry all / Remove all" only handled the first 300
+- Selecting text inside a dialog and releasing the mouse outside closed it (losing pasted cookies)
+- On phones, rows with several buttons (login, subscriptions) were cut off or hid the name → buttons wrap to the next line
+- An older response briefly overwrote the list right after changing a filter; a closed dialog reopened when a late response arrived
+- A stored resolution or check interval that is not in the list was silently replaced when you opened and saved the dialog
+- An invalid value inside the folded "More settings" made Save do nothing → the section opens and shows it; pause and free-space fields accept decimals
+- The filter of a deleted subscription stayed on, the page kept the old code after an update (it reloads itself now), failed rows kept a progress bar, and editing the address (`#/settings`) or going back did nothing
+- Rows can be opened with the keyboard (Enter); the search box and sort have labels; muted text is a little darker in the light theme
+### Verified
+- With real YouTube videos: overall progress, live speed, time left and thumbnail while downloading; the 20 s pause between videos; resuming after a restart; preview; cancel, retry and remove
+- With real Chzzk: a replay download and a cancelled one (parts cleaned up); a live recording, preview while recording, **a restart while recording → recording kept and continued in a new part**, stop → parts joined automatically; a subscribed channel that is live is recorded within 10 s. A real YouTube live recording, stopped and saved
+- Subscriptions with title filters and per-subscription folders, removed videos not downloaded again, download all existing videos, backup → delete → restore, pasting cookies and logging out, the login browser opened and closed, low disk → paused → resumed, restart to update, password mode (parallel wrong passwords, cookie, cross-site requests)
+- About 5,700 odd inputs to every API → no server errors. With 20,000 videos and 40 subscriptions: response times (most lists around 0.05 s), 30 clients at once, 400 jobs through the real workers with random actions (concurrency limits and pauses respected, nothing stuck)
+- Chromium and Safari engines on desktop, laptop, tablet, phone and a 320 px phone, light and dark, every page and dialog: no overflow, off-screen, clipped text, low contrast, tiny tap targets or console errors
+- The whole self-test passes (a check was added for each fix); the UI was driven in a browser on desktop, phone, dark and English with no overflow or console errors
+
 ## v2.0.0 — 2026-11-27
 A big cleanup: the UI was rebuilt from scratch and the compression/encoding features, which failed too often, were removed. Downloaded videos, subscriptions and logins carry over. → [Upgrading from 1.x to 2.0](docs/MANUAL.en.md#12-upgrading-from-1x-to-20)
 ### Changed

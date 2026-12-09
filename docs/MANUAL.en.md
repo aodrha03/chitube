@@ -58,7 +58,7 @@ docker compose up -d
 | `PUID` / `PGID` | Owner of saved files — uid/gid from the `id` command (keep 0 on Mac) | `1000` / `1000` |
 | `TZ` | Time zone | `Asia/Seoul` |
 | `CHITUBE_PASSWORD` | Web UI password. Empty = none. When set, the browser shows a login box (any user name) | `a-long-password` |
-| `ALLOW_ORIGINS` | Only if a reverse proxy rewrites the Host header and you see "request from another site was blocked": the address you open | `tube.example.com` |
+| `ALLOW_ORIGINS` | The address(es) you open, comma-separated. ① To open ChiTube on a domain name without a password — with no password it only opens on home addresses (an IP, `localhost`, a name without dots, `.local` …); anything else gets a 403 telling you to set a password ② If a reverse proxy rewrites the Host header and you see "request from another site was blocked" | `tube.example.com` |
 
 To use an external drive on a Mac, add `/Volumes` under Docker Desktop → Settings → File sharing.
 
@@ -130,7 +130,7 @@ There are three menus. The **address bar** at the top stays on every page.
 |---|---|
 | **Videos** | In progress → Waiting → Problems → Downloaded, all on one page. Downloaded videos can be filtered by YouTube / Chzzk, searched and sorted |
 | **Subscribe** | Your subscribed channels: show videos, check now, edit |
-| **Settings** | Login, resolution and save folder, more settings (folded), status, download audit, maintenance (backup, logs) |
+| **Settings** | Login, resolution and save folder, more settings (folded), status, statistics (count, size, per channel), download audit, maintenance (backup, logs, find duplicates) — split into three tabs: **Settings** (download, login, more settings in five groups) / **Overview** (status, statistics, audit, recent activity) / **Maintenance** (backup, clean up, files for problem reports). When you change a value, a **Save · Undo** bar appears at the bottom |
 
 - The **notice strip** under the address bar shows only what needs attention: YouTube block pause, new errors, free space, updates.
 - Red dot = YouTube, green dot = Chzzk. The left edge of the address bar takes the same colour when you paste an address.
@@ -166,8 +166,12 @@ Click a video to open it.
 
 - Play in the browser, **Save to my computer** (the file exactly as stored on the server), open the original page
 - **Retry**: the existing file is replaced only after the new download succeeds. (A finished live recording cannot be downloaded again.)
-- **Remove from list** keeps the file. **Delete files too** removes the video, thumbnail, subtitles and .nfo (cannot be undone). Either way, subscriptions won't download a removed video again (pasting its address does; to forget, use Settings → Maintenance → Clear removed-video memory).
+- **Remove from list** keeps the file. **Delete files too** removes the video, thumbnail, subtitles and .nfo (cannot be undone). Either way, subscriptions won't download a removed video again (pasting its address does; to forget, use Settings → Maintenance → Removed-video memory → Clear).
+- The **Waiting** row shows why it is waiting (pause between videos, daily limit, free space) and how long it will take; **Pause downloads** stops new videos from starting (running downloads and live recordings continue) and **Resume** picks up again
 - While downloading or recording: **Preview** (last 10 s) and **Cancel / Stop**
+- If saved, unfold **Chat** (scrolls with the video; click a time to jump), **Comments** and **Change history** (titles and thumbnails the uploader changed) below
+- Settings → Maintenance → **Find duplicates** groups videos with almost the same length and title, and the recording and replay of the same broadcast. Ones that only differ by number ("Ep 1 / Ep 2") are left out; you choose what to delete
+- To keep YouTube **top comments** too: Settings → Download → Also save → Save YouTube comments (Top 20 / 100 / 500, off by default)
 
 Unfold **Waiting** to see the order and use **Move to front**. **Problems** lists failed or cancelled videos (Retry all · Remove all).
 
@@ -179,6 +183,8 @@ Unfold **Waiting** to see the order and use **Move to front**. **Problems** list
 - If a recording breaks it **continues in a new file within seconds**, and when the stream ends the parts are **joined into one file automatically**. If not, use **Join parts into one file** in the video window. Parts with different formats (resolution, codec) are left as they are.
 - For Chzzk, a stream whose recording was cut also gets its **replay downloaded** to fill the gap. Replays of fully recorded streams are not downloaded again.
 - Restarting the server keeps what was recorded and continues in a new part if the stream is still live.
+- The **chat is saved** while recording (Settings → Download → Also save → Save chat: When recording live (default) · Also for past broadcasts (replays) · Off). Joined parts get their chat joined too. YouTube replay chat takes many requests, so it is fetched only with "Also for past broadcasts".
+- Chat, comments and old thumbnails live in the config folder `config/extra`, not next to the video, so Plex/Jellyfin folders stay clean. They are removed with the video.
 
 ### Copying or moving a file while recording
 
@@ -208,12 +214,12 @@ Order of precedence: Settings default → per subscription → the value chosen 
 
 ### Subtitles
 
-Settings → Download → Subtitles: all (manual subtitles, or auto-generated in the original language if none) / manual only / none. Saved next to the video as e.g. `.ko.srt`.
+Settings → Download → Also save → Subtitles: all (manual subtitles, or auto-generated in the original language if none) / manual only / none. Saved next to the video as e.g. `.ko.srt`.
 
 ### Chapters · Sponsor segments
 
 - YouTube chapters (timestamps like `00:00 Intro` in the description) are embedded into the file.
-- Settings → More settings → **Mark YouTube sponsor segments as chapters** looks segments up on [SponsorBlock](https://sponsor.ajay.app) and only **marks** them as chapters; nothing is cut. When on, part of the video ID (a hash) is sent to the SponsorBlock server.
+- Settings → More settings → Other → **Sponsor segments as chapters** looks segments up on [SponsorBlock](https://sponsor.ajay.app) and only **marks** them as chapters; nothing is cut. When on, part of the video ID (a hash) is sent to the SponsorBlock server.
 
 ## 7. Save location · Plex · Jellyfin
 
@@ -234,7 +240,7 @@ YouTube/Channel/Season 2026/Channel - s2026e101801 - 2026-10-18 - Title [videoID
 Chzzk/Streamer/2026-10-20 - Title/2026-10-20 - Title [ID].mp4   (+ .jpg)
 ```
 
-Season = upload year, episode = month+day + index within the day. Turn off Settings → Download → **One folder per video** to save directly into the season folder (applies to videos downloaded afterwards).
+Season = upload year, episode = month+day + index within the day. Turn off Settings → Download → Also save → **A folder per video** to save directly into the season folder (applies to videos downloaded afterwards).
 
 ### Plex · Jellyfin (tested with Plex 1.43 · Jellyfin 12.2)
 
@@ -263,11 +269,11 @@ Add the **save folder** (default `YouTube`) as the library folder. If you add th
 | Free space · risky settings | The disk is running low, or a risky setting such as 2+ concurrent YouTube downloads |
 | Old login · update | Log in again / update in Settings |
 
-Settings → **Status** shows free space, YouTube downloads in the last 24 h and software versions. Unfold **Recent activity** for the latest log lines.
+Settings → Overview → **Status** shows free space, YouTube downloads in the last 24 h and software versions. Unfold **Recent activity** for the latest log lines.
 
 ### Download audit (default: twice a day, 4 AM · 4 PM)
 
-ChiTube checks and repairs by itself. See the result under Settings → Download audit, or run it with **Audit now**. Change the hours in Settings → More settings → Audit hours (empty = off).
+ChiTube checks and repairs by itself. See the result under Settings → Overview → Download audit, or run it with **Audit now**. Change the hours in Settings → More settings → Subscription checks · Audit → Audit hours (empty = off).
 
 | Item | What it is |
 |---|---|
@@ -275,6 +281,8 @@ ChiTube checks and repairs by itself. See the result under Settings → Download
 | File problems | Files that disappeared, changed size, or can't be read |
 | Retried · Gave up | Failed videos are retried; after several attempts (3 immediately + 3 at audits) they are marked as given up |
 | Source removed | Videos that disappeared from the channel (deleted, private) are marked **Source gone**. The downloaded file is kept |
+| Quality upgrade | YouTube videos downloaded in the last 7 days below the chosen quality are re-downloaded once a higher quality exists (once a day per video, up to 3 times, 10 per audit; turn off in More settings) |
+| Thumbnail changed | If the thumbnail of a YouTube video downloaded in the last 30 days changes, it is replaced and the old one is kept under "Change history" in the video window |
 
 ## 9. Avoiding YouTube blocks
 
@@ -294,7 +302,7 @@ ChiTube keeps the request rate low. The defaults are safe. (Chzzk doesn't block,
 
 ### Backup · Restore
 
-Settings → Maintenance → **Download backup** / **Restore backup**. Use it when moving servers or reinstalling. Logins and the list of downloaded videos are not included (existing subscriptions are skipped on restore).
+Settings → Maintenance → Backup → **Download backup** / **Restore**. Use it when moving servers or reinstalling. Logins and the list of downloaded videos are not included (existing subscriptions are skipped on restore).
 
 ### Updates
 
@@ -302,14 +310,14 @@ ChiTube checks for new versions every 12 hours and tells you in the notice strip
 
 | What | How |
 |---|---|
-| yt-dlp · deno (when YouTube changes and downloads fail) | Settings → Status → **Restart to update**. If live recordings are running you can have it update automatically when they finish |
-| ChiTube itself | Settings → Status → **Get the new version** → download the file for your platform from the release page, overwrite, then `docker compose up -d --build` (Synology: stop project → build → start · Portainer: Re-pull & redeploy). Settings and the DB stay in `config/` |
+| yt-dlp · deno (when YouTube changes and downloads fail) | Settings → Overview → Status → **Restart to update**. If live recordings are running you can have it update automatically when they finish |
+| ChiTube itself | Settings → Overview → Status → **Get the new version** → download the file for your platform from the release page, overwrite, then `docker compose up -d --build` (Synology: stop project → build → start · Portainer: Re-pull & redeploy). Settings and the DB stay in `config/` |
 
 ## 11. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| A problem you can't explain | Settings → Maintenance → **Download diagnostics** (logs, status, settings and running jobs in one file; cookies, logins and URL tokens are masked) — send just this file when asking for help. Logs only: **Download logs** (also in `config/logs/`) |
+| A problem you can't explain | Settings → Maintenance → **Diagnostic file** (logs, status, settings and running jobs in one file; cookies, logins and URL tokens are masked) — send just this file when asking for help. Logs only: **Log file** (also in `config/logs/`) |
 | Network/server errors (timeouts, 503…) | Retried automatically after 1 → 5 → 15 minutes, then again at audits |
 | Synology: `Bind mount failed: ... does not exist` | Create empty `config/` and `downloads/` folders in the project folder |
 | `unable to open database file`, container keeps restarting | Set PUID/PGID in `.env` back to 0, or fix the folder owner (the log shows `[Permission error]`) |

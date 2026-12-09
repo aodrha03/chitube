@@ -197,6 +197,7 @@ main.continue_live(lj)
 assert not main.q("SELECT 1 FROM jobs WHERE video_id='chzzk-live-7-p2'")  # 직접 중지 → 안 이어짐
 main.continue_live(lj)
 assert main.q("SELECT live, status FROM jobs WHERE video_id='chzzk-live-7-p2'") == [{"live": 1, "status": "queued"}]
+main.q("UPDATE jobs SET status='done' WHERE video_id='chzzk-live-7-p2'")  # p2 도 녹화하다 끊김 (녹화분은 보존돼 '완료')
 main.continue_live(main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-7-p2'")[0])
 assert main.q("SELECT 1 FROM jobs WHERE video_id='chzzk-live-7-p3'")  # p2 도 끊기면 p3
 assert main.q("SELECT cut FROM jobs WHERE video_id='chzzk-live-7'")[0]["cut"]  # 끊긴 시각 기록 → 화면 표시
@@ -958,3 +959,655 @@ assert main.status()["disks"]
 main.HOST = real_host
 main.q("DELETE FROM settings WHERE key='chzzk_folder'")
 print("보안 · 다운로드 고침 검사 통과")
+
+# ───── 2.0.1 고침 검사 ─────
+import collections as _c, subprocess as _sp
+from fastapi import HTTPException as _HE
+def _raises(code, f, *a, **k):
+    try:
+        f(*a, **k)
+    except _HE as e:
+        return e.status_code == code
+    return False
+# 썸네일: 채널 · 재생목록 항목은 'thumbnails' 목록만 옴 → 받는 동안에도 보이게 주소를 넣음
+assert main.thumb_of({"thumbnail": "https://i/a.jpg"}) == "https://i/a.jpg"
+assert main.thumb_of({"thumbnails": [{"url": "https://i/s.jpg"}, {"url": "https://i/b.jpg"}, {"id": "x"}]}) == "https://i/b.jpg"
+assert main.thumb_of({}) is None and main.thumb_of({"thumbnail": "/etc/passwd"}) is None
+main.add_entries([{"id": "thumbflat01", "url": "https://www.youtube.com/watch?v=thumbflat01", "title": "t", "thumbnails": [{"url": "https://i/f.jpg"}]}], "videos")
+assert main.q("SELECT thumb FROM jobs WHERE video_id='thumbflat01'")[0]["thumb"] == "https://i/f.jpg"
+# 받는 중인 영상의 썸네일 파일 (아직 파일 경로가 없어도 저장 폴더에서 찾음)
+real_out, main.OUT = main.OUT, tempfile.mkdtemp()
+main.q("UPDATE jobs SET status='downloading' WHERE video_id='thumbflat01'")
+tj = main.q("SELECT id FROM jobs WHERE video_id='thumbflat01'")[0]["id"]
+assert _raises(404, main.job_thumb, tj)
+os.makedirs(os.path.join(main.OUT, "YouTube", "채널", "v [thumbflat01]"))
+tjpg = os.path.join(main.OUT, "YouTube", "채널", "v [thumbflat01]", "v [thumbflat01].jpg"); open(tjpg, "wb").close()
+open(tjpg[:-4] + ".f399.mp4.part", "wb").close()
+assert main.job_thumb(tj).path == tjpg
+# 임시파일 정리: 이름 끝이 임시파일 꼴일 때만 (제목에 '.saving.' 이 든 멀쩡한 영상은 그대로)
+keep1, gone1, gone2 = (os.path.join(main.OUT, n) for n in ("Life.saving.tips [tempkeep001].mp4", "녹화 [chzzk-live-1].saving.mp4", "녹화 [chzzk-live-1].mp4.merging.mp4"))
+for f in (keep1, gone1, gone2):
+    open(f, "wb").close()
+main.sweep_temp()
+assert os.path.exists(keep1) and not os.path.exists(gone1) and not os.path.exists(gone2)
+main.q("UPDATE jobs SET status='cancelled' WHERE video_id='thumbflat01'")
+main.OUT = real_out
+# 저장 기준 폴더 끝에 / 가 있어도
+real_out, main.OUT = main.OUT, "/downloads/"
+assert main.safe_dir("a") == "/downloads/a"
+main.OUT = real_out
+# 빈 재생목록 · 탭은 영상 0개 (목록 자체가 영상 한 개로 들어가지 않음), 영상 하나의 주소는 그 영상
+class ListDL:
+    info = {}
+    def __init__(self, o): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+    def extract_info(self, *a, **k): return ListDL.info
+real_dl, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, ListDL
+ListDL.info = {"id": "PLempty", "title": "빈 목록", "entries": []}
+assert main.list_entries("https://www.youtube.com/playlist?list=PLempty")[0] == []
+ListDL.info = {"id": "single00001", "title": "하나"}
+assert [e["id"] for e in main.list_entries("https://www.youtube.com/watch?v=single00001")[0]] == ["single00001"]
+# 구독: 같은 채널을 다른 꼴 주소로 넣어도 하나, 이미 있으면 409, 해상도에 글자면 400
+ListDL.info = {"id": "UCdup", "channel": "겹침 채널", "entries": []}
+assert main.add_sub(main.Url(url="https://www.youtube.com/@dupch/videos"))["name"] == "겹침 채널"
+assert main.q("SELECT url FROM subs WHERE name='겹침 채널'") == [{"url": "https://www.youtube.com/@dupch"}]
+assert _raises(409, main.add_sub, main.Url(url="https://www.youtube.com/@dupch/"))
+assert _raises(400, main.add_sub, main.Url(url="https://www.youtube.com/@dupch2", max_height="abc"))
+main.yt_dlp.YoutubeDL = real_dl
+assert _raises(400, main.clean_opts, main.Opts(max_height="1080p")) and main.clean_opts(main.Opts(max_height="720"))["max_height"] == "720"
+# 치지직: 없는 채널(내용이 빈 응답)은 400
+real_api = main.chzzk_api
+main.chzzk_api = lambda p: None
+assert _raises(400, main.add_sub, main.Url(url="https://chzzk.naver.com/" + "a" * 32))
+# 치지직 정기 확인 · 점검: 이미 녹화 중이면 새 녹화를 만들지 않음 (주소로 직접 받기는 그대로)
+main.chzzk_api = lambda p: {"channelId": "b" * 32, "channelName": "방송인"}
+real_cl, real_rec = main.chzzk_live, main.recording
+main.chzzk_live, main.recording = (lambda cid: [{"id": "chzzk-live-555"}]), (lambda cid: True)
+lu = "https://chzzk.naver.com/live/" + "b" * 32
+assert main.chzzk_entries(lu, 15)[0] == [] and main.chzzk_entries(lu)[0] == [{"id": "chzzk-live-555"}]
+main.recording = lambda cid: False
+assert main.chzzk_entries(lu, 15)[0] == [{"id": "chzzk-live-555"}]
+main.chzzk_api, main.chzzk_live, main.recording = real_api, real_cl, real_rec
+# 구독 삭제: 남는 영상은 구독 연결을 끊음 (구독 번호가 다시 쓰여 다른 채널 영상으로 잡히지 않게) · 다시 구독하면 다시 연결 + 종류도 맞춤
+main.q("INSERT INTO subs(url, name) VALUES('https://www.youtube.com/@reuse1', 'reuse1')")
+rs = main.q("SELECT id FROM subs WHERE name='reuse1'")[0]["id"]
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,sub_id,kind) VALUES('reusedone01','u','d','{}','done',?,'videos')", (rs,))
+main.delete_sub(rs)
+assert main.q("SELECT sub_id FROM jobs WHERE video_id='reusedone01'")[0]["sub_id"] is None
+main.q("INSERT INTO subs(url, name) VALUES('https://www.youtube.com/@reuse2', 'reuse2')")
+rs2 = main.q("SELECT id FROM subs WHERE name='reuse2'")[0]["id"]
+assert not main.q("SELECT 1 FROM jobs WHERE sub_id=?", (rs2,))
+main.add_entries([{"id": "reusedone01", "url": "u", "title": "d"}], "streams", rs2)
+assert main.q("SELECT sub_id, kind FROM jobs WHERE video_id='reusedone01'") == [{"sub_id": rs2, "kind": "streams"}]
+main.delete_sub(rs2)
+# 다시 받기: 자동 재시도 횟수도 처음부터
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,retries) VALUES('retryzero01','u','r','{}','error',6)")
+rz1 = main.q("SELECT id FROM jobs WHERE video_id='retryzero01'")[0]["id"]
+main.redownload(rz1)
+assert main.q("SELECT status, retries FROM jobs WHERE id=?", (rz1,)) == [{"status": "queued", "retries": 0}]
+main.q("UPDATE jobs SET status='cancelled' WHERE id=?", (rz1,))
+# 최근 속도: 시작부터 평균이 아니라 최근 몇 초
+h = _c.deque()
+assert main.rate(h, 100.0, 0) is None and main.rate(h, 100.5, 500) is None
+assert main.rate(h, 101.0, 1000) == 1000 and main.rate(h, 104.0, 4000) == 1000
+for i in range(1, 21):  # 그 뒤 10초는 10배 빠르게 → 최근 속도는 10000 (시작부터 평균이면 6800)
+    v = main.rate(h, 104.0 + i * 0.5, 4000 + i * 5000)
+assert v == 10000 and len(h) < 20
+assert main.rate(_c.deque([(0.0, 900)]), 2.0, 100) == 0  # 받은 양이 줄어든 것처럼 보여도 음수 속도는 없음
+# 진행 표시: 영상 + 소리를 합친 전체 기준, 자막 파일의 숫자는 안 보임, 다 받은 뒤엔 무엇을 하는지 + 받은 양
+seen = []
+hd = tempfile.mkdtemp()
+main.subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "2", f"{hd}/h [hooktest001].mkv"], check=True)
+class HookDL(FakeDL):
+    def __init__(self, o): self.params, self.o = {"outtmpl": {"default": ""}}, o
+    def extract_info(self, *a, **k): return {"title": "진행", "upload_date": "20261208", "thumbnails": [{"url": "https://i/late.jpg"}]}
+    def prepare_filename(self, raw): return f"{hd}/h [hooktest001].mkv"
+    def process_ie_result(self, raw, download=True):
+        ph, pp = self.o["progress_hooks"][0], self.o["postprocessor_hooks"][0]
+        snap = lambda: seen.append(dict(main.LIVE[hj["id"]]))
+        snap()
+        ph({"status": "downloading", "downloaded_bytes": 9000, "speed": 5e5, "filename": "x.ko.vtt", "info_dict": {"ext": "vtt"}}); snap()  # 자막
+        pp({"status": "started", "postprocessor": "FFmpegThumbnailsConvertor", "info_dict": {"format_id": "399+140", "requested_formats": [
+            {"format_id": "399", "filesize": 3000}, {"format_id": "140", "filesize_approx": 1000}]}}); snap()
+        ph({"status": "downloading", "downloaded_bytes": 1500, "total_bytes": 3000, "filename": "v", "info_dict": {"format_id": "399"}}); snap()
+        ph({"status": "downloading", "downloaded_bytes": 3000, "total_bytes": 3000, "filename": "v", "info_dict": {"format_id": "399"}})
+        ph({"status": "finished", "downloaded_bytes": 3000, "total_bytes": 3000, "filename": "v", "info_dict": {"format_id": "399"}})
+        ph({"status": "downloading", "downloaded_bytes": 500, "total_bytes": 1000, "filename": "a", "info_dict": {"format_id": "140"}}); snap()
+        pp({"status": "started", "postprocessor": "Merger", "info_dict": {}}); snap()
+        return {"title": "진행", "requested_downloads": [{"filepath": f"{hd}/h [hooktest001].mkv"}]}
+real_dl, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, HookDL
+main.q("INSERT INTO jobs(video_id,url,title,opts,status) VALUES('hooktest001','https://www.youtube.com/watch?v=hooktest001','h','{}','downloading')")
+hj = main.q("SELECT * FROM jobs WHERE video_id='hooktest001'")[0]
+main.run_job(hj, main.job_settings(hj))
+main.yt_dlp.YoutubeDL = real_dl
+assert seen[0].get("step") == "영상 정보 확인 중" and seen[1] == {"status": "downloading", "progress": 0, "step": "자막 받는 중"}, seen[:2]
+assert seen[2].get("step") == "받기 시작하는 중"
+assert (seen[3]["bytes"], seen[3]["total"], round(seen[3]["progress"], 1)) == (1500, 4000, 37.5), seen[3]
+assert (seen[4]["bytes"], seen[4]["total"], round(seen[4]["progress"], 1)) == (3500, 4000, 87.5), seen[4]  # 소리로 넘어가도 0% 로 안 돌아감
+assert seen[5] == {"status": "downloading", "progress": 100, "post": "영상 · 소리 합치는 중", "bytes": 3500}, seen[5]
+r = main.q("SELECT status, thumb FROM jobs WHERE id=?", (hj["id"],))[0]
+assert r == {"status": "done", "thumb": "https://i/late.jpg"}, r  # 썸네일 없이 들어간 영상은 받을 때 채움
+# 채널 탭 · 재생목록 주소가 영상 한 개로 들어온 작업은 통째로 받지 않고 오류로
+class TabDL(FakeDL):
+    def extract_info(self, *a, **k): return {"_type": "playlist", "id": "UCx", "title": "탭", "entries": iter(())}
+    def process_ie_result(self, raw, download=True): raise AssertionError("목록을 통째로 받으려 함")
+real_dl, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, TabDL
+main.q("INSERT INTO jobs(video_id,url,title,opts,status) VALUES('UCx','https://www.youtube.com/@x/playlists','탭','{}','downloading')")
+tb = main.q("SELECT * FROM jobs WHERE video_id='UCx'")[0]
+main.run_job(tb, main.job_settings(tb))
+main.yt_dlp.YoutubeDL = real_dl
+r = main.q("SELECT status, error FROM jobs WHERE id=?", (tb["id"],))[0]
+assert r["status"] == "error" and "영상 하나의 주소가 아닙니다" in r["error"], r
+main.q("DELETE FROM jobs WHERE id=?", (tb["id"],))
+# 치지직이 429 를 줘도 유튜브를 쉬게 하지 않고, 그 작업을 쉬지 않고 되풀이하지도 않음
+class Cz429(FakeDL):
+    def extract_info(self, *a, **k): raise main.yt_dlp.utils.DownloadError("ERROR: HTTP Error 429: Too Many Requests")
+real_dl, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, Cz429
+main.STATE["paused_until"] = 0
+main.q("INSERT INTO jobs(video_id,url,title,opts,status) VALUES('99429','https://chzzk.naver.com/video/99429','c','{}','downloading')")
+cz9 = main.q("SELECT * FROM jobs WHERE video_id='99429'")[0]
+main.run_job(cz9, main.job_settings(cz9))
+main.yt_dlp.YoutubeDL = real_dl
+assert not main.paused() and main.q("SELECT status FROM jobs WHERE id=?", (cz9["id"],))[0]["status"] == "error"
+main.q("DELETE FROM jobs WHERE id=?", (cz9["id"],))
+main.q("INSERT INTO subs(url, name, kinds, last_checked) VALUES(?, 'cz429', 'videos', 5)", ("https://chzzk.naver.com/" + "c" * 32,))
+cs = main.q("SELECT * FROM subs WHERE name='cz429'")[0]
+real_enq, real_sleep = main.enqueue, main.time.sleep
+main.enqueue, main.time.sleep = (lambda *a, **k: (_ for _ in ()).throw(OSError("HTTP Error 429: Too Many Requests"))), (lambda x: None)
+main.check_sub(cs, main.settings())
+assert not main.paused() and "429" in main.q("SELECT last_error FROM subs WHERE id=?", (cs["id"],))[0]["last_error"]
+main.enqueue = real_enq
+main.delete_sub(cs["id"])
+# 영상 사이 쉬기: 쉬는 시간이 안 끝났으면 어느 스레드도 유튜브를 가져오지 않음 (치지직 · 생방송 녹화는 그대로)
+asked = []
+def spy_claim(live, yt, cz):
+    asked.append((yt, cz))
+    raise KeyboardInterrupt
+real_claim, main.claim = main.claim, spy_claim
+main.q("INSERT OR REPLACE INTO settings VALUES('concurrency','1')")
+for next_at, live in ((main.time.time() + 100, 0), (0, 0), (main.time.time() + 100, 1)):
+    main.STATE["next_at"] = next_at
+    try:
+        main.worker_step(0, live)
+    except KeyboardInterrupt:
+        pass
+main.claim, main.STATE["next_at"] = real_claim, 0
+assert [a[0] for a in asked] == [0, 1, int(main.settings()["live_concurrency"])] and all(a[1] > 0 for a in asked), asked
+main.time.sleep = real_sleep
+# 점검: 파일 검사가 시간 초과 · 파일 사라짐으로 실패하면 그 파일만 건너뜀
+real_pd = main.probe_duration
+main.probe_duration = lambda p: (_ for _ in ()).throw(_sp.TimeoutExpired("ffprobe", 120))
+fi = os.path.join(tempfile.mkdtemp(), "f.mp4"); open(fi, "wb").write(b"x")
+assert main.file_issue({"filepath": fi, "meta": "{}", "live": 0}) is None
+main.probe_duration = real_pd
+# 점검이 중간에 실패해도 기록은 남음 (안 남으면 '점검할 시각'이 계속 참이라 끝없이 다시 돌았음) · 재생목록은 '원본 사라짐' 판정 안 함
+main.q("INSERT INTO subs(url, name, kinds) VALUES('https://www.youtube.com/playlist?list=PLaudit', 'plaudit', 'videos')")
+real_le, real_fi, real_msg, real_sleep = main.list_entries, main.file_issue, main.mark_source_gone, main.time.sleep
+main.list_entries, main.time.sleep = (lambda u, limit=None: ([], "x", "videos")), (lambda x: None)
+called = []
+main.mark_source_gone = lambda sid, kind, listed: called.append(sid) or []
+main.file_issue = lambda j: (_ for _ in ()).throw(RuntimeError("검사 도구 고장"))
+n0 = main.q("SELECT COUNT(*) n FROM audits")[0]["n"]
+main.run_audit(main.settings())
+last = json.loads(main.q("SELECT result FROM audits ORDER BY id DESC LIMIT 1")[0]["result"])
+assert main.q("SELECT COUNT(*) n FROM audits")[0]["n"] == min(n0 + 1, 30) and "검사 도구 고장" in last["aborted"] and last["file_issues"] == [] and not main.STATE["auditing"]
+pl_id = main.q("SELECT id FROM subs WHERE name='plaudit'")[0]["id"]
+assert pl_id not in called and called  # 채널 구독은 판정함
+assert not main.audit_due(main.audit_hours(main.settings()), main.q("SELECT MAX(started) t FROM audits")[0]["t"])
+assert main.audit()["history"][0]["result"]["file_issues_n"] == 0  # 화면용 응답도 그대로 열림
+main.list_entries, main.file_issue, main.mark_source_gone, main.time.sleep = real_le, real_fi, real_msg, real_sleep
+main.delete_sub(pl_id)
+# 다시보기로 메운 뒤 끊긴 녹화본 지우기: 같은 구독의 녹화만 (시작 시각이 같은 다른 채널 녹화는 그대로)
+main.q("INSERT INTO jobs(video_id,url,title,opts,live,status,live_open,sub_id) VALUES('chzzk-live-8801','u','가','{}',1,'done','2026-12-08 20:00:00',901),('chzzk-live-8802','u','나','{}',1,'done','2026-12-08 20:00:00',902)")
+main.drop_recordings("2026-12-08 20:00:00", 901)
+assert [r["video_id"] for r in main.q("SELECT video_id FROM jobs WHERE video_id LIKE 'chzzk-live-880%'")] == ["chzzk-live-8802"]
+main.q("DELETE FROM jobs WHERE video_id='chzzk-live-8802'")
+# 녹화 프로그램이 뜨기 전에 누른 취소 → 진행 확인 스레드가 녹화를 끝냄 (신호만 남아 나중에 녹화본을 지우지 않게)
+main.q("INSERT INTO jobs(video_id,url,title,opts,live,status) VALUES('chzzk-live-8811','u','취소','{}',1,'downloading')")
+cl = main.q("SELECT id FROM jobs WHERE video_id='chzzk-live-8811'")[0]["id"]
+killed, stop = [], []
+real_stop, real_sleep = main.stop_recording, main.time.sleep
+main.stop_recording = lambda vid, now=False: killed.append((vid, now)) or stop.append(True)
+main.time.sleep = lambda x: None
+main.CANCEL.add(cl)
+main.watch_size(cl, tempfile.mkdtemp(), "없는 이름", stop)
+main.stop_recording, main.time.sleep = real_stop, real_sleep
+main.CANCEL.discard(cl); main.LIVE.pop(cl, None)
+assert killed == [("chzzk-live-8811", True)], killed
+main.q("DELETE FROM jobs WHERE id=?", (cl,))
+# 합치기: 두 번 누르면 두 번째는 409 (형식 검사보다 먼저 표시)
+main.q("INSERT INTO jobs(video_id,url,title,opts,live,status,filepath) VALUES('chzzk-live-8821','u','합','{}',1,'done',?),('chzzk-live-8821-p2','u','합','{}',1,'done',?)", (fi, fi))
+mg = main.q("SELECT id FROM jobs WHERE video_id='chzzk-live-8821'")[0]["id"]
+main.MERGING.add(mg)
+assert _raises(409, main.merge_parts, mg) and mg in main.MERGING
+main.MERGING.discard(mg)
+real_ps = main.probe_streams
+main.probe_streams = lambda p: (_ for _ in ()).throw(RuntimeError("검사 실패"))
+try:
+    main.merge_parts(mg)
+except RuntimeError:
+    pass
+main.probe_streams = real_ps
+assert mg not in main.MERGING  # 검사에서 실패해도 '합치는 중' 표시가 남지 않음
+main.q("DELETE FROM jobs WHERE video_id LIKE 'chzzk-live-8821%'")
+# 시작할 때 끊긴 녹화분 찾기: 저장 폴더를 못 써도 프로그램은 켜짐
+main.q("INSERT OR REPLACE INTO settings VALUES('youtube_folder', '/volume9/없는연결')")
+real_host, main.HOST = main.HOST, "/없는_host"
+assert main.kept_or_none({"video_id": "x", "url": "https://www.youtube.com/watch?v=x", "sub_id": None, "opts": "{}", "title": "t"}) is None
+main.HOST = real_host
+main.q("DELETE FROM settings WHERE key='youtube_folder'")
+# 비밀번호 없이 쓸 때: 집 안 주소가 아닌 접속 주소(Host)는 막음 (나쁜 사이트가 자기 도메인을 내 서버 IP 로 돌리는 'DNS 바꿔치기')
+for host, strange in (("192.168.0.5:8945", False), ("localhost:8945", False), ("nas", False), ("nas.local:8945", False), ("[::1]:8945", False), ("", False),
+                      ("box.tail12.ts.net", False), ("evil.example:8945", True), ("192.168.0.5.evil.example", True), ("tube.example.com", True)):
+    assert main.strange_host({"host": host}) == strange, host
+assert through("http", "GET", [("host", "evil.example:8945")])[0]["status"] == 403
+assert through("websocket", headers=[("host", "evil.example:8945"), ("origin", "http://evil.example:8945")])[0] == {"type": "websocket.close", "code": 1008}
+assert through("http", "GET", [("host", "192.168.0.5:8945")])[0]["status"] == 200
+main.ALLOW_ORIGINS = {"tube.example.com"}
+assert not main.strange_host({"host": "tube.example.com"}) and not main.strange_host({"host": "tube.example.com:443"}) and main.strange_host({"host": "evil.example"})
+main.ALLOW_ORIGINS = {"*"}
+assert not main.strange_host({"host": "evil.example"})
+main.ALLOW_ORIGINS, main.PASSWORD = set(), "pw"
+assert not main.strange_host({"host": "tube.example.com"})  # 비밀번호가 있으면 어느 주소로든 (그 사이트는 비밀번호를 모름)
+main.PASSWORD = ""
+# 숫자 칸: '²' 같은 글자는 숫자가 아님 (예전엔 통과된 뒤 int() 에서 구독 확인이 멈췄음)
+assert main.digits("30") and not main.digits("²") and not main.digits("") and not main.digits(None) and not main.digits("٣")
+assert main.bad_setting("daily_limit", "²") and not main.bad_setting("daily_limit", "50")
+assert _raises(400, main.clean_sub, main.Opts(min_min="²")) and main.audit_hours({"audit_hours": "4,²,16"}) == [4, 16]
+assert main.restore_sub({"url": "https://www.youtube.com/@a", "min_min": "²", "interval_min": "٣٠"})[7:] == (None, "", "", "")
+# 받은 파일 보기: 영상 · 소리가 아니면 내려받기로만, 열려도 스크립트는 못 돌게
+hd2 = tempfile.mkdtemp()
+for n in ("a [filetest001].mp4", "b [filetest002].html"):
+    open(os.path.join(hd2, n), "wb").close()
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,filepath) VALUES('filetest001','u','a','{}','done',?),('filetest002','u','b','{}','done',?)",
+       (os.path.join(hd2, "a [filetest001].mp4"), os.path.join(hd2, "b [filetest002].html")))
+f1, f2 = (main.job_file(main.q("SELECT id FROM jobs WHERE video_id=?", (v,))[0]["id"]) for v in ("filetest001", "filetest002"))
+assert f1.headers["content-disposition"].startswith("inline") and f2.headers["content-disposition"].startswith("attachment")
+assert f1.headers["content-security-policy"] == f2.headers["content-security-policy"] == "sandbox"
+# 파일 지우기: 못 지워도(없는 폴더 · 잠김) 멈추지 않고 기록만, 없는 파일은 지운 것으로
+assert main.rm(os.path.join(hd2, "없는 파일")) and not main.rm(hd2) and any("지우지 못함" in l["msg"] for l in main.LOG)
+assert main.remove_files(os.path.join(hd2, "b [filetest002].html")) == 1
+main.q("DELETE FROM jobs WHERE video_id LIKE 'filetest00%'")
+# 받은 파일 검사: 한 번 실패해도 다시 봐서 멀쩡하면 통과 (검사 프로그램이 잠깐 실패한 걸 '손상'으로 보고 지우지 않게)
+tries = iter([0, 12.0])
+real_pd, real_sleep, main.probe_duration, main.time.sleep = main.probe_duration, main.time.sleep, (lambda p: next(tries)), (lambda x: None)
+assert main.check_file("x") == (None, False)
+main.probe_duration = lambda p: 0
+assert main.check_file("x") == ("재생 불가 (손상)", True)
+main.probe_duration, main.time.sleep = real_pd, real_sleep
+# 죽은 스레드는 기록에 남음
+th = main.threading.Thread(target=lambda: 1 / 0, name="시험 스레드"); th.start(); th.join()
+assert any("스레드 오류 (시험 스레드): ZeroDivisionError" in l["msg"] for l in main.LOG)
+# 예상 못 한 오류도 이유를 담아 응답 (화면에 '500' 숫자만 뜨지 않게)
+class _Req:
+    method = "GET"
+    class url: path = "/api/x"
+rsp = _aio.run(main.oops(_Req, RuntimeError("이유")))
+assert rsp.status_code == 500 and "RuntimeError" in json.loads(rsp.body)["detail"] and "이유" in json.loads(rsp.body)["detail"]
+# 진단 파일의 로그: 주소에 붙은 토큰은 가림
+main.log("오류: 받기 실패 https://cdn.example/v.mp4?token=SECRET123&x=1 끝")
+zd = zipfile.ZipFile(io.BytesIO(main.diag().body))
+assert "SECRET123" not in zd.read("logs.txt").decode() and "https://cdn.example/v.mp4?***" in zd.read("logs.txt").decode()
+# '다시 받기'로 기다리던 영상을 취소하거나 그 구독을 지우면: 비켜 둔 기존 파일을 되돌리고 '완료'로 (파일이 .keep 로 남지 않게)
+kd2 = tempfile.mkdtemp()
+for vid in ("keepcancel1", "keepdelsub1"):
+    for ext in ("mp4", "jpg"):
+        open(os.path.join(kd2, f"k [{vid}].{ext}"), "wb").close()
+main.q("INSERT INTO subs(url, name) VALUES('https://www.youtube.com/@keepsub', 'keepsub')")
+ks = main.q("SELECT id FROM subs WHERE name='keepsub'")[0]["id"]
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,filepath,sub_id,finished) VALUES('keepcancel1','u','k','{}','done',?,NULL,111),('keepdelsub1','u','k','{}','done',?,?,111),('keepqueued1','u','q','{}','queued',NULL,?,NULL)",
+       (os.path.join(kd2, "k [keepcancel1].mp4"), os.path.join(kd2, "k [keepdelsub1].mp4"), ks, ks))
+kid = {v: main.q("SELECT id FROM jobs WHERE video_id=?", (v,))[0]["id"] for v in ("keepcancel1", "keepdelsub1")}
+for v in kid.values():
+    main.redownload(v)
+assert sorted(os.listdir(kd2)) == sorted(f"k [{v}].{e}.keep" for v in kid for e in ("mp4", "jpg"))
+main.cancel(kid["keepcancel1"]); main.delete_sub(ks)
+assert sorted(os.listdir(kd2)) == sorted(f"k [{v}].{e}" for v in kid for e in ("mp4", "jpg"))
+assert main.q("SELECT video_id, status, sub_id, finished FROM jobs WHERE video_id LIKE 'keep%' ORDER BY video_id") == [
+    {"video_id": "keepcancel1", "status": "done", "sub_id": None, "finished": 111}, {"video_id": "keepdelsub1", "status": "done", "sub_id": None, "finished": 111}]
+# 저장 중 · 합치는 중인 녹화는 다시 받기도 막음
+main.SAVING.add(kid["keepcancel1"])
+assert _raises(409, main.redownload, kid["keepcancel1"])
+main.SAVING.discard(kid["keepcancel1"])
+main.q("DELETE FROM jobs WHERE video_id LIKE 'keep%'")
+# 오류 확인: 고른 게 없으면(빈 목록) 아무것도 숨기지 않음 (예전엔 전부 숨겼음)
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,error) VALUES('seenempty01','u','e','{}','error','x')")
+assert main.errors_seen(main.Ids(ids=[])) == {"hidden": 0} and main.errors_seen(main.Ids())["hidden"] >= 1
+main.q("DELETE FROM jobs WHERE video_id='seenempty01'")
+# 이어서 녹화: 대기열로 돌아간 녹화(유튜브 차단으로 쉼 등)는 그 작업이 다시 녹화 → 새 조각을 만들지 않음
+main.q("INSERT INTO jobs(video_id,url,title,opts,live,status) VALUES('ytlivebot01','https://www.youtube.com/watch?v=ytlivebot01','봇','{}',1,'queued')")
+yb = main.q("SELECT * FROM jobs WHERE video_id='ytlivebot01'")[0]
+real_ln, main.live_now = main.live_now, lambda j: True
+main.continue_live(yb)
+main.live_now = real_ln
+assert not main.q("SELECT 1 FROM jobs WHERE video_id='ytlivebot01-p2'") and main.q("SELECT cut FROM jobs WHERE id=?", (yb["id"],))[0]["cut"] is None
+main.q("DELETE FROM jobs WHERE id=?", (yb["id"],))
+main.kill(2 ** 22 + 12345)  # 이미 끝난 프로세스여도 오류 없이
+# 받기 멈춤: 새 영상(유튜브 · 치지직)을 시작하지 않고, 생방송 녹화는 계속
+asked = []
+real_claim, main.claim = main.claim, spy_claim
+main.put_settings({"hold": "1"})
+for live in (0, 1):
+    try:
+        main.worker_step(0, live)
+    except KeyboardInterrupt:
+        pass
+main.claim = real_claim
+assert asked[0] == (0, 0) and asked[1][0] > 0 and asked[1][1] > 0, asked
+assert main.jobs()["hold"] is True and "daily_limit" in main.jobs() and main.bad_setting("hold", "2")
+main.put_settings({"hold": "0"})
+# 남은 공간의 '녹화 몇 시간 분량' 안내는 생방송을 녹화하는 사람에게만
+main.q("UPDATE subs SET enabled=0"); main.q("UPDATE jobs SET status='cancelled' WHERE status='downloading'")
+dk = [{"path": "/downloads", "free": 10e9}]
+assert not any("녹화 약" in w for w in main.setting_warnings(main.settings(), dk))
+main.q("INSERT INTO subs(url, name, kinds, last_checked) VALUES('https://www.youtube.com/@recwarn', 'recwarn', 'streams', 9e12)")
+assert any("녹화 약" in w for w in main.setting_warnings(main.settings(), dk))
+main.q("DELETE FROM subs WHERE name='recwarn'")
+# 설정: 목록 · 묶음 · 참거짓 같은 값은 받지 않음 (글자로 바뀌어 저장되지 않게), 복원은 그런 값만 건너뜀
+for v in ({"a": 1}, ["x"], True, None):
+    assert _raises(400, main.put_settings, {"folder": v}), v
+assert main.put_settings({"daily_limit": 120})["daily_limit"] == "120"
+assert main.restore({"app": "chitube", "settings": {"folder": {"a": 1}, "daily_limit": 100}})["settings"] == 1 and main.settings()["folder"] == "YouTube"
+# 점검: 썸네일 파일이 없는 받은 영상은 다시 만듦 (주소로 못 받으면 영상의 한 장면), 이미 있으면 그대로
+td = tempfile.mkdtemp()
+main.subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "2", f"{td}/t [thumbfix0001].mp4"], check=True)
+tjob = {"filepath": f"{td}/t [thumbfix0001].mp4", "thumb": None, "url": "https://chzzk.naver.com/video/1", "video_id": "thumbfix0001", "title": "t"}
+assert main.fix_thumb(tjob) and os.path.getsize(f"{td}/t [thumbfix0001].jpg") > 0
+assert not main.fix_thumb(tjob)  # 이미 있음
+assert not main.fix_thumb(tjob | {"filepath": f"{td}/없는 파일.mp4"})
+ran = []
+real_run = main.subprocess.run
+def fake_run(cmd, **k):  # 주소로 받는 ffmpeg 만 흉내 (https 주소 · https 로만)
+    if cmd[0] == "ffmpeg" and "-protocol_whitelist" in cmd:
+        ran.append(cmd[cmd.index("-i") + 1]); open(cmd[-1], "wb").write(b"jpg")
+        return main.subprocess.CompletedProcess(cmd, 0)
+    return real_run(cmd, **k)
+os.remove(f"{td}/t [thumbfix0001].jpg")
+main.subprocess.run = fake_run
+assert main.fix_thumb(tjob | {"thumb": "http://insecure/x.jpg", "url": "https://www.youtube.com/watch?v=thumbfix0001", "video_id": "abcdefghijk"})
+main.subprocess.run = real_run
+assert ran == ["https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg"], ran
+os.remove(f"{td}/t [thumbfix0001].jpg")
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,filepath,meta) VALUES('thumbfix0001','https://chzzk.naver.com/video/1','t','{}','done',?,'{}')", (tjob["filepath"],))
+real_le, real_sleep = main.list_entries, main.time.sleep
+main.list_entries, main.time.sleep = (lambda u, limit=None: ([], "x", "videos")), (lambda x: None)
+main.run_audit(main.settings())
+main.list_entries, main.time.sleep = real_le, real_sleep
+assert json.loads(main.q("SELECT result FROM audits ORDER BY id DESC LIMIT 1")[0]["result"])["thumbs_fixed"] >= 1 and os.path.exists(f"{td}/t [thumbfix0001].jpg")
+main.q("DELETE FROM jobs WHERE video_id='thumbfix0001'")
+# 고른 해상도 근처 화질이 없으면 바로 위 화질로 (치지직 다시보기: 1080 · 720 · 144p 만 있는데 360p 를 고르면 144p 가 됐음)
+cz_f = [{"width": 1920, "height": 1080}, {"width": 1280, "height": 720}, {"width": 256, "height": 144}, {"width": None, "height": None, "vcodec": "none"}]
+assert [main.nearest_height(h, cz_f) for h in (360, 480, 720, 1080, 2160, 144, 240)] == [720, 720, 720, 1080, 2160, 144, 240]
+yt_f = [{"width": w, "height": h} for w, h in ((256, 144), (640, 360), (854, 480), (1280, 720), (1920, 1080), (1080, 1920))]
+assert [main.nearest_height(h, yt_f) for h in (360, 480, 1440)] == [360, 480, 1440] and main.nearest_height(360, None) == 360 and main.nearest_height(100, cz_f) == 144
+# 여러 개 한 번에: 수천 개도 빠르게 (파일 없는 대기 · 문제 영상은 한 번에), 결과는 하나씩 할 때와 같음
+main.q("DELETE FROM removed")
+main.executemany = None
+for i in range(3000):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,sub_id) VALUES(?,?,?,?,?,?)", (f"bulkfast{i:04d}", "u", "b", "{}", "queued" if i < 2000 else "error", 77))
+bid = [r["id"] for r in main.q("SELECT id FROM jobs WHERE video_id LIKE 'bulkfast%' ORDER BY id")]
+t0 = main.time.time()
+assert main.bulk(main.Bulk(ids=bid + bid[:10], action="cancel")) == {"done": 2000}  # 겹친 번호는 한 번만
+assert main.q("SELECT status, COUNT(*) n FROM jobs WHERE video_id LIKE 'bulkfast%' GROUP BY status ORDER BY status") == [{"status": "cancelled", "n": 2000}, {"status": "error", "n": 1000}]
+assert main.bulk(main.Bulk(ids=bid, action="delete")) == {"done": 3000} and not main.q("SELECT 1 FROM jobs WHERE video_id LIKE 'bulkfast%' LIMIT 1")
+assert main.q("SELECT COUNT(*) n, MIN(sub_id) s FROM removed WHERE video_id LIKE 'bulkfast%'") == [{"n": 3000, "s": 77}]  # 지운 영상으로 기억
+assert main.time.time() - t0 < 10, main.time.time() - t0
+main.q("DELETE FROM removed")
+# 없는 치지직 채널: 치지직은 오류 대신 번호가 빈 '(알 수 없음)' 을 줌 → 구독 · 받기 모두 거절
+real_api, main.chzzk_api = main.chzzk_api, lambda p: {"channelId": None, "channelName": "(알 수 없음)"}
+assert _raises(400, main.add_sub, main.Url(url="https://chzzk.naver.com/" + "0" * 32)) and _raises(400, main.download, main.Url(url="https://chzzk.naver.com/" + "0" * 32))
+assert not main.q("SELECT 1 FROM subs WHERE name='(알 수 없음)'")
+main.chzzk_api = real_api
+# 이미 있던 영상을 구독에 잇기만 한 건 '새 영상'으로 세지 않음 (새로 넣은 것만)
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,live) VALUES('chzzk-live-8901','u','녹화','{}','done',1)")
+assert main.add_entries([{"id": "chzzk-live-8901", "url": "u", "title": "녹화"}, {"id": "chzzk-live-8902", "url": "u", "title": "새"}], "streams", 4242) == 1
+assert [r["sub_id"] for r in main.q("SELECT sub_id FROM jobs WHERE video_id LIKE 'chzzk-live-890%' ORDER BY video_id")] == [4242, 4242]
+main.q("DELETE FROM jobs WHERE video_id LIKE 'chzzk-live-890%'")
+# 통계: 다 받은 것만 · 날짜별(서버 시간대) · 사이트별 · 채널별 용량 순
+base = main.stats(7)
+now_t = main.time.time()
+for vid, url, st, fin, meta in (("stat1", "https://youtu.be/stat1", "done", now_t, {"size": 100, "channel": "가"}),
+                                ("stat2", "https://chzzk.naver.com/video/1", "done", now_t, {"size": 300, "channel": "나"}),
+                                ("stat3", "https://youtu.be/stat3", "done", now_t - 3 * 86400, {"size": 50, "channel": "가"}),
+                                ("stat4", "https://youtu.be/stat4", "error", now_t, {"size": 999, "channel": "가"}),
+                                ("stat5", "https://youtu.be/stat5", "done", now_t - 40 * 86400, {"channel": "다"})):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,finished,meta) VALUES(?,?,?,?,?,?,?)", (vid, url, "s", "{}", st, fin, main.json.dumps(meta)))
+s7 = main.stats(7)
+assert len(s7["days"]) == 7 and s7["days"][-1]["d"] == main.datetime.now().strftime("%Y-%m-%d")
+gain = lambda k, p, f: s7["days"][k][p][f] - base["days"][k][p][f]
+assert (gain(-1, "youtube", "n"), gain(-1, "youtube", "b"), gain(-1, "chzzk", "n"), gain(-1, "chzzk", "b")) == (1, 100, 1, 300)
+assert gain(-4, "youtube", "n") == 1 and sum(d["youtube"]["n"] for d in s7["days"]) - sum(d["youtube"]["n"] for d in base["days"]) == 2  # 40일 전 · 오류는 빠짐
+assert s7["total"]["youtube"]["n"] - base["total"].get("youtube", {"n": 0})["n"] == 3  # 전체엔 40일 전도 (크기 없는 영상은 0 으로)
+chs = {(c["name"], c["p"]): c for c in s7["channels"]}
+assert chs[("나", "chzzk")]["b"] == 300 and chs[("가", "youtube")] == {"name": "가", "p": "youtube", "n": 2, "b": 150}
+assert len(main.stats(9999)["days"]) == 365 and len(main.stats(-5)["days"]) == 1
+main.q("DELETE FROM jobs WHERE video_id LIKE 'stat_'")
+import gzip as _gz, os as _os, time as _t
+X = lambda vid: [_os.path.basename(f) for f in sorted(main.glob.glob(main.extra(vid, "") + "*"))]
+# ── 제목 바뀐 기록: 목록 제목끼리 견줌 (처음 본 건 기준만), 새로 넣은 영상은 넣을 때 기준을 저장
+main.add_entries([{"id": "hist0000001", "url": "u", "title": "처음 제목"}], "videos", None)
+assert main.q("SELECT list_title FROM jobs WHERE video_id='hist0000001'") == [{"list_title": "처음 제목"}]
+main.q("INSERT INTO jobs(video_id,url,title,opts,status) VALUES('hist0000002','u','원래','{}','done')")  # 예전 버전에서 넣은 영상 (기준 없음)
+main.note_titles([{"id": "hist0000001", "title": "처음 제목"}, {"id": "hist0000002", "title": "번역된 제목"}, {"id": "nothere0001", "title": "x"}, {"id": "hist0000001x"}])
+assert not main.q("SELECT 1 FROM history") and main.q("SELECT list_title FROM jobs WHERE video_id='hist0000002'") == [{"list_title": "번역된 제목"}]
+main.note_titles([{"id": "hist0000001", "title": "바꾼 제목 😀"}, {"id": "hist0000002", "title": "   "}])
+assert main.q("SELECT video_id, kind, old, new FROM history") == [{"video_id": "hist0000001", "kind": "title", "old": "처음 제목", "new": "바꾼 제목 😀"}]
+main.note_titles([{"id": "hist0000001", "title": "바꾼 제목 😀"}])  # 그대로면 더 안 남김
+assert len(main.q("SELECT 1 FROM history")) == 1
+real_q = main.q
+main.q = lambda *a: (_ for _ in ()).throw(main.sqlite3.OperationalError("locked")) if "list_title FROM" in a[0] else real_q(*a)
+main.note_titles([{"id": "hist0000001", "title": "z"}])  # 기록이 실패해도 구독 확인은 계속
+main.q = real_q
+# ── 채팅: 치지직 한 줄 읽기 (생방송 msg · 다시보기 content, 후원 금액)
+assert main.cz_chat({"msg": "안녕", "profile": '{"nickname":"가"}', "extras": '{"payAmount":1000}'}) == ("가", "안녕", 1000)
+assert main.cz_chat({"content": "다시", "profile": None, "extras": "null"}) == ("?", "다시", None)
+# 저장한 채팅 → 영상 위치: 생방송은 실제 시각 - 녹화 시작, 다시보기는 위치 그대로, 녹화 전 채팅은 뺌, 유튜브 채팅 파일도
+_os.makedirs(main.EXTRA, exist_ok=True)
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,started) VALUES('chzzk-live-9177','https://chzzk.naver.com/live/' || ?, 'c', '{}', 'done', 1, 1000)", ("a" * 32,))
+cj = main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-9177'")[0]
+with open(main.extra("chzzk-live-9177", "chat.jsonl"), "w") as f:
+    f.write('{"t": 1010.04, "a": "가", "m": "둘째"}\n{"t": 995, "a": "전", "m": "녹화 전"}\n{"t": 1003, "a": "나", "m": "첫째", "d": 1000}\n{"t": 10')  # 마지막 줄은 쓰다 끊김
+yt_live = {"isLive": True, "replayChatItemAction": {"actions": [{"addChatItemAction": {"item": {"liveChatTextMessageRenderer": {
+    "timestampUsec": "1020000000", "authorName": {"simpleText": "유"}, "message": {"runs": [{"text": "hi "}, {"emoji": {"shortcuts": [":wave:"]}}]}}}}}]}}
+with open(main.extra("chzzk-live-9177", "live_chat.json.part"), "w") as f:
+    f.write(json.dumps(yt_live) + "\n" + json.dumps({"replayChatItemAction": {"actions": [{"addChatItemAction": {"item": {"liveChatPaidMessageRenderer": {
+        "authorName": {"simpleText": "후"}, "message": {"runs": [{"text": "돈"}]}, "purchaseAmountText": {"simpleText": "₩5,000"}}}}}]}, "videoOffsetTimeMsec": "25500"}) + "\n")
+assert main.load_chat(cj) == [[3.0, "나", "첫째", 1000], [10.0, "가", "둘째", None], [20.0, "유", "hi :wave:", None], [25.5, "후", "돈", "₩5,000"]], main.load_chat(cj)
+assert json.loads(main.job_chat(cj["id"]).body) == main.load_chat(cj)  # 압축을 못 푸는 쪽엔 그대로
+class _Req:
+    headers = {"accept-encoding": "gzip, deflate"}
+assert json.loads(_gz.decompress(main.job_chat(cj["id"], _Req()).body)) == main.load_chat(cj)
+d = main.job(cj["id"])
+assert d["extra"]["chat"] and not d["extra"]["comments"] and d["extra"]["history"] == []
+# 녹화 조각을 합치면 채팅도 한 파일로 (뒤 조각은 앞 조각 길이만큼 뒤로), 조각 채팅 파일은 정리
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,started) VALUES('chzzk-live-9177-p2','u','c','{}','done',1,2000)")
+with open(main.extra("chzzk-live-9177-p2", "chat.jsonl"), "w") as f:
+    f.write('{"t": 2001.5, "a": "다", "m": "뒤 조각"}\n{"t": 2500, "a": "늦", "m": "조각 끝 뒤"}\n')
+p2 = main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-9177-p2'")[0]
+main.merge_chat([cj, p2], [30.0, 60.0])
+assert X("chzzk-live-9177") == ["chzzk-live-9177.chat.jsonl"] and X("chzzk-live-9177-p2") == []
+assert [x[:3] for x in main.load_chat(cj)] == [[3.0, "나", "첫째"], [10.0, "가", "둘째"], [20.0, "유", "hi :wave:"], [25.5, "후", "돈"], [31.5, "다", "뒤 조각"]]
+main.q("UPDATE jobs SET started=99999 WHERE id=?", (cj["id"],))  # 합친 뒤엔 위치로 저장돼 녹화 시작 시각과 상관없음
+assert len(main.load_chat(main.q("SELECT * FROM jobs WHERE id=?", (cj["id"],))[0])) == 5
+main.merge_chat([p2], [10.0])  # 채팅 없는 조각뿐이면 아무 일 없음
+# 치지직 생방송 채팅 받기: 서버 확인(cmd 0)에 답하고, 숨긴 글은 빼고, 녹화가 끝나면(stop) 멈춤
+sent, stop = [], []
+class FakeWS:
+    msgs = [{"cmd": 10100}, {"cmd": 0}, {"cmd": 93101, "bdy": [{"msg": "ㅋㅋ", "msgTime": 1700000000000, "profile": '{"nickname":"가"}'},
+            {"msg": "숨김", "msgStatusType": "HIDDEN", "msgTime": 1, "profile": "{}"}]},
+            {"cmd": 93102, "bdy": [{"msg": "후원", "msgTime": 1700000001000, "profile": '{"nickname":"나"}', "extras": '{"payAmount":2000}'}]}]
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+    def send(self, m): sent.append(json.loads(m))
+    def recv(self, timeout=None):
+        if self.msgs:
+            return json.dumps(self.msgs.pop(0))
+        stop.append(True)
+        raise TimeoutError
+import websockets.sync.client as _wsc
+real_conn, _wsc.connect = _wsc.connect, lambda *a, **k: FakeWS()
+real_api, main.chzzk_api = main.chzzk_api, lambda p: {"chatChannelId": "N1"} if "live-detail" in p else {"accessToken": "tok"}
+main.chzzk_chat_live({"video_id": "chzzk-live-9188", "url": "https://chzzk.naver.com/live/" + "b" * 32, "title": "t"}, {}, stop)
+assert sent[0]["cmd"] == 100 and sent[0]["cid"] == "N1" and sent[0]["bdy"]["accTkn"] == "tok" and {"ver": "3", "cmd": 10000} in sent
+with open(main.extra("chzzk-live-9188", "chat.jsonl")) as f:
+    assert [json.loads(x) for x in f] == [{"t": 1700000000.0, "a": "가", "m": "ㅋㅋ"}, {"t": 1700000001.0, "a": "나", "m": "후원", "d": 2000}]
+# 채팅 서버가 끊기면 다시 붙음 (녹화가 끝나면 그만)
+tries, stop2 = [], []
+def flaky_conn(*a, **k):
+    tries.append(1)
+    if len(tries) == 2:
+        stop2.append(True)
+    raise OSError("끊김")
+_wsc.connect = flaky_conn
+real_sleep, main.time.sleep = main.time.sleep, lambda s: None
+main.chzzk_chat_live({"video_id": "chzzk-live-9189", "url": "https://chzzk.naver.com/live/" + "b" * 32, "title": "t"}, {}, stop2)
+main.time.sleep = real_sleep
+assert len(tries) == 2
+_wsc.connect = real_conn
+# 지난 방송(다시보기) 채팅: 다음 위치를 따라 끝까지, 채팅 없는 영상은 파일 안 남김
+pages = {0: {"videoChats": [{"playerMessageTime": 1500, "content": "a", "profile": '{"nickname":"x"}'}], "nextPlayerMessageTime": 9000},
+         9000: {"videoChats": [{"playerMessageTime": 9000, "content": "숨", "messageStatusType": "HIDDEN"}, {"playerMessageTime": 9100, "content": "b"}], "nextPlayerMessageTime": 9000}}
+main.chzzk_api = lambda p: pages[int(p.split("=")[-1])]
+main.time.sleep = lambda s: None
+main.chat_replay({"video_id": "9955501", "title": "r"}, {}, True)
+assert [x[:3] for x in main.load_chat({"video_id": "9955501", "started": None})] == [[1.5, "x", "a"], [9.1, "?", "b"]]
+main.chzzk_api = lambda p: {"videoChats": [], "nextPlayerMessageTime": None}
+main.chat_replay({"video_id": "9955502", "title": "r"}, {}, True)
+main.time.sleep = real_sleep
+assert X("9955502") == []
+main.chzzk_api = real_api
+# 유튜브 생방송 채팅: yt-dlp 의 채팅 받기를 따로 (녹화가 끝나면 stop 으로 멈춤)
+class ChatDL(FakeDL):
+    def __init__(self, o): self.o = o
+    def download(self, urls):
+        assert self.o["skip_download"] and self.o["subtitleslangs"] == ["live_chat"] and self.o["outtmpl"]["default"].endswith("ytlive00001.%(ext)s")
+        self.o["progress_hooks"][0]({"status": "downloading"})
+        ytstop.append(True)
+        self.o["progress_hooks"][0]({"status": "downloading"})
+ytstop = []
+real_dl, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, ChatDL
+open(main.extra("ytlive00001", "live_chat.json.part-Frag3.part"), "w").write("x")
+main.yt_chat_live({"video_id": "ytlive00001", "url": "https://www.youtube.com/watch?v=ytlive00001", "title": "t"}, main.settings(), ytstop)  # 멈춤 예외는 삼킴
+main.yt_dlp.YoutubeDL = real_dl
+assert X("ytlive00001") == []  # 멈춘 뒤 조각 임시 파일 정리
+# ── 댓글: 위쪽 댓글만 저장, 받는 동안 yt-dlp 에 댓글을 달라고 함 (설정에서 켰을 때 · 유튜브만)
+assert main.save_comments("cmt00000001", {"comments": [{"author": "가", "text": "좋아요", "like_count": 3, "parent": "root", "is_pinned": True},
+                                                          {"author": "나", "text": "답글", "parent": "abc"}, {"author": "다", "text": "둘째"}]}) == 2
+assert main.save_comments("cmt00000002", {}) == 0 and X("cmt00000002") == []
+seen_o = []
+class CommentDL(HookDL):
+    def __init__(self, o): super().__init__(o); seen_o.append(o)
+    def process_ie_result(self, raw, download=True):
+        return {"title": "댓글", "requested_downloads": [{"filepath": f"{hd}/h [hooktest001].mkv"}], "comments": [{"author": "가", "text": "첫 댓글", "parent": "root"}]}
+main.q("UPDATE jobs SET status='downloading' WHERE id=?", (hj["id"],))
+main.yt_dlp.YoutubeDL = CommentDL
+main.run_job(hj, main.job_settings(hj) | {"comments": "20"})
+main.yt_dlp.YoutubeDL = real_dl
+assert seen_o[0]["getcomments"] and seen_o[0]["extractor_args"]["youtube"]["max_comments"] == ["20", "20", "0", "0"]
+cmj = main.job(hj["id"])
+assert cmj["status"] == "done" and cmj["meta"]["comments"] == 1 and cmj["extra"]["comments"]
+assert json.loads(main.job_comments(hj["id"]).path and open(main.job_comments(hj["id"]).path).read()) == [{"a": "가", "x": "첫 댓글", "l": None, "t": None, "p": False, "o": False}]
+seen_o.clear()
+main.q("UPDATE jobs SET status='downloading' WHERE id=?", (hj["id"],))
+main.yt_dlp.YoutubeDL = CommentDL
+main.run_job(hj, main.job_settings(hj))  # 기본(0)은 묻지 않음
+main.yt_dlp.YoutubeDL = real_dl
+assert "getcomments" not in seen_o[0]
+assert _raises(404, main.job_comments, cj["id"]) and _raises(404, main.job_chat, 99999999)
+# ── 썸네일 바뀜: 처음엔 지문만, 바뀌면 예전 것을 extra 에 남기고 새것으로 (큰 썸네일이 없으면 보통 크기로)
+tb = tempfile.mkdtemp()
+vp = f"{tb}/v [thumbchg001].mp4"
+open(vp, "w").write("v"); open(f"{tb}/v [thumbchg001].webp", "wb").write(b"old-webp")
+pics = {"maxresdefault": [b"A", b"A", b"B"]}
+class Resp:
+    def __init__(self, b): self.b = b
+    def read(self): return self.b
+def fake_open(url, timeout=None):
+    name = url.rsplit("/", 1)[1][:-4]
+    if name not in pics:
+        raise main.urllib.error.HTTPError(url, 404, "nf", {}, None)
+    return Resp(pics[name].pop(0))
+real_open, main.urllib.request.urlopen = main.urllib.request.urlopen, fake_open
+tj, tm = {"video_id": "thumbchg001", "filepath": vp}, {}
+assert not main.check_thumb(tj, tm) and tm == {"thumb_md5": main.hashlib.md5(b"A").hexdigest(), "thumb_src": "maxresdefault"}
+assert not main.check_thumb(tj, tm)
+assert main.check_thumb(tj, tm)
+assert open(f"{tb}/v [thumbchg001].jpg", "rb").read() == b"B" and not _os.path.exists(f"{tb}/v [thumbchg001].webp")
+old = main.q("SELECT id, old FROM history WHERE video_id='thumbchg001' AND kind='thumb'")
+assert len(old) == 1 and old[0]["old"].startswith("thumbchg001.thumb-") and old[0]["old"].endswith(".webp")
+assert open(_os.path.join(main.EXTRA, old[0]["old"]), "rb").read() == b"old-webp"
+pics = {"hqdefault": [b"H"]}
+tm2 = {}
+assert not main.check_thumb({"video_id": "thumbchg002", "filepath": vp}, tm2) and tm2["thumb_src"] == "hqdefault"
+main.urllib.request.urlopen = real_open
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,filepath) VALUES('thumbchg001','u','t','{}','done',?)", (vp,))
+tcj = main.q("SELECT id FROM jobs WHERE video_id='thumbchg001'")[0]["id"]
+assert main.job_old_thumb(tcj, old[0]["id"]).path.endswith(old[0]["old"])
+assert _raises(404, main.job_old_thumb, cj["id"], old[0]["id"])  # 다른 영상의 기록 번호로는 못 봄
+assert main.job(tcj)["extra"]["history"][0]["kind"] == "thumb"
+# 목록에서 지우면 덤 파일 · 기록도 지움 (같은 앞글자의 다른 영상 것은 그대로)
+open(main.extra("thumbchg0011", "comments.json"), "w").write("[]")
+main.delete_job(tcj)
+assert X("thumbchg001") == [] and not main.q("SELECT 1 FROM history WHERE video_id='thumbchg001'") and X("thumbchg0011") == ["thumbchg0011.comments.json"]
+# ── 화질 올려 받기: 7일 안 · 고른 화질보다 낮음 · 하루 한 번 · 세 번까지 · 한 점검에 10개까지
+now_t = _t.time()
+up = tempfile.mkdtemp()
+def up_job(vid, res, fin=0, meta=None, opts="{}"):
+    open(f"{up}/{vid}.mp4", "w").write("x")
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,filepath,finished,meta) VALUES(?,?,?,?,?,?,?,?)",
+           (vid, "https://www.youtube.com/watch?v=" + vid, vid, opts, "done", f"{up}/{vid}.mp4", now_t - fin, json.dumps({"resolution": res, "thumb_md5": "x", **(meta or {})})))
+up_job("upgrade0001", "640x360")                          # 360p → 1080p 생김 → 다시 받기
+up_job("upgrade0002", "1920x1080")                        # 고른 화질(1080) 그대로 → 확인 안 함
+up_job("upgrade0003", "640x360", fin=8 * 86400)           # 7일 지남
+up_job("upgrade0004", "640x360", meta={"up_n": 3})        # 세 번 확인함
+up_job("upgrade0005", "640x360", meta={"up_n": 1, "up_at": now_t - 3600})  # 오늘 확인함
+up_job("upgrade0006", "1280x720", opts='{"max_height": "720"}')  # 이 영상은 720 으로 고름
+up_job("upgrade0007", "854x480")                          # 아직 더 높은 화질 없음
+asked = []
+real_best, main.best_height = main.best_height, lambda j, want: asked.append((j["video_id"], want)) or (1080 if j["video_id"] == "upgrade0001" else 480)
+real_ct, main.check_thumb = main.check_thumb, lambda j, m: False
+main.time.sleep = lambda s: None
+updone = [j for j in main.q("SELECT id, title, filepath, meta, live, url, thumb, video_id, finished, sub_id, opts FROM jobs WHERE video_id LIKE 'upgrade%'")]
+r = main.recheck_recent(main.settings(), updone, now_t)
+assert sorted(asked) == [("upgrade0001", 1080), ("upgrade0007", 1080)] and r == {"thumbs_changed": 0, "upgraded": 1}, (asked, r)
+assert main.q("SELECT status FROM jobs WHERE video_id='upgrade0001'") == [{"status": "queued"}]
+m7 = json.loads(main.q("SELECT meta FROM jobs WHERE video_id='upgrade0007'")[0]["meta"])
+assert m7["up_n"] == 1 and abs(m7["up_at"] - now_t) < 1
+asked.clear()
+main.recheck_recent(main.settings() | {"upgrade": "0"}, updone, now_t)
+assert asked == []  # 설정을 끄면 묻지 않음
+main.best_height = lambda j, want: (_ for _ in ()).throw(main.yt_dlp.utils.DownloadError("Sign in to confirm you're not a bot"))
+main.STATE["paused_until"] = 0
+updone7 = [j for j in main.q("SELECT id, title, filepath, meta, live, url, thumb, video_id, finished, sub_id, opts FROM jobs WHERE video_id LIKE 'upgrade%'")]
+main.recheck_recent(main.settings(), updone7, now_t + 86400)
+assert main.paused()  # 유튜브가 막으면 쉬기
+main.STATE["paused_until"] = 0
+main.best_height, main.check_thumb, main.time.sleep = real_best, real_ct, real_sleep
+main.q("DELETE FROM jobs WHERE video_id LIKE 'upgrade%'")
+# ── 같은 영상 찾기
+def dj(vid, title, d, url="https://youtu.be/x", live=0, ch="채널"):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,finished,meta) VALUES(?,?,?,?,?,?,?,?)",
+           (vid, url, title, "{}", "done", live, now_t, json.dumps({"duration": d, "channel": ch})))
+dj("dupe0000001", "【공식】 노래 영상 (2024)", 300)
+dj("dupe0000002", "노래 영상 😀", 302)                 # 제목 기호 · 이모지 · 길이 2초 차이 → 같음
+dj("dupe0000003", "노래 영상", 330)                    # 길이가 많이 다름 → 아님
+dj("dupe0000004", "전혀 다른 영상", 301)               # 제목이 다름 → 아님
+dj("chzzk-live-9105", "방송 제목", 3000, "https://chzzk.naver.com/live/x", 1, "치")
+dj("chzzk-live-9105-p2", "방송 제목", 3001, "https://chzzk.naver.com/live/x", 1, "치")  # 같은 녹화 조각 → 아님
+dj("9777001", "방송 제목", 9000, "https://chzzk.naver.com/video/9777001", 0, "치")       # 녹화와 다시보기
+dj("dupe0000005", "길이 모름", None)
+dj("dupe0000006", "파이썬 강의 1화", 600); dj("dupe0000007", "파이썬 강의 2화", 601)  # 숫자만 다른 연재물 → 아님
+g = {tuple(sorted(i["title"] for i in x["items"])): x["why"] for x in main.dupes()["groups"]}
+assert g.get(tuple(sorted(("노래 영상 😀", "【공식】 노래 영상 (2024)")))) == "제목 · 길이가 거의 같음", g
+assert g.get(("방송 제목", "방송 제목", "방송 제목")) == "같은 방송의 녹화와 다시보기", g
+assert not any("노래 영상" in t and len(k) > 2 for k in g for t in k) and not any("전혀 다른 영상" in k for k in g)
+assert not any("파이썬 강의 1화" in k for k in g)
+main.q("DELETE FROM jobs WHERE video_id LIKE 'dupe%' OR video_id LIKE 'chzzk-live-9105%' OR video_id='9777001'")
+assert main.norm_title("[LIVE] 노래!! 2024-01-05 (풀버전)") == "노래"
+# 설정: 고를 수 있는 값만
+assert main.bad_setting("chat", "all") is None and main.bad_setting("chat", "x") and main.bad_setting("comments", "7") and main.bad_setting("upgrade", "1") is None
+for v in ("chzzk-live-9177", "chzzk-live-9188", "chzzk-live-9189", "9955501", "cmt00000001", "thumbchg0011", "ytlive00001", "hooktest001"):
+    main.drop_extra(v)
+main.q("DELETE FROM jobs WHERE video_id IN ('hist0000001','hist0000002','chzzk-live-9177','chzzk-live-9177-p2')")
+print("2.0.1 고침 검사 통과")

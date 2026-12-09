@@ -25,7 +25,7 @@ services:
       - PUID=${PUID:-0}              # 저장 파일 소유자. NAS 는 .env 에서 `id 계정명` 의 uid 로 (기본 0=root 도 동작)
       - PGID=${PGID:-0}
       - CHITUBE_PASSWORD=${CHITUBE_PASSWORD:-}   # 웹 화면 비밀번호 (비우면 없음). 집 밖에서 접속하게 열어 둔다면 꼭 .env 에 설정
-      - ALLOW_ORIGINS=${ALLOW_ORIGINS:-}         # 리버스 프록시가 주소(Host)를 바꿔 넘길 때만: 접속 주소 (예: tube.example.com)
+      - ALLOW_ORIGINS=${ALLOW_ORIGINS:-}         # 비밀번호 없이 도메인 주소로 열 때 · 리버스 프록시가 주소(Host)를 바꿔 넘길 때: 접속 주소 (예: tube.example.com)
     volumes:
       - ./config:/config                         # 설정·DB (이 폴더 안에 자동 생성)
       - ${DOWNLOAD_DIR:-./downloads}:/downloads   # 저장 경로를 상대 경로(예: YouTube)로 쓸 때의 기준 폴더
