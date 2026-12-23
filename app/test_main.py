@@ -1167,7 +1167,7 @@ main.q("INSERT INTO subs(url, name, kinds) VALUES('https://www.youtube.com/playl
 real_le, real_fi, real_msg, real_sleep = main.list_entries, main.file_issue, main.mark_source_gone, main.time.sleep
 main.list_entries, main.time.sleep = (lambda u, limit=None: ([], "x", "videos")), (lambda x: None)
 called = []
-main.mark_source_gone = lambda sid, kind, listed: called.append(sid) or []
+main.mark_source_gone = lambda sid, kind, listed, sure=True: called.append(sid) or []
 main.file_issue = lambda j: (_ for _ in ()).throw(RuntimeError("검사 도구 고장"))
 n0 = main.q("SELECT COUNT(*) n FROM audits")[0]["n"]
 main.run_audit(main.settings())

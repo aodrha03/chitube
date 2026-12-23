@@ -4,6 +4,42 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.1.3 — 2026-12-23
+Fixes for problems found by going through 2.1.2 end to end, on a real server and in the code. No new features. Settings, videos and subscriptions carry over.
+### Fixed (UI)
+- **Comments were invisible** (2.1.1–2.1.2): on the watch page and in the video dialog only the author and date showed. The style of the new × button on Continue watching also hit the comment text → it now applies only to the button on the card
+- **The streamer page jumped to the top** on **More** and when coming back from a video → the list is fetched first and drawn in one go. Switching tabs quickly could also leave the previous tab's videos under the new one
+- **Clearing the watch history while playing stopped the position from being saved** (2.1.1) → clearing while playing means you are still watching, so saving continues
+- **Messages shown while a dialog was open were hidden behind it** (already subscribed, merging, errors) → shown above the dialog
+- **Login buttons in Settings** (Log in with browser, Paste cookies, Check login, Log out) also saved the settings you were editing
+- **Merge parts**: merging from the dialog of part 2 ended with "Not Found", and the video dialog popped open by itself minutes after you had closed it
+- **Calendar**: the main calendar and each streamer's Calendar tab shared the selected month and day / every click on a day fetched the whole month again / a month with only scheduled streams said "No broadcasts" / months with more than 1,500 items showed empty early days
+- **English UI**: two translations of the same word overwrote each other ("checked" on the error note button, "Manage" as the settings tab, lower-case "cut" tag) / "Videos N" was clipped in the calendar on phones
+- Fold titles in the audit result stopped at 300 (now the real count) · **Mini player** closed the video when it was opened from Watch together · late responses could pull you to another page
+### Fixed (downloads · audit)
+- **"Source gone" on videos that still exist**: videos imported from a folder get their kind by guess, so past streams came in as "videos" and vertical streams as "Shorts", and were then marked gone because they were not in that tab's listing (on a real server: a channel with 855 listed = 855 downloaded still had marks) → the audit first matches the kind to the YouTube tab (Videos · Shorts · Live). Imported videos that no listing has shown yet are only judged by an audit that read all three tabs to the end. Wrong marks are cleared at the next whole-channel compare, and past streams move to the Live tab and the calendar
+- **New uploads waited behind the backlog** (2.1.2): after the whole-channel compare queued hundreds of old videos, a video uploaded later was at the end of the queue (days later with a daily limit of 100) → backlog items (whole-channel compare, Download all existing videos, lost files) are downloaded after new uploads. What 2.1.2 already queued is moved back once, at the first start after updating
+- **Re-download replaced the old file with a worse one**: the old file was deleted even when the new one failed the length check or could not be checked, and a video trimmed by the uploader in the meantime replaced the full one (also through the automatic quality upgrade) → if the new file is shorter than the old one or could not be checked, the old file is kept and you are told
+- **Scheduled streams never reached the calendar**: they were dropped where the channel listing is read, before the code that records them
+- **Lost files** (2.1.2): a file you only moved inside the library was treated as lost and downloaded again → the audit reads the folder first and fixes the path / a file that comes back after being queued again (disk re-mounted) now completes the job — before, a video whose source was gone stayed "error" although the file was there
+- **Videos queued while the folder was being read** were fetched again afterwards · the "wait until the folder is read" hold started after the workers, so a few downloads began first
+- **A subscription deleted or switched off during an audit** still had its channel queued
+- A day when YouTube was blocking was recorded as "whole channels compared", so the compare was skipped that day · an error while preparing the audit left audits and YouTube subscription checks stopped until restart
+- **Merging parts while the background re-save was running** could overwrite the merged file with part 1 only (the other parts already deleted) → parts being merged are not re-saved or deleted
+- **A recording whose save was cancelled** stayed as raw MPEG-TS and was never re-saved
+- **"Delete cut recordings after the replay"** (setting): they were deleted even when the replay was shorter than the recordings or had a length warning → not in that case
+- Chzzk: when the replay's start time could not be looked up it was downloaded as "not recorded" → decided again at the next check
+- Songs: single-track entries used up the daily album slots · vertical videos in the songs folder came in as Shorts
+- Find duplicates: pairs across a 10-second boundary were missed depending on their order
+### Fixed (list backup · start-up)
+- **An empty list overwrote the good backup of the day**: starting once with the wrong downloads folder creates an empty list, and stopping wrote it over the backup → a never-used empty list (no videos, subscriptions, settings or removed entries) is not backed up, and starting with such a list restores from the backup in the downloads folder (same as when there is no list). A list you emptied on purpose is left alone
+- A backup file damaged in the middle stopped ChiTube from starting → it is skipped · when restoring, the newest date is tried first (before: the downloads-folder copies first)
+- **A folder value with a NUL character** from an imported settings backup stopped ChiTube from starting
+- **One file with a broken (non-UTF-8) name** stopped the folder scan and made the status screen fail
+### Fixed (security)
+- **The wrong-password delay did not slow guessing**: parallel guesses let the right one through at once, and guesses sent as a cookie were not delayed at all → every attempt, right or wrong, is checked one at a time and wrong ones are answered after 1 second (logged-in browsers are not affected). The login cookie is now made with a key only the server knows (`config/auth.key`) — the old cookie could be computed from the password alone, which left a way to guess through forged cookies. Servers with a password ask you to log in once more after updating
+- The diagnostics file did not hide login cookies and headers passed to ffmpeg
+
 ## v2.1.2 — 2026-12-23
 Downloads videos you deleted by mistake again by itself, adds a Shorts tab to the streamer page and uploads to the calendar. Settings, videos and subscriptions carry over.
 ### Added

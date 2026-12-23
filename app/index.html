@@ -319,8 +319,9 @@
   .strip { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(230px, calc((100% - 48px) / 4)); gap:16px; overflow-x:auto; padding:4px 2px 8px; margin:-4px -2px 0; scrollbar-width:none; scroll-snap-type:x proximity; } .strip::-webkit-scrollbar { display:none; }
   .strip .card { scroll-snap-align:start; }
   .cw { position:relative; display:grid; min-width:0; scroll-snap-align:start; }  /* 이어서 보기 카드 + 시청 기록 지우기(×) */
-  .cx { position:absolute; right:8px; top:8px; width:30px; height:30px; padding:0; border:0; border-radius:50%; background:rgb(0 0 0 / .72); color:#fff; font-size:18px; line-height:1; cursor:pointer; }
-  @media (hover:hover) { .cx { opacity:0; transition:opacity .15s; } .cw:hover .cx, .cx:focus-visible { opacity:1; } }
+  /* .cw > .cx 로 한정: 그냥 .cx 로 두었더니 댓글 글 칸(.cm .cx)에도 걸려 댓글이 보이지 않았음 (2.1.1~2.1.2) */
+  .cw > .cx { position:absolute; right:8px; top:8px; width:30px; height:30px; padding:0; border:0; border-radius:50%; background:rgb(0 0 0 / .72); color:#fff; font-size:18px; line-height:1; cursor:pointer; }
+  @media (hover:hover) { .cw > .cx { opacity:0; transition:opacity .15s; } .cw:hover > .cx, .cw > .cx:focus-visible { opacity:1; } }
   @media (hover:hover) { .strip { scrollbar-width:thin; padding-bottom:10px; } }  /* 마우스로도 옆으로 넘길 수 있게 얇은 막대 */
   a.nextline { text-decoration:none; } a.nextline:hover { border-color:var(--mute); } .nextline span { min-width:0; overflow-wrap:anywhere; }
   a.nx { text-decoration:none; color:inherit; }
@@ -393,12 +394,12 @@
   .cal .d.today > b { background:var(--ink); color:var(--bg); border-radius:999px; padding:0 7px; align-self:flex-start; } .cal .d.sel { box-shadow:inset 0 0 0 2px var(--ink); } .cal .d > b { font-size:13px; }
   .cal .ev { display:flex; gap:5px; border-radius:5px; padding:1px 6px; background:color-mix(in srgb, var(--cz-fill) 26%, transparent); white-space:nowrap; font-variant-numeric:tabular-nums; }
   .cal .ev i { font-style:normal; min-width:0; overflow:hidden; text-overflow:ellipsis; flex:1; } .cal .ev b { font-weight:500; flex:none; }  /* 이름이 길어도 길이는 늘 보이게 */
-  .cal .ev.yt { background:color-mix(in srgb, var(--yt) 18%, transparent); } .cal .ev.cut { box-shadow:inset 3px 0 var(--err); } .cal .ev.plan { background:none; border:1px dashed var(--mute); color:var(--mute); } .cal .ev.rest { background:none; color:var(--mute); padding:0 2px; } .cal .ev.vid { background:var(--sunk); color:var(--mute); }
+  .cal .ev.yt { background:color-mix(in srgb, var(--yt) 18%, transparent); } .cal .ev.cut { box-shadow:inset 3px 0 var(--err); } .cal .ev.plan { background:none; border:1px dashed var(--mute); color:var(--mute); } .cal .ev.rest { background:none; color:var(--mute); padding:0 2px; } .cal .ev.vid { background:var(--sunk); color:var(--mute); } .cal .ev.vid i { flex:none; }
   .daybox { background:var(--surf); border:1px solid var(--line); border-radius:var(--r); padding:16px; position:sticky; top:16px; } .daybox h3 { margin:0 0 12px; font-size:16px; } .daybox .nexts { padding:0; }
   .legend { display:flex; gap:6px 16px; flex-wrap:wrap; font-size:12px; color:var(--mute); margin-top:10px; } .legend i { display:inline-block; width:14px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
   @media (max-width:860px) { .calwrap { grid-template-columns:minmax(0, 1fr); } .daybox { position:static; } .cal .d { min-height:64px; padding:5px; } .cal .ev { font-size:10px; padding:0 4px; } .hero .av { width:64px; height:64px; font-size:26px; } .hero h1 { font-size:22px; } .calh small { order:9; flex-basis:100%; } }
   /* 휴대폰: 칸이 좁아 길이(2:30:33)가 칸 밖으로 삐져나왔음 → 이름은 빼고 길이만, 칸 사이도 좁힘 */
-  @media (max-width:520px) { .cal { gap:4px; } .cal .d { padding:5px 3px; } .cal .ev { padding:0 2px; justify-content:center; letter-spacing:-.02em; overflow:hidden; } .cal .ev i { display:none; } }
+  @media (max-width:520px) { .cal { gap:4px; } .cal .d { padding:5px 3px; } .cal .ev { padding:0 2px; justify-content:center; letter-spacing:-.02em; overflow:hidden; } .cal .ev i { display:none; } .cal .ev.vid i { display:inline; } html[lang=en] .cal .ev.vid i { display:none; } }
   /* 작은 창: 보던 영상을 다른 화면에서도 구석에 띄워 둠. 영상 칸은 그대로 두고 자리만 옮김 (옮겨 붙이면 재생이 끊김) */
   #watch.mini .watch { display:block; margin:0; } #watch.mini .wmain > :not(.player), #watch.mini .side { display:none; }
   #watch.mini .player { position:fixed; right:16px; bottom:16px; width:min(380px, calc(100vw - 32px)); z-index:20; box-shadow:0 20px 50px -12px rgb(0 0 0 / .55); }
@@ -541,7 +542,7 @@ const EN = {
   '발표곡 저장 폴더':'Folder for songs','구독에서 발표곡을 켠 채널의 노래를 따로 모읍니다':'Songs from subscriptions with Songs turned on are collected here',
   '실시간':'in real time','빠짐':'missing','정리할 공간 부족':'not enough space to save','녹화가 밀려 일반 받기를 잠깐 늦추는 중':'A recording is falling behind — regular downloads are slowed for now',
   '녹화 상태':'Recording report','녹화된 길이':'Recorded','지난 시간':'Elapsed','빈 곳':'Gaps','빈 곳 없음':'no gaps','군데':'','챕터':'Chapters',
-  '요약':'Summary','어제':'Yesterday','오늘':'Today','끊김':'cut','확인 필요':'needs a look','스스로 고친 일':'Fixed by itself','최근 7일 동안 없습니다':'Nothing in the last 7 days',
+  '요약':'Summary','어제':'Yesterday','오늘':'Today','확인 필요':'needs a look','스스로 고친 일':'Fixed by itself','최근 7일 동안 없습니다':'Nothing in the last 7 days',
   '받은 영상 목록 (자동)':'Download list (automatic)','하루 한 번 · 최근 7개를 설정 폴더와 받는 폴더에 둡니다':'Once a day · the last 7 are kept in the config and download folders','마지막':'Last','아직 없음':'none yet',
   '폴더 다시 읽기':'Re-read folders','저장 폴더에 넣어 둔 영상 · 목록과 끊긴 녹화를 목록에 넣습니다 (목록에서 지웠던 영상도 다시)':'Adds videos you put in the download folders and recordings missing from the list (also ones you removed from the list)',
   '다시 읽기':'Re-read','저장 폴더를 다시 읽는 중입니다. 결과는 현황 → 최근 기록에 남습니다':'Re-reading the folders. The result appears under Status → Recent log',
@@ -551,7 +552,7 @@ const EN = {
   '년 전':'y ago','주 전':'w ago','일 전':'d ago',
   '사라진 영상':'Source gone','구독 바꾸기':'Edit subscription','부터':'since','예정된 방송':'Scheduled','찾기':'Search','비밀번호':'Password',
   '없음 — 집 안 네트워크에서만 쓰세요 (.env 의 CHITUBE_PASSWORD 로 정함)':'none — use on your home network only (set CHITUBE_PASSWORD in .env)','끊긴 적 있음':'was cut','치지직 녹화':'Chzzk','유튜브':'YouTube',
-  '이 날은 방송이 없습니다':'No broadcasts on this day','올라온 영상':'Uploads','이 달은 방송이 없습니다':'No broadcasts this month','지난달':'Previous month','다음 달':'Next month',
+  '이 날은 방송이 없습니다':'No broadcasts on this day','올라온 영상':'Uploads','앞의':'first','이 달은 방송이 없습니다':'No broadcasts this month','지난달':'Previous month','다음 달':'Next month',
   '다 본 것으로':'Mark as watched','시청 기록 지우기':'Clear watch history','다 봄':'Watched','다 본 것으로 표시했습니다':'Marked as watched','시청 기록을 지웠습니다':'Watch history cleared',
   '저장 폴더를 읽는 중 — 다 읽은 뒤에 받기 시작합니다':'Reading the download folder — downloads start when that is done',
   '책갈피':'Bookmark','책갈피 메모 (비워도 됩니다)':'Note for this bookmark (optional)','곡 목록':'Songs','댓글에 적힌 시각':'times from a comment','구간 저장':'Save a clip','여기부터':'From here','여기까지':'To here',
@@ -562,9 +563,9 @@ const EN = {
   '말한 내용 받아쓰기':'Transcribe speech','안 함':'Off','빠르게':'Fast','정확하게':'Accurate','받아쓰기':'Transcript','말':'Speech','개 끝':'done','지금':'now',
   '영상의 말을 글로 받아써 찾기와 자막에 씁니다. 처음 켜면 프로그램과 모델(400~750MB)을 내려받고, CPU 를 오래 씁니다 (녹화가 밀리면 쉼)':'Turns speech into text for search and subtitles. The first time, it downloads the program and model (400–750 MB) and uses the CPU for a long time (it pauses while a recording falls behind)',
   '예비 녹화':'Backup recording','예비 녹화를 켜면 생방송을 따로 한 번 더 녹화합니다 — 꼭 남겨야 하는 방송용 (용량 · 인터넷 두 배 · 제목 끝에 (예비) · 지우는 것은 직접)':'With Backup recording on, each live stream is recorded a second time, separately — for streams you must not lose (twice the storage and bandwidth · the title ends with (예비) · deleting is up to you)',
-  '파일 지문':'File fingerprints','확인함':'checked','확인이 필요한 파일':'files to check:','채팅이 많아 일부만 찾았습니다':'too much chat to search it all — partial results','구간을 만드는 중입니다. 곧 받기가 시작됩니다':'Making the clip. The download starts shortly','다운로드 점검의 파일 문제에 나옴':'listed under File problems in the download audit','문제 없음':'no problems',
+  '파일 지문':'File fingerprints','확인이 필요한 파일':'files to check:','채팅이 많아 일부만 찾았습니다':'too much chat to search it all — partial results','구간을 만드는 중입니다. 곧 받기가 시작됩니다':'Making the clip. The download starts shortly','다운로드 점검의 파일 문제에 나옴':'listed under File problems in the download audit','문제 없음':'no problems',
   '다음 방송':'Next broadcast','내일':'Tomorrow','외':'and','30분 전에 저장 공간과 로그인을 미리 확인합니다':'storage and login are checked 30 minutes before','예정':'scheduled',
-  '관리':'Manage','작은 창':'Mini player','돌아가기':'Back','다음 영상':'Up next','구독 중':'subscribed','채팅이 몰린 곳':'chat peak','배속':'Speed','비었음':'missing',
+  '작은 창':'Mini player','돌아가기':'Back','다음 영상':'Up next','구독 중':'subscribed','채팅이 몰린 곳':'chat peak','배속':'Speed','비었음':'missing',
   '시작':'Start','시험 녹화 중…':'Test recording…','yt-dlp 이전 버전으로 되돌리기':'Go back to the previous yt-dlp','고정 풀기 (최신으로)':'Unpin (use the latest)','에 고정되어 있습니다':'is pinned',
   '새 버전에서 받기가 안 될 때만 쓰세요. 재시작합니다.':'Use this only when downloads fail on the new version. ChiTube will restart.','치튜브가 켜지지 않아 건너뛴 버전':'Skipped version (ChiTube could not start with it)',
 };
@@ -594,14 +595,17 @@ async function api(path, method = 'GET', body) {
   return d;
 }
 let toastT;
-function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 3500); }
+function toast(msg) { const el = $('#toast'); const host = dlg.open ? dlg : document.body; if (el.parentNode !== host) host.append(el);  // 열린 창이 있으면 그 안에 (창은 맨 위 층이라, 밖에 두면 흐린 배경 아래에 깔려 읽을 수 없었음)
+  el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 3500); }
 const fail = e => toast(e.message);
 const dlg = $('#dlg');
-function show(html, wide) { dlg.className = wide ? 'wide' : ''; dlg.innerHTML = `<button class="x" data-close aria-label="${t('닫기')}">✕</button><div class="dlg">${html}</div>`; if (!dlg.open) dlg.showModal(); }
+function show(html, wide) { const tn = $('#toast'), keep = tn.parentNode === dlg;  // 창 안에 띄워 둔 알림 칸은 창을 다시 그려도 남김 (안 그러면 같이 지워져, 그 뒤로 알림이 아예 뜨지 않음)
+  dlg.className = wide ? 'wide' : ''; dlg.innerHTML = `<button class="x" data-close aria-label="${t('닫기')}">✕</button><div class="dlg">${html}</div>`; if (keep) dlg.append(tn); if (!dlg.open) dlg.showModal(); }
 let downOn;  // 창 안에서 글자를 끌어 고르다 바깥에서 손을 떼도 닫히지 않게 (붙여 넣은 쿠키가 날아갔음)
 dlg.addEventListener('pointerdown', e => { downOn = e.target; });
 dlg.addEventListener('click', e => { if ((e.target === dlg && downOn === dlg) || e.target.closest('[data-close]')) dlg.close(); });
-dlg.addEventListener('close', () => { for (const v of dlg.querySelectorAll('video[src^="blob:"]')) URL.revokeObjectURL(v.src); dlg.innerHTML = ''; S.openTok = null; });
+dlg.addEventListener('close', () => { document.body.append($('#toast'));  /* 창 안에 띄운 알림은 창이 닫혀도 남게 밖으로 */
+  for (const v of dlg.querySelectorAll('video[src^="blob:"]')) URL.revokeObjectURL(v.src); dlg.innerHTML = ''; S.openTok = null; });
 function thumbErr(img) {
   const alt = img.dataset.alt; if (alt) { img.dataset.alt = ''; img.src = alt; return; }
   img.style.visibility = 'hidden'; img.closest('.pvimg')?.remove();
@@ -925,7 +929,12 @@ async function openJob(id, manage) {  // manage = 보는 화면의 '관리'에�
         if (S.openTok === tok && $('#pv')) $('#pv').innerHTML = `<video controls autoplay muted src="${URL.createObjectURL(blob)}"></video>`;
         return;
       }
-      if (a === 'merge') { toast(t('합치는 중… (큰 파일은 몇 분)')); await api(`/api/jobs/${id}/merge`, 'POST'); toast(t('합쳤습니다')); loadJobs(true); return openJob(id, manage); }
+      if (a === 'merge') { e.target.disabled = true; toast(t('합치는 중… (큰 파일은 몇 분)'));
+        try { await api(`/api/jobs/${id}/merge`, 'POST'); } finally { e.target.disabled = false; }
+        toast(t('합쳤습니다')); loadJobs(true);
+        if (parts.some(p => String(p.id) === $('#watch').dataset.id)) { closeWatch(); if (S.page === 'watch') go('watch/' + parts[0].id, true); }  // 보던 조각은 지워졌거나 파일이 바뀜 → 합친 영상으로
+        if (S.openTok === tok) openJob(parts[0].id, manage);  // 합친 것은 1번째 조각에 남음 (예전엔 누른 조각을 다시 열어, 2번째 조각에서 누르면 '없음' 오류 · 창을 닫고 다른 일을 해도 몇 분 뒤 창이 저절로 떴음)
+        return; }
       if (a === 'delete' && !confirm(t('목록에서 지울까요? 받은 파일은 그대로 둡니다.'))) return;
       if (a === 'purge' && !confirm(t('영상 파일 · 썸네일 · 자막까지 지울까요? 되돌릴 수 없습니다.'))) return;
       if (a === 'retry' && done && !confirm(t('기존 파일을 지우고 다시 받을까요?'))) return;
@@ -987,7 +996,7 @@ function keepPos(v, id, w = {}) {  // 이어보기: 보던 곳에서 시작하�
   const keep = force => { if (v._hold || !v.duration || (!force && Math.abs(v.currentTime - at) < 10)) return; const pos = at = v.currentTime;
     const d = v.duration, seen = pos >= d - Math.max(d * .03, Math.min(30, d * .1)) ? 1 : 0;  // 서버(save_pos)와 같은 셈: 끝에 닿았으면 다 봄
     api(`/api/jobs/${id}/pos`, 'PUT', { pos, dur: d }).then(() => { if ((seen || pos >= 10) && !v._hold && mine() && (!S.wjob.watch || !S.wjob.watch.seen !== !seen)) { S.wjob.watch = { pos: seen ? 0 : pos, seen }; paintSeen(); } }).catch(() => {}); };
-  v.addEventListener('play', () => { v._hold = false; });
+  for (const ev of ['play', 'seeking']) v.addEventListener(ev, () => { v._hold = false; });
   if (w.pos > 10 && !w.seen) v.addEventListener('loadedmetadata', () => { if (w.pos < v.duration - 15) v.currentTime = w.pos; }, { once: true });
   v.addEventListener('timeupdate', () => keep());
   for (const ev of ['pause', 'ended']) v.addEventListener(ev, () => keep(true));
@@ -1036,7 +1045,7 @@ async function openWatch() {
   }
   const tok = S.watchTok = {};
   let j, subs = S.subs;
-  try { [j, subs] = await Promise.all([api(`/api/jobs/${id}`), subs || api('/api/subs')]); } catch (e) { fail(e); return go('videos', true); }
+  try { [j, subs] = await Promise.all([api(`/api/jobs/${id}`), subs || api('/api/subs')]); } catch (e) { if (S.watchTok === tok && S.page === 'watch' && +S.arg === id) { fail(e); go('videos', true); } return; }  // 그사이 다른 화면으로 갔으면 끌고 오지 않음
   if (S.watchTok !== tok || S.page !== 'watch' || +S.arg !== id) return;
   S.subs = subs;
   if (j.status !== 'done' || !j.file_ok) { go('videos', true); return openJob(id); }  // 아직 받는 중이거나 파일이 없음 → 상태를 보여 주는 창으로
@@ -1054,7 +1063,7 @@ async function openWatch() {
         <a class="btn go" href="/api/jobs/${id}/file?download=1">${t('내 컴퓨터로 저장')}</a>
         <a class="btn" href="${esc(/^https?:\/\//.test(m.webpage_url) ? m.webpage_url : /^https?:\/\//.test(j.url) ? j.url : '#')}" target="_blank" rel="noopener noreferrer">${t('원본 페이지')}</a>
         <button class="btn" type="button" data-w="mark">${t('책갈피')}</button><button class="btn" type="button" data-w="clip">${t('구간 저장')}</button><button class="btn" type="button" data-w="pick">${t('담기')}</button>
-        <button class="btn" type="button" data-w="manage">${t('관리')}</button></div>
+        <button class="btn" type="button" data-w="manage">${LANG === 'en' ? 'Manage' : '관리'}</button></div>
       ${warn.map(n => `<div class="note"><span>${esc(n)}</span></div>`).join('')}
       <div class="info"><b>${esc([ymd(m.upload_date), m.resolution, size(m.size)].filter(Boolean).join(' · '))}</b>${r && recMiss(r) >= 30 ? `<span class="chip bad">${recWord(r)}</span>` : ''}
         ${r && r.len != null ? `<div class="mute" style="margin-top:4px">${t('녹화된 길이')} ${clock(r.len)} / ${t('지난 시간')} ${clock(r.wall)} · ${lost >= 1 ? `${t('빈 곳')} ${(r.holes || []).length}${t('군데')} · ${span(lost)}` : t('빈 곳 없음')}</div>` : ''}
@@ -1100,11 +1109,11 @@ $('#watch').addEventListener('click', e => {
   if (a === 'pick') pickList({ jid: id });
   if (a === 'picksong') { const s2 = S.wjob.songs, i = +e.target.closest('[data-i]').dataset.i; pickList({ jid: id, start: s2[i].t, stop: s2[i + 1] && s2[i + 1].t > s2[i].t ? s2[i + 1].t : null, label: s2[i].title }); }
   if (a === 'manage') openJob(+el.dataset.id, true);
-  if (a === 'seen' || a === 'unseen') { const j = S.wjob; if (v) v._hold = true;  // 다시 재생을 누르기 전까지는 보던 곳을 적지 않음 (적으면 방금 한 표시가 '보던 중'으로 되돌아감)
+  if (a === 'seen' || a === 'unseen') { const j = S.wjob; if (v && (a === 'seen' || v.paused)) v._hold = true;  // 다시 재생 · 이동하기 전까지는 보던 곳을 적지 않음 (적으면 방금 한 표시가 '보던 중'으로 되돌아감). 재생 중에 지운 것은 계속 보는 중이니 그대로 적음
     api(`/api/jobs/${id}/seen`, 'PUT', { seen: a === 'seen' }).then(r => { j.watch = r.watch; if (S.wjob === j) paintSeen(); toast(t(a === 'seen' ? '다 본 것으로 표시했습니다' : '시청 기록을 지웠습니다')); }).catch(fail); }
   if (a === 'back') go('watch/' + el.dataset.id);
   if (a === 'close') closeWatch();
-  if (a === 'mini' && v) { v.play().catch(() => {}); go(S.from && !S.from.startsWith('watch') ? S.from : 'home'); }
+  if (a === 'mini' && v) { v.play().catch(() => {}); go(S.from && !/^(watch|together)/.test(S.from) ? S.from : 'home'); }
   if (a === 'speed' && v) { const sp = [1, 1.25, 1.5, 2, 0.75]; v.playbackRate = sp[(sp.indexOf(v.playbackRate) + 1) % sp.length]; e.target.textContent = v.playbackRate + '×'; }
   if (a === 'tchat' || a === 'tnext') { $('#wchat').hidden = a === 'tnext'; for (const b of el.querySelectorAll('.stabs button')) b.setAttribute('aria-selected', b.dataset.w === a); }
 });
@@ -1254,20 +1263,26 @@ async function loadStreamer(fresh) {
   S.subs = subs;
   const mine = subs.filter(s => ids.split(',').includes(String(s.id)));
   if (!mine.length) return go('subs', true);
-  if (fresh && S.stabFor !== ids) { S.stab = ['videos', 'shorts', 'streams', 'music', 'gone'].find(k => tabs[k]) || 'videos';  /* 영상이 있는 첫 탭 (예전엔 노래만 있는 채널이 빈 영상 탭으로 열렸음) */ S.stabFor = ids; S.spages = 1; }
+  if (fresh && S.stabFor !== ids) { el.innerHTML = '';  // 다른 스트리머의 화면(이름 · 구독 바꾸기 단추)을 목록이 올 때까지 남겨 두지 않음
+    S.stab = ['videos', 'shorts', 'streams', 'music', 'gone'].find(k => tabs[k]) || 'videos';  /* 영상이 있는 첫 탭 (예전엔 노래만 있는 채널이 빈 영상 탭으로 열렸음) */ S.stabFor = ids; S.spages = 1; }
+  const tab = S.stab, pages = S.spages;
+  let r = null;
+  if (tab !== 'cal') {  // 목록을 먼저 받아 온 뒤 한 번에 그림 — 머리만 먼저 그리고 기다리면 그사이 쪽이 짧아져 '더 보기' · 뒤로 가기 때 화면이 맨 위로 튐
+    try { r = await hqAll({ sub: ids, view: tab, sort: 'upload' }, 48 * pages); } catch (e) { return fail(e); }
+    if (S.page !== 'streamer' || S.arg !== ids || S.stab !== tab || S.spages !== pages) return;  // 받는 사이 다른 탭 · 더 보기를 누름 → 그쪽이 그림
+  }
   const since = tabs.since, hrs = Math.round(tabs.secs / 3600);
+  const old = tab === 'cal' && S.calFor === ids && $('#st-body > .calh') ? $('#st-body').innerHTML : '';  // 달력 탭: 새로 받아 올 때까지 앞의 달력을 그대로 둠 (비워 두면 뒤로 왔을 때 화면이 맨 위로 튐)
   el.innerHTML = `<div class="hero">${avatar(mine[0])}<div><h1>${esc(mine[0].name)}</h1>
       <div class="mute">${mine.map(s => `<span><i class="dot${isCz(s.url) ? ' cz' : ''}"></i>${pname(isCz(s.url) ? 'chzzk' : 'youtube')}</span>`).join(' · ')} · ${t('영상')} ${mine.reduce((n, s) => n + s.done, 0).toLocaleString()}${hrs ? ` · ${hrs.toLocaleString()}${t('시간')}` : ''}${since ? ` · ${ymd(since).slice(0, 7)} ${t('부터')}` : ''}</div></div><span class="sp"></span>
       ${mine.map(s => `<button class="btn" type="button" data-s="edit" data-id="${s.id}">${mine.length > 1 ? `<i class="dot${isCz(s.url) ? ' cz' : ''}"></i>` : ''}${t('구독 바꾸기')}</button>`).join('')}<button class="btn go" type="button" data-s="check">${t('지금 확인')}</button></div>
-    <div class="ptabs" role="tablist">${STABS.filter(([k]) => k === 'cal' || k === S.stab || tabs[k]).map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === S.stab}" data-tab="${k}">${t(l)}${k === 'cal' ? '' : ` <span>${tabs[k].toLocaleString()}</span>`}</button>`).join('')}</div><div id="st-body"></div>`;
-  if (S.stab === 'cal') return drawCal($('#st-body'), ids);
-  const need = 48 * S.spages, r = await hqAll({ sub: ids, view: S.stab, sort: 'upload' }, need).catch(() => null);
-  if (!r || S.page !== 'streamer' || S.arg !== ids) return;
-  $('#st-body').innerHTML = `<div class="grid">${r.jobs.map(j => card(j)).join('') || empty('찾는 영상이 없습니다.', 'grid-column:1/-1')}</div>${r.total > r.jobs.length ? `<button class="btn more" type="button" data-tab="more">${t('더 보기')}</button>` : ''}`;
+    <div class="ptabs" role="tablist">${STABS.filter(([k]) => k === 'cal' || k === S.stab || tabs[k]).map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === S.stab}" data-tab="${k}">${t(l)}${k === 'cal' ? '' : ` <span>${tabs[k].toLocaleString()}</span>`}</button>`).join('')}</div><div id="st-body">${r ? `<div class="grid">${r.jobs.map(j => card(j)).join('') || empty('찾는 영상이 없습니다.', 'grid-column:1/-1')}</div>${r.total > r.jobs.length ? `<button class="btn more" type="button" data-tab="more">${t('더 보기')}</button>` : ''}` : old}</div>`;
+  if (tab === 'cal') drawCal($('#st-body'), ids);
 }
 $('#streamer').addEventListener('click', async e => {
   const tab = e.target.closest('[data-tab]')?.dataset.tab, b = e.target.closest('[data-s]');
-  if (tab) { if (tab === 'more') S.spages++; else { S.stab = tab; S.spages = 1; } return loadStreamer(); }
+  if (tab) { if (tab === 'more') S.spages++; else { S.stab = tab; S.spages = 1; for (const x of $('#streamer').querySelectorAll('[role=tab]')) x.setAttribute('aria-selected', x.dataset.tab === tab); }  // 누른 탭은 바로 표시 (목록은 받아 온 뒤에 바뀜)
+    return loadStreamer(); }
   if (!b) return;
   try {
     if (b.dataset.s === 'edit') subDialog((S.subs || []).find(s => s.id === +b.dataset.id));
@@ -1277,25 +1292,32 @@ $('#streamer').addEventListener('click', async e => {
 
 /* ── 달력: 방송한 날마다 녹화 · 지난 생방송, 그날 올라온 영상 · 숏츠 · 노래는 개수로. 날을 누르면 그날 목록 ── */
 const ymOf = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
-async function drawCal(box, sub) {
-  const ym = S.calYm || (S.calYm = ymOf(new Date())), y = +ym.slice(0, 4), mo = +ym.slice(4), tok = box._tok = {};
-  const rows = [];
-  try { for (let p = 1; p < 6; p++) { const x = await api('/api/jobs?' + new URLSearchParams({ date: ym, per: 300, page: p, sort: 'upload', ...(sub && { sub }) })); rows.push(...x.jobs); if (x.jobs.length < 300) break; } } catch (e) { return fail(e); }
-  const up = await api('/api/upcoming').catch(() => []);
-  if (box._tok !== tok) return;
+async function drawCal(box, sub, had) {  // had = 이미 받아 둔 그 달 자료 { rows, up }
+  if (S.calFor !== sub) { S.calFor = sub; S.calYm = S.calDay = ''; }  // 달 · 고른 날은 달력마다 따로 (예전엔 메뉴의 달력과 스트리머마다의 달력 탭이 같이 써서, 한쪽에서 고른 날이 다른 쪽에 '방송 없음'으로 떴음)
+  const ym = S.calYm || (S.calYm = ymOf(new Date())), y = +ym.slice(0, 4), mo = +ym.slice(4);
+  if (had && had.ym !== ym) had = null;  // 받아 둔 것이 다른 달 것 (달을 넘기는 사이 날을 누름) → 쓰지 않음
+  const tok = had ? box._tok : (box._tok = {});  // 받아 둔 자료로 다시 그리기만 할 때는 받아 오는 중인 것을 버리지 않음
+  let rows = had?.rows, up = had?.up;
+  if (!had) {  // 날을 누를 때는 받아 둔 그 달 자료로 다시 그리기만 (예전엔 누를 때마다 그 달 전체를 다시 받아 옴)
+    rows = [];
+    // 쪽 수 제한을 넉넉히(40쪽 = 12,000개): 예전엔 5쪽(1,500개)에서 끊겨, 그보다 많은 달은 달의 앞쪽 날들이 빈 것처럼 보였음
+    try { for (let p = 1; p <= 40; p++) { const x = await api('/api/jobs?' + new URLSearchParams({ date: ym, per: 300, page: p, sort: 'upload', ...(sub && { sub }) })); rows.push(...x.jobs); if (x.jobs.length < 300) break; } } catch (e) { return fail(e); }
+    up = await api('/api/upcoming').catch(() => []);
+    if (box._tok !== tok) return;
+  }
   const all = rows.filter(j => j.status === 'done' || j.status === 'recording' || j.status === 'saving'), isLive = j => j.live || j.kind === 'streams', shown = all.filter(isLive), by = {}, vids = {}, plans = {};
   for (const j of all) { const m = isLive(j) ? by : vids; (m[j.date] = m[j.date] || []).push(j); }  // 방송은 칸에 하나씩, 올라온 영상 · 숏츠 · 노래는 칸에 개수만 (하루에 여럿이라 다 그리면 칸이 넘침)
   const subset = sub ? sub.split(',') : null, hm = ts => new Date(ts * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
   for (const u of up) { const d = new Date(u.start * 1000), k = ymOf(d) + String(d.getDate()).padStart(2, '0'); if (!subset || subset.includes(String(u.sub_id))) (plans[k] = plans[k] || []).push(u); }
-  const today = new Date(), tday = ymOf(today) + String(today.getDate()).padStart(2, '0'), first = new Date(y, mo - 1, 1).getDay(), days = new Date(y, mo, 0).getDate();
-  const day = S.calDay && S.calDay.startsWith(ym) ? S.calDay : by[tday] || vids[tday] ? tday : Object.keys({ ...by, ...vids }).sort().pop() || (ym === tday.slice(0, 6) ? tday : ym + '01');
+  const today = new Date(), tday = ymOf(today) + String(today.getDate()).padStart(2, '0'), cur = ym === tday.slice(0, 6), first = new Date(y, mo - 1, 1).getDay(), days = new Date(y, mo, 0).getDate();
+  const day = S.calDay && S.calDay.startsWith(ym) ? S.calDay : cur && (by[tday] || vids[tday] || plans[tday]) ? tday : Object.keys({ ...by, ...vids }).sort().pop() || Object.keys(plans).filter(k => k.startsWith(ym)).sort()[0] || (cur ? tday : ym + '01');
   const loc = LANG === 'en' ? 'en-US' : 'ko-KR', ev = j => `<span class="ev${isCz(j.url) ? '' : ' yt'}${j.cut ? ' cut' : ''}"><i>${esc(sub ? j.title : j.channel || j.title)}</i><b>${j.status === 'done' ? (j.duration ? clock(j.duration) : '') : t('녹화 중')}</b></span>`;
   const cells = [];
   for (let i = 0; i < first; i++) cells.push('<div class="d out"></div>');
-  for (let d = 1; d <= days; d++) { const k = ym + String(d).padStart(2, '0'), e = [...(plans[k] || []).map(u => `<span class="ev plan"><i>${esc(u.name || u.title || '')}</i><b>${hm(u.start)}</b></span>`), ...(by[k] || []).map(ev)], nv = (vids[k] || []).length, cap = nv ? 2 : 3; /* 예정된 방송을 먼저 (칸에는 셋까지만 — 영상 수 줄이 있으면 둘까지) */ cells.push(`<button type="button" class="d${k === tday ? ' today' : ''}${k === day ? ' sel' : ''}" data-day="${k}"><b>${d}</b>${e.slice(0, cap).join('')}${e.length > cap ? `<span class="ev rest">+${e.length - cap}</span>` : ''}${nv ? `<span class="ev vid">${t('영상')} ${nv}</span>` : ''}</button>`); }
+  for (let d = 1; d <= days; d++) { const k = ym + String(d).padStart(2, '0'), e = [...(plans[k] || []).map(u => `<span class="ev plan"><i>${esc(u.name || u.title || '')}</i><b>${hm(u.start)}</b></span>`), ...(by[k] || []).map(ev)], nv = (vids[k] || []).length, cap = nv ? 2 : 3; /* 예정된 방송을 먼저 (칸에는 셋까지만 — 영상 수 줄이 있으면 둘까지) */ cells.push(`<button type="button" class="d${k === tday ? ' today' : ''}${k === day ? ' sel' : ''}" data-day="${k}"><b>${d}</b>${e.slice(0, cap).join('')}${e.length > cap ? `<span class="ev rest">+${e.length - cap}</span>` : ''}${nv ? `<span class="ev vid"><i>${t('영상')}</i><b>${nv}</b></span>` : ''}</button>`); }
   while (cells.length % 7) cells.push('<div class="d out"></div>');
-  const list = by[day] || [], nvid = all.length - shown.length, dt = new Date(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6));
-  box.innerHTML = `<h2 class="calh">${new Date(y, mo - 1, 1).toLocaleDateString(loc, { year: 'numeric', month: 'long' })}<small>${[shown.length ? `${t('녹화')} ${shown.length}${t('개')} · ${Math.round(shown.reduce((n, j) => n + (j.duration || 0), 0) / 3600)}${t('시간')}` : '', nvid ? `${t('영상')} ${nvid.toLocaleString()}${t('개')}` : ''].filter(Boolean).join(' · ') || t('이 달은 방송이 없습니다')}</small><span class="sp"></span>
+  const list = by[day] || [], nvid = all.length - shown.length, nplan = Object.keys(plans).filter(k => k.startsWith(ym)).reduce((n, k) => n + plans[k].length, 0), dt = new Date(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6));
+  box.innerHTML = `<h2 class="calh">${new Date(y, mo - 1, 1).toLocaleDateString(loc, { year: 'numeric', month: 'long' })}<small>${[shown.length ? `${t('녹화')} ${shown.length}${t('개')} · ${Math.round(shown.reduce((n, j) => n + (j.duration || 0), 0) / 3600)}${t('시간')}` : '', nvid ? `${t('영상')} ${nvid.toLocaleString()}${t('개')}` : '', nplan ? `${t('예정')} ${nplan}${t('개')}` : ''].filter(Boolean).join(' · ') || t('이 달은 방송이 없습니다')}</small><span class="sp"></span>
       <button class="btn sm" type="button" data-cal="-1" aria-label="${t('지난달')}">‹</button><button class="btn sm" type="button" data-cal="0">${t('오늘')}</button><button class="btn sm" type="button" data-cal="1" aria-label="${t('다음 달')}">›</button></h2>
     <div class="calwrap"><div><div class="cal">${[0, 1, 2, 3, 4, 5, 6].map(w => `<div class="wd">${new Date(2023, 0, 1 + w).toLocaleDateString(loc, { weekday: 'short' })}</div>`).join('')}${cells.join('')}</div>
       <div class="legend"><span><i style="background:color-mix(in srgb, var(--cz-fill) 40%, transparent)"></i>${t('치지직 녹화')}</span><span><i style="background:color-mix(in srgb, var(--yt) 28%, transparent)"></i>${t('유튜브')}</span><span><i style="box-shadow:inset 3px 0 var(--err);background:var(--sunk)"></i>${t('끊긴 적 있음')}</span><span><i style="border:1px dashed var(--mute)"></i>${t('예정된 방송')}</span><span><i style="background:var(--sunk)"></i>${t('올라온 영상')}</span></div></div>
@@ -1303,7 +1325,7 @@ async function drawCal(box, sub) {
         || `<div class="mute">${t('이 날은 방송이 없습니다')}</div>`}</div>${(g => g.length > 1 ? `<button class="btn" type="button" style="width:100%;margin-top:14px" data-go="together/${g.map(j => j.id).join(',')}">${t('같이 보기')}</button>` : '')(sameTime(list))}</div></div>`;
   box.onclick = e => {
     const d = e.target.closest('[data-day]'), c = e.target.closest('[data-cal]');
-    if (d) { S.calDay = d.dataset.day; drawCal(box, sub); }
+    if (d) { S.calDay = d.dataset.day; drawCal(box, sub, { rows, up, ym }); }
     if (c) { const n = +c.dataset.cal, to = n ? new Date(y, mo - 1 + n, 1) : new Date(); S.calYm = ymOf(to); S.calDay = n ? '' : tday; drawCal(box, sub); }
   };
 }
@@ -1384,7 +1406,7 @@ function subDialog(s, url, height = '') {
       ${s ? `<button class="btn" data-d="toggle">${t(s.enabled ? '끄기' : '켜기')}</button><button class="btn" data-d="backfill">${t('기존 영상 전부 받기')}</button><button class="btn danger" data-d="del">${t('구독 지우기')}</button>` : ''}</div>`);
   dlg.querySelector('.dlg').onclick = async e => {
     const a = e.target.dataset.d; if (!a) return;
-    const f = new FormData($('#subform')), body = Object.fromEntries(['max_height', 'interval_min', 'folder', 'min_min', 'title_inc', 'title_exc', 'music_names'].map(k => [k, f.get(k) || '']));
+    const form = $('#subform'), f = new FormData(form), body = Object.fromEntries(['max_height', 'interval_min', 'folder', 'min_min', 'title_inc', 'title_exc', 'music_names'].map(k => [k, f.get(k) || '']));
     body.kinds = f.getAll('kind').join(',') || s?.kinds || 'videos';
     e.target.disabled = true;
     try {
@@ -1393,6 +1415,7 @@ function subDialog(s, url, height = '') {
       if (a === 'toggle') await api(`/api/subs/${s.id}/toggle`, 'POST');
       if (a === 'backfill') { await api(`/api/subs/${s.id}/backfill`, 'POST'); toast(t('기존 영상을 가져오는 중입니다')); }
       if (a === 'del') { if (!confirm(t('구독을 지울까요? 받은 파일은 그대로 두고, 아직 안 받은 대기 영상은 뺍니다.'))) return; await api(`/api/subs/${s.id}`, 'DELETE'); }
+      if (!form.isConnected) return;  // 답을 기다리는 사이 이 창을 닫고 다른 일을 함 → 지금 열린 창을 닫거나 화면을 옮기지 않음
       dlg.close(); S.page === 'streamer' && a !== 'del' ? loadStreamer() : go('subs');  // 스트리머 페이지에서 고쳤으면 그 자리에
     } catch (err) { fail(err); } finally { e.target.disabled = false; }
   };
@@ -1516,7 +1539,7 @@ async function loadSummary() {  // 현황 맨 위: 어제 · 오늘 한 일, 스
   const el = $('#summary'); if (!el) return;
   let r; try { r = await api('/api/summary'); } catch { return; }
   if (!$('#summary')) return;
-  const day = (name, d) => `<div class="stile"><span>${t(name)}</span><b>${t('녹화')} ${d.rec.n}</b><small>${[d.rec.n && span(d.rec.sec), d.rec.cut && `${t('끊김')} ${d.rec.cut}`, d.rec.warn && `${t('확인 필요')} ${d.rec.warn}`].filter(Boolean).join(' · ')}</small>
+  const day = (name, d) => `<div class="stile"><span>${t(name)}</span><b>${t('녹화')} ${d.rec.n}</b><small>${[d.rec.n && span(d.rec.sec), d.rec.cut && `${LANG === 'en' ? 'cut' : '끊김'} ${d.rec.cut}`, d.rec.warn && `${t('확인 필요')} ${d.rec.warn}`].filter(Boolean).join(' · ')}</small>
     <div class="sub">${t('받은 영상')} ${d.dl.n}${d.dl.b ? ' · ' + size(d.dl.b) : ''}${d.err ? ` · <b style="color:var(--err)">${t('문제')} ${d.err}</b>` : ''}</div></div>`;
   set(el, `<div class="stiles two">${day('어제', r.yesterday)}${day('오늘', r.today)}</div>
     <div class="evs"><b>${t('스스로 고친 일')}</b>${r.events.length ? r.events.slice(0, 8).map(e => `<div><span class="mute">${when(e.t)}</span> ${esc(e.msg)}</div>`).join('') : `<div class="mute">${t('최근 7일 동안 없습니다')}</div>`}</div>`);
@@ -1562,13 +1585,13 @@ function paintStatus() {
   const s = S.status, l = S.login; if (!s || !l || !$('#stat')) return;
   set($('#logins'), ['youtube', 'chzzk'].map(p => { const i = l[p]; return `<div class="row"><div class="tx"><div class="tt"><i class="dot${p === 'chzzk' ? ' cz' : ''}"></i>${pname(p)}</div>
     <div class="st">${!i.saved ? `<span class="chip">${t('로그인 안 됨')}</span>` : !i.login_cookie ? t('쿠키는 있지만 로그인 쿠키가 없음') : `<span class="chip ok">${t('로그인됨')}</span>${ago(i.updated)}${i.expires ? ` · ${t('만료')} ${when(i.expires)}` : ''}`}</div></div>
-    <div class="acts"><button class="btn sm" data-l="browser" data-p="${p}">${t('브라우저로 로그인')}</button><button class="btn sm" data-l="paste" data-p="${p}">${t('쿠키 붙여 넣기')}</button>
-    ${i.saved ? `<button class="btn sm" data-l="check" data-p="${p}">${t('로그인 확인')}</button><button class="btn sm" data-l="out" data-p="${p}">${t('로그아웃')}</button>` : ''}</div></div>`; }).join(''));
+    <div class="acts"><button class="btn sm" type="button" data-l="browser" data-p="${p}">${t('브라우저로 로그인')}</button><button class="btn sm" type="button" data-l="paste" data-p="${p}">${t('쿠키 붙여 넣기')}</button>
+    ${i.saved ? `<button class="btn sm" type="button" data-l="check" data-p="${p}">${t('로그인 확인')}</button><button class="btn sm" type="button" data-l="out" data-p="${p}">${t('로그아웃')}</button>` : ''}</div></div>`; }).join(''));
   const ups = s.updates?.items || [];
   set($('#stat'), `<dl class="kv">
     ${s.disks.map(d => `<dt>${t('남은 공간')}</dt><dd>${esc(d.path.replace(/^\/host(?=\/|$)/, '') || '/')} — ${size(d.free)} / ${size(d.total)}${d.low ? ` <b style="color:var(--err)">(${t('새 받기 멈춤')})</b>` : ''}${d.total ? `<div class="meter${d.low ? ' low' : ''}"><i style="width:${Math.round((1 - d.free / d.total) * 100)}%"></i></div>` : ''}</dd>`).join('')}
     ${s.speech.mode !== 'off' ? `<dt>${t('받아쓰기')}</dt><dd>${(s.speech.done || 0).toLocaleString()} ${t('개 끝')}${s.speech.now ? ` · ${t('지금')}: ${esc(s.speech.now)} ${s.speech.pct || 0}%` : ''}${s.speech.err ? ` · <b style="color:var(--yt)">${esc(s.speech.err)}</b>` : ''}</dd>` : ''}
-    <dt>${t('파일 지문')}</dt><dd>${s.sums.total ? `${s.sums.n.toLocaleString()} / ${s.sums.total.toLocaleString()} ${t('확인함')}${s.sums.bad ? ` · <b style="color:var(--yt)">${t('확인이 필요한 파일')} ${s.sums.bad}</b> (${t('다운로드 점검의 파일 문제에 나옴')})` : ` · ${t('문제 없음')}`}` : '-'}</dd>
+    <dt>${t('파일 지문')}</dt><dd>${s.sums.total ? `${s.sums.n.toLocaleString()} / ${s.sums.total.toLocaleString()} ${LANG === 'en' ? 'checked' : '확인함'}${s.sums.bad ? ` · <b style="color:var(--yt)">${t('확인이 필요한 파일')} ${s.sums.bad}</b> (${t('다운로드 점검의 파일 문제에 나옴')})` : ` · ${t('문제 없음')}`}` : '-'}</dd>
     ${s.password === false ? `<dt>${t('비밀번호')}</dt><dd>${t('없음 — 집 안 네트워크에서만 쓰세요 (.env 의 CHITUBE_PASSWORD 로 정함)')}</dd>` : ''}
     <dt>${t('켜진 지')}</dt><dd>${span(Math.floor((Date.now() / 1000 - s.started) / 60) * 60)} · ${esc(s.env || '')}</dd>
     <dt>YouTube</dt><dd>${s.today} / ${s.daily_limit} (24${t('시간')})</dd>
@@ -1580,11 +1603,11 @@ function paintStatus() {
     ${s.ytdlp?.pin ? `<div class="mute" style="margin-top:8px">yt-dlp ${esc(s.ytdlp.pin)} ${t('에 고정되어 있습니다')}</div>` : ''}${s.ytdlp?.bad ? `<div class="mute" style="margin-top:8px">${t('치튜브가 켜지지 않아 건너뛴 버전')}: yt-dlp ${esc(s.ytdlp.bad)}</div>` : ''}`);
   set($('#log'), s.log.map(x => `${when(x.t)}  ${esc(x.msg)}`).join('\n'));
   api('/api/audit').then(a => {
-    const h = a.history[0], r = h?.result, items = r ? [['파일 문제', r.file_issues, 'issue'], ['포기', r.gave_up, 'error'], ['원본이 사라진 영상', r.gone]] : [];
+    const h = a.history[0], r = h?.result, items = r ? [['파일 문제', r.file_issues, 'issue', r.file_issues_n], ['포기', r.gave_up, 'error', r.gave_up_n], ['원본이 사라진 영상', r.gone, '', r.gone_n]] : [];
     set($('#audit'), `<div>${a.running ? t('점검하는 중…') : !h ? t('아직 점검한 적 없음') : `${when(h.finished)} — ${t('놓친 영상')} ${r.missing_added} · ${t('파일 문제')} ${r.file_issues_n} · ${t('다시 시도')} ${r.retried} · ${t('포기')} ${r.gave_up_n}${r.refetched ? ` · ${t('없어진 파일 다시 받음')} ${r.refetched}` : ''}${r.thumbs_fixed ? ` · ${t('썸네일 다시 받음')} ${r.thumbs_fixed}` : ''}${r.upgraded ? ` · ${t('화질 올려 받음')} ${r.upgraded}` : ''}${r.thumbs_changed ? ` · ${t('썸네일 바뀜')} ${r.thumbs_changed}` : ''}`}
       ${a.next ? `<span class="mute"> · ${t('다음 점검')} ${when(a.next)}</span>` : ''}</div>
       ${r?.aborted ? `<div class="mute">${esc(r.aborted)}</div>` : ''}${r?.lost_hold ? `<div class="mute">${t('받은 영상의 절반 넘게 파일이 없습니다 — 받는 폴더(디스크 연결)를 확인해 주세요. 다시 받지 않았습니다.')} (${r.lost_hold.toLocaleString()})</div>` : ''}
-      ${items.filter(x => x[1]?.length).map(([name, list, k]) => `<details style="margin-top:8px"><summary>${t(name)} ${list.length}</summary><div class="rows" style="margin-top:6px">${list.map(i => `<div class="row" data-open="${i.id}"><div class="tx"><div class="tt">${esc(i.title)}</div>${k ? `<div class="st">${esc(i[k])}</div>` : ''}</div></div>`).join('')}</div></details>`).join('')}
+      ${items.filter(x => x[1]?.length).map(([name, list, k, n]) => `<details style="margin-top:8px"><summary>${t(name)} ${(n ?? list.length).toLocaleString()}${n > list.length ? ` <span class="mute">(${t('앞의')} ${list.length}${t('개')})</span>` : ''}</summary><div class="rows" style="margin-top:6px">${list.map(i => `<div class="row" data-open="${i.id}"><div class="tx"><div class="tt">${esc(i.title)}</div>${k ? `<div class="st">${esc(i[k])}</div>` : ''}</div></div>`).join('')}</div></details>`).join('')}
       <div class="acts2" style="margin-top:12px"><button class="btn sm" data-u="audit"${a.running ? ' disabled' : ''}>${t('지금 점검')}</button></div>`);
   }).catch(() => {});
 }

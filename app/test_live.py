@@ -2,8 +2,10 @@
 test_main.py · test_210.py 는 받기 도구를 가짜로 바꿔 빠르게 보고, 이 시험은 진짜 도구가 만드는 파일로 봄. 일회용 컨테이너에서: python test_live.py
   ① 저절로 끝나는 생방송: 받아 간 조각만큼, 마지막 조각까지 mp4 로 저장되는지
   ② 중간에 조각이 사라지는 생방송: 빠진 만큼이 빈 곳으로 적히고 나머지는 끝까지 담기는지
-  ③ 일반 영상 받기  ④ 녹화가 밀리는 동안은 천천히 받기"""
-import json, os, re, signal, subprocess, sys, tempfile, threading, time
+  ③ 일반 영상 받기  ④ 녹화가 밀리는 동안은 천천히 받기
+  ⑤ 다시 받기: 새 파일이 기존 것보다 짧으면 기존 파일을 남김  ⑥ 파일이 없어진 영상을 점검이 다시 받음
+  ⑦ 저장하다 멈춘 녹화를 나중에 다시 정리  ⑧ 진단 파일에서 쿠키 값 가리기"""
+import json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
 import yt_dlp
 import main
 
@@ -41,8 +43,9 @@ class LiveDL(yt_dlp.YoutubeDL):  # 주소만 가짜 방송이고 나머지는 �
         return raw
 
 
-def broadcast(vid, secs, port, pause=None):
-    """secs 초짜리 가짜 생방송을 녹화 → (작업, 영상 정보, 녹화가 받아 간 조각 번호들). pause = (몇 초 뒤, 몇 초 동안) 방송 서버를 멈춤"""
+def broadcast(vid, secs, port, pause=None, ok=True):
+    """secs 초짜리 가짜 생방송을 녹화 → (작업, 영상 정보, 녹화가 받아 간 조각 번호들). pause = (몇 초 뒤, 몇 초 동안) 방송 서버를 멈춤.
+    ok = 끝까지 mp4 로 정리됐는지까지 확인 (일부러 저장을 멈춰 보는 시험은 False)"""
     hls, acc = tempfile.mkdtemp(), tempfile.mktemp()
     gen = ff("-re", *SRC, "-t", str(secs), *ENC, "-f", "hls", "-hls_time", str(SEG), "-hls_list_size", "5", "-hls_flags", "delete_segments", f"{hls}/live.m3u8")
     web = serve(hls, port, open(acc, "w"))
@@ -64,8 +67,9 @@ def broadcast(vid, secs, port, pause=None):
     web.kill()
     got = sorted({int(m.group(1)) for line in open(acc) if (m := re.search(r'"GET /live(\d+)\.ts[^"]*" 200', line))})
     print(f"\n== {vid}: 받아 간 조각 {got[0]}~{got[-1]} 가운데 {len(got)}개 ({len(got) * SEG}초) · 상태 {row['status']} · 파일 길이 {meta.get('duration')} · 성적표 {meta.get('rec')}\n", flush=True)
-    assert row["status"] == "done" and not row["error"] and row["filepath"].endswith(".mp4") and not main.is_ts(row["filepath"]), row
-    assert got[-1] == secs // SEG - 1 and "unsaved" not in meta and "check_warn" not in meta, (got, meta)  # 마지막 조각까지 받아 가고, mp4 로 정리됨
+    if ok:
+        assert row["status"] == "done" and not row["error"] and row["filepath"].endswith(".mp4") and not main.is_ts(row["filepath"]), row
+        assert got[-1] == secs // SEG - 1 and "unsaved" not in meta and "check_warn" not in meta, (got, meta)  # 마지막 조각까지 받아 가고, mp4 로 정리됨
     return row, meta, got
 
 
@@ -100,5 +104,80 @@ main.BEHIND.clear()
 size = os.path.getsize(f"{web}/b.mp4")
 print(f"\n== 늦춰 받기: {size / 1e6:.1f}MB 를 {slow:.1f}초에 = {size / slow / 1024:.0f}KB/s (그냥 받으면 {took:.1f}초쯤)\n", flush=True)
 assert row["status"] == "done" and abs(main.probe_duration(row["filepath"]) - 12) < 1 and size / slow < main.YIELD_RATE * 1.6, (row, slow)
+
+
+def again(vid):
+    """대기 중인 그 작업을 일꾼처럼 집어서 돌림 → (작업, 영상 정보)"""
+    job = main.claim(0, 1, 1)
+    assert job and job["video_id"] == vid, job
+    del logs[:]
+    main.run_job(job, main.job_settings(job), threading.Event())
+    row = main.q("SELECT * FROM jobs WHERE id=?", (job["id"],))[0]
+    return row, json.loads(row["meta"] or "{}")
+
+
+leftovers = lambda: [f for dp, _, fs in os.walk(main.OUT) for f in fs if f.endswith((".part", ".ytdl", ".keep", ".temp.mp4"))]
+# ⑤ 다시 받기: 같은 주소의 영상이 그사이 짧아졌으면(올린 사람이 잘라 냄 · 덜 받힘) 새 파일을 쓰지 않고 기존 파일을 남김
+p1 = main.q("SELECT * FROM jobs WHERE video_id='plain000001'")[0]
+old_path, old_size = p1["filepath"], os.path.getsize(p1["filepath"])
+os.replace(f"{web}/a.mp4", f"{web}/a40.mp4")
+shutil.copy(f"{web}/b.mp4", f"{web}/a.mp4")  # 40초짜리였던 주소가 이제 12초짜리
+main.redownload(p1["id"])
+assert not os.path.exists(old_path) and os.path.exists(old_path + ".keep")
+row, meta = again("plain000001")
+print(f"\n== 짧아진 영상 다시 받기: {row['status']} · {row['error']}\n", flush=True)
+assert row["status"] == "done" and row["filepath"] == old_path and os.path.getsize(old_path) == old_size and abs(main.probe_duration(old_path) - 40) < 1, row
+assert "기존 파일보다 짧음" in (row["error"] or "") and not leftovers(), (row["error"], leftovers())
+shutil.copy(f"{web}/a40.mp4", f"{web}/a.mp4")  # 원본이 그대로면 새로 받은 파일로 바뀜
+main.redownload(p1["id"])
+row, meta = again("plain000001")
+assert row["status"] == "done" and not row["error"] and abs(main.probe_duration(row["filepath"]) - 40) < 1 and "check_warn" not in meta and not leftovers(), (row, leftovers())
+# 새 파일을 확인하지 못했을 때(느린 NAS 의 검사 시간 초과)도 기존 파일을 남김
+real_cf = main.check_file
+main.check_file = lambda path, want=None: (None, None)
+main.redownload(p1["id"])
+row, meta = again("plain000001")
+main.check_file = real_cf
+assert row["status"] == "done" and "확인하지 못함" in (row["error"] or "") and abs(main.probe_duration(row["filepath"]) - 40) < 1 and not leftovers(), (row, leftovers())
+# ⑥ 목록에는 있는데 파일이 없어진 영상: 점검이 대기에 다시 넣고, 일꾼이 받아 같은 자리에 되살림
+p2 = main.q("SELECT * FROM jobs WHERE video_id='plain000002'")[0]
+os.remove(p2["filepath"])
+keep = (main.list_entries, main.time.sleep, main.recheck_recent, main.fix_thumb)
+main.list_entries, main.time.sleep, main.recheck_recent, main.fix_thumb = (lambda u, limit=None: ([], "x", "videos")), (lambda x: None), (lambda s, done: {}), (lambda j: False)
+main.run_audit(main.settings())
+main.list_entries, main.time.sleep, main.recheck_recent, main.fix_thumb = keep
+res = json.loads(main.q("SELECT result FROM audits ORDER BY id DESC LIMIT 1")[0]["result"])
+assert res["refetched"] == 1 and "lost_hold" not in res and main.job_col(p2["id"], "status") == "queued", res
+row, meta = again("plain000002")
+assert row["status"] == "done" and not row["error"] and row["filepath"] == p2["filepath"] and abs(main.probe_duration(row["filepath"]) - 12) < 1 and not leftovers(), row
+# ⑦ 녹화를 mp4 로 저장하는 중에 '중지 · 취소'를 누름 → 녹화 파일 그대로 완료 + '정리하지 못함' 표시 → 나중에 뒤에서 다시 정리
+real_remux = main.remux
+
+
+def stop_in_save(src, dur, jid, *a, **k):
+    main.CANCEL.add(jid)
+    raise RuntimeError("저장을 멈춤")
+
+
+main.remux = stop_in_save
+row, meta, got = broadcast("natural0003", 16, 8103, ok=False)
+main.remux = real_remux
+assert row["status"] == "done" and main.is_ts(row["filepath"]) and "나중에 다시 정리" in meta.get("unsaved", ""), (row, meta)
+os.utime(row["filepath"], (time.time() - 3600,) * 2)
+main.retry_unsaved()
+for _ in range(300):
+    if not main.STATE.get("tidying"):
+        break
+    time.sleep(0.1)
+row = main.q("SELECT * FROM jobs WHERE id=?", (row["id"],))[0]
+assert not main.is_ts(row["filepath"]) and "unsaved" not in json.loads(row["meta"]) and abs(main.probe_duration(row["filepath"]) - len(got) * SEG) < 2, row
+# ⑧ 진단 파일(남에게 보여 주는 것): ffmpeg 에 넘긴 로그인 쿠키 · 헤더 값이 보이지 않음
+# (이름만 ffmpeg 인 프로그램을 잠깐 띄움 — yt-dlp 가 ffmpeg 에 쿠키를 넘길 때와 같은 꼴의 명령줄)
+fp = subprocess.Popen(["ffmpeg", "-c", "import time; time.sleep(20)", "-cookies", "NID_AUT=topsecret; path=/; domain=.example.com;\r\n", "-headers", "X-Key: alsosecret\r\n",
+                       "-i", "https://example.com/live.m3u8?token=querysecret"], executable=sys.executable)
+time.sleep(1)
+procs = main.diag_procs()
+fp.kill()
+assert "ffmpeg" in procs and not any(x in procs for x in ("topsecret", "alsosecret", "querysecret")) and "-cookies ***" in procs and "-headers ***" in procs, procs
 srv.kill()
 print("진짜 도구로 밟아 보는 시험 통과")

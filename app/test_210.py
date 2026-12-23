@@ -1628,4 +1628,346 @@ main.q("DELETE FROM jobs WHERE video_id LIKE 'fa0000%' OR video_id LIKE 'lost%' 
 main.q("DELETE FROM subs WHERE id IN (951, 952)")
 main.q("DELETE FROM removed WHERE video_id=?", (fa(5),))
 main.q("UPDATE subs SET enabled=1")
+
+# ── 2.1.3 ───────────────────────────────────────────────────────────────────
+jrow = lambda vid: (main.q("SELECT * FROM jobs WHERE video_id=?", (vid,)) or [None])[0]
+# 기록: 깨진 글자(UTF-8 이 아닌 파일 이름 등)가 섞여도 오류 없이 남고, 상태 화면이 보낼 수 있는 글자가 됨
+main.log("건너뜀 " + os.fsdecode(b"2026-01-01 - \xb0\xa1 [abcdefghijk].mp4"))
+assert json.dumps({"m": main.LOG[0]["msg"]}, ensure_ascii=False).encode() and "건너뜀 2026-01-01" in main.LOG[0]["msg"]
+# 저장 폴더 읽기: 이름이 깨진 파일 하나 때문에 통째로 멈추지 않음 (그 파일만 건너뛰고 나머지는 넣음)
+bd = os.path.join(main.OUT, "YouTube", "깨진 이름"); os.makedirs(bd, exist_ok=True)
+for name in ("2026-12-07 - 임시 [badname0001].mp4", "2026-12-08 - 멀쩡한 파일 [goodname001].mp4"):
+    ff(*SRC, "-t", "2", *ENC, os.path.join(bd, name))
+    os.utime(os.path.join(bd, name), (time.time() - 3600,) * 2)
+os.rename(os.path.join(bd, "2026-12-07 - 임시 [badname0001].mp4"), os.path.join(os.fsencode(bd), b"2026-12-07 - \xb0\xa1\xb3\xaa [badname0001].mp4"))
+res = main.scan_library()
+assert res and res.get("skipped", 0) >= 1 and jrow("goodname001") and not jrow("badname0001"), res
+os.remove(os.path.join(os.fsencode(bd), b"2026-12-07 - \xb0\xa1\xb3\xaa [badname0001].mp4"))
+main.q("DELETE FROM jobs WHERE video_id='goodname001'")
+shutil.rmtree(bd)
+# 폴더 값에 NUL: 받지 않고, 이미 저장돼 있어도 켤 때 하는 일(임시 파일 치우기 · 폴더 훑기)이 멈추지 않음 (예전엔 치튜브가 아예 안 켜졌음)
+assert fails(lambda: main.safe_dir("x\0y"), "잘못된 경로")
+assert main.restore({"app": "chitube", "settings": {"folder": "x\0"}, "subs": [{"url": "https://www.youtube.com/@nulfolder", "folder": "y\0"}]})["settings"] == 0
+assert main.q("SELECT folder FROM subs WHERE url='https://www.youtube.com/@nulfolder'") == [{"folder": None}]
+main.q("DELETE FROM subs WHERE url='https://www.youtube.com/@nulfolder'")
+main.q("INSERT OR REPLACE INTO settings(key, value) VALUES('music_folder', ?)", ("노래\0",))
+assert all("\0" not in r for r in main.library_roots())
+main.sweep_temp()
+main.q("DELETE FROM settings WHERE key='music_folder'")
+# 받은 파일 검사: '검사하지 못함'(느린 NAS 의 시간 초과)은 '멀쩡함'과 다른 답 → 다시 받기가 확인 못 한 새 파일로 기존 파일을 바꾸지 않게
+real_pd = main.probe_duration
+main.probe_duration = lambda p: (_ for _ in ()).throw(main.subprocess.TimeoutExpired("ffprobe", 1))
+assert main.check_file("x") == (None, None)
+main.probe_duration = real_pd
+# 조각 합치기 ↔ 뒤에서 도는 '녹화 다시 정리': 합치는 동안엔 조각 전부가 '합치는 중' → 정리가 끼어들지 않음
+# (예전엔 정리가 합치기보다 늦게 끝나면 합친 파일을 1번째 조각만으로 덮었음 — 나머지 조각은 이미 지운 뒤)
+m1, m2 = f"{d}/합3 [chzzk-live-7103].mp4", f"{d}/합3 [chzzk-live-7103-p2].mp4"
+for vid, p_ in (("chzzk-live-7103", m1), ("chzzk-live-7103-p2", m2)):
+    ff(*SRC, "-t", "5", *ENC, p_)
+    main.q("INSERT INTO jobs(video_id,url,title,opts,live,status,filepath,meta) VALUES(?,'u','합칠 방송 3','{}',1,'done',?,?)", (vid, p_, json.dumps({"unsaved": "공간이 모자람", "unsaved_n": 1})))
+mids = [jrow(v)["id"] for v in ("chzzk-live-7103", "chzzk-live-7103-p2")]
+during, tidied = [], []
+real_ps, real_fk = main.probe_streams, main.finish_kept
+main.finish_kept = lambda job, path, rec=None: tidied.append(job["id"]) or path
+def spy(p_):
+    if not during:
+        during.append(set(main.MERGING))
+        for i in mids:
+            main.finish_resumed(i)  # 이때 정리 스레드가 끼어듦
+    return real_ps(p_)
+main.probe_streams = spy
+late, real_mc = [], main.merge_chat
+main.merge_chat = lambda *a_, **k: late.append(set(main.MERGING))  # 합친 파일을 놓은 뒤(조각을 지우기 전)에 불림
+assert main.merge_parts(mids[0]) == {"merged": 2}
+main.probe_streams, main.merge_chat = real_ps, real_mc
+assert during == [set(mids)] and tidied == [] and not main.MERGING and not main.SAVING and abs(main.probe_duration(m1) - 10) < 1, (during, tidied)
+assert late == [set(mids)]  # 합친 파일을 놓은 뒤 나머지 조각을 지우는 동안에도 '합치는 중' (그사이 정리가 끼어들어 지운 조각을 되살리지 않게)
+assert "unsaved" not in meta_of("chzzk-live-7103") and "unsaved_n" not in meta_of("chzzk-live-7103")  # 합친 파일은 새 mp4 → '정리하지 못함' 알림을 남기지 않음
+main.finish_resumed(mids[0])  # 합치기가 끝난 뒤에는 정리할 수 있음
+assert tidied == [mids[0]] and not main.SAVING
+main.finish_kept = real_fk
+main.q("DELETE FROM jobs WHERE video_id LIKE 'chzzk-live-7103%'")
+# 다시보기로 메운 뒤 끊긴 녹화본 지우기(설정): 다시보기가 녹화본보다 짧거나 길이를 모르면 지우지 않음
+dr = f"{d}/녹화 [chzzk-live-7201].mp4"
+open(dr, "wb").write(b"x")
+main.q("INSERT INTO jobs(video_id,url,title,opts,live,status,filepath,live_open,sub_id,meta) VALUES('chzzk-live-7201','u','끊긴 방송','{}',1,'done',?,'2026-12-23 20:00:00',955,?)",
+       (dr, json.dumps({"rec": {"len": 3600}})))
+main.drop_recordings("2026-12-23 20:00:00", 955, 3000)  # 다시보기 50분 < 녹화 60분
+main.drop_recordings("2026-12-23 20:00:00", 955, 0)     # 길이를 모름
+assert os.path.exists(dr) and jrow("chzzk-live-7201")
+main.q("UPDATE jobs SET meta='{}' WHERE video_id='chzzk-live-7201'")
+main.drop_recordings("2026-12-23 20:00:00", 955, 9999)  # 녹화본의 길이를 모름 → 견줄 수 없으니 지우지 않음
+assert os.path.exists(dr) and jrow("chzzk-live-7201")
+main.q("UPDATE jobs SET meta=? WHERE video_id='chzzk-live-7201'", (json.dumps({"rec": {"len": 3600}}),))
+main.drop_recordings("2026-12-23 20:00:00", 955, 3595)  # 10초까지는 같은 것으로
+assert not os.path.exists(dr) and not jrow("chzzk-live-7201")
+# 비밀번호: 넣어 본 요청(비밀번호 · 지어낸 쿠키)은 맞든 틀리든 한 줄로 서서 확인, 틀리면 1초 뒤 답 → 동시에 많이 넣어 봐도 1초에 하나.
+# 로그인한 브라우저(맞는 쿠키)와 아무것도 안 넣은 첫 요청은 기다리지 않음
+import asyncio as _aio, base64 as _b64
+real_pw, real_ck, real_asleep = main.PASSWORD, main.AUTH_COOKIE, main.asyncio.sleep
+main.PASSWORD = "비밀 2"
+main.AUTH_COOKIE = main.auth_cookie(main.PASSWORD)
+# 쿠키는 서버만 아는 열쇠(config/auth.key)로 만든 값 — 비밀번호만으로는 계산할 수 없음 (예전엔 계산돼서, 쿠키를 지어내 넣어 보는 것으로 비밀번호를 늦춤 없이 맞혀 볼 수 있었음)
+assert main.AUTH_COOKIE != "chitube=" + main.hmac.new(main.PASSWORD.encode(), b"chitube", main.hashlib.sha256).hexdigest()
+assert main.auth_cookie("비밀 2") == main.AUTH_COOKIE != main.auth_cookie("비밀 3")  # 다시 켜도 같은 값 (로그인이 이어짐) · 비밀번호를 바꾸면 달라짐
+assert os.path.getsize(os.path.join(main.CONFIG, "auth.key")) == 32 and os.stat(os.path.join(main.CONFIG, "auth.key")).st_mode & 0o777 == 0o600
+naps = []
+async def nap(x):
+    naps.append(x)
+    await real_asleep(0.15)
+main.asyncio.sleep = nap
+basic = lambda pw: ("authorization", "Basic " + _b64.b64encode(f"x:{pw}".encode()).decode())
+async def knock(headers, tag=None, order=None):
+    sent = []
+    async def recv():
+        return {"type": "http.request", "body": b""}
+    async def send(m):
+        sent.append(m)
+    async def inner(scope, receive, send_):
+        await send_({"type": "http.response.start", "status": 200, "headers": []})
+    await main.Guard(inner)({"type": "http", "method": "GET", "path": "/api/x", "headers": [(k.encode(), v.encode("latin-1")) for k, v in [("host", "nas"), *headers]]}, recv, send)
+    if order is not None:
+        order.append(f"{tag} {sent[0]['status']}")
+    return sent[0]["status"]
+def one(*headers):
+    async def go():
+        main.AUTH_SLOW = main.asyncio.Lock()  # asyncio.run 마다 새 루프 → 자물쇠도 새로
+        return await knock(headers)
+    return _aio.run(go())
+assert one() == 401 and naps == []                                             # 아무것도 안 넣은 첫 요청은 바로 401 (브라우저가 로그인 창을 띄움)
+assert one(("cookie", "chitube=" + "0" * 64)) == 401 and naps == [1]           # 지어낸 쿠키 (예전엔 늦추지 않아 마음껏 넣어 볼 수 있었음)
+assert one(basic("틀림")) == 401 and naps == [1, 1]
+assert one(basic("비밀 2")) == 200 and one(("cookie", main.AUTH_COOKIE)) == 200 and naps == [1, 1]  # 맞으면 기다리지 않음
+async def race():
+    main.AUTH_SLOW, order = main.asyncio.Lock(), []
+    await _aio.gather(knock([basic("틀림")], "틀림", order), knock([basic("비밀 2")], "맞음", order), knock([("cookie", main.AUTH_COOKIE)], "쿠키", order))
+    return order
+assert _aio.run(race()) == ["쿠키 200", "틀림 401", "맞음 200"]  # 맞는 비밀번호도 먼저 온 틀린 답 뒤에 줄을 섬 (예전엔 바로 나가서, 동시에 넣어 보면 늦추는 게 소용없었음)
+main.PASSWORD, main.AUTH_COOKIE, main.asyncio.sleep = real_pw, real_ck, real_asleep
+main.AUTH_SLOW = main.asyncio.Lock()
+# 점검: 유튜브 탭 목록에 나온 영상은 종류를 그 탭에 맞춤 → 폴더에서 읽어 들인 지난 방송('영상'으로 들어옴) · 세로로 한 방송('숏츠'로 들어옴)을
+# 제 탭에 없다고 '원본 사라짐'으로 잘못 표시하지 않음 (실제 서버: 유튜브 목록 855개 = 받은 영상 855개인 채널에 '사라짐' 표시가 붙었음)
+main.q("UPDATE subs SET enabled=0")
+main.q("DELETE FROM audits")
+main.q("INSERT INTO subs(id, url, name, kinds) VALUES(961, 'https://www.youtube.com/@kindfix', '종류 맞춤', 'videos,shorts,streams')")
+def J(vid, kind, day, **m):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,sub_id,kind,meta) VALUES(?,?,?,'{}','done',961,?,?)",
+           (vid, "https://www.youtube.com/watch?v=" + vid, vid, kind, json.dumps({"upload_date": day, "imported": 1} | m)))
+J("kfvideo0001", "videos", "20261201"); J("kfvideo0002", "videos", "20261210")
+J("kfstream001", "videos", "20261205")  # 지난 방송인데 '영상'으로 읽어 들임 (유튜브는 라이브 탭에 둠)
+J("kfvlive0001", "shorts", "20261206")  # 세로로 한 짧은 방송인데 '숏츠'로 읽어 들임 (라이브 탭)
+J("kfshort0001", "shorts", "20261203"); J("kfshort0002", "shorts", "20261208")
+J("kfsong00001", "music", "20261204")   # 채널에 올라온 노래 (동영상 탭 · 종류는 노래 그대로)
+J("kfgone00001", "videos", "20261207")  # 진짜로 채널에서 사라진 영상
+main.q("UPDATE jobs SET meta=json_set(meta, '$.source_gone', 1) WHERE video_id='kfstream001'")  # 2.1.2 가 잘못 붙인 표시
+ent = lambda *ids: [{"id": i, "url": "https://www.youtube.com/watch?v=" + i, "title": i} for i in ids]
+tabs_ = {"/videos": ent("kfvideo0002", "kfsong00001", "kfvideo0001"), "/shorts": ent("kfshort0002", "kfshort0001"), "/streams": ent("kfvlive0001", "kfstream001")}
+keep = (main.list_entries, main.time.sleep, main.file_issue, main.fix_thumb, main.recheck_recent)
+main.list_entries = lambda u, limit=None: next((tabs_[k], "x", k[1:]) for k in tabs_ if u.endswith(k))
+main.time.sleep, main.file_issue, main.fix_thumb, main.recheck_recent = (lambda x: None), (lambda j: None), (lambda j: False), (lambda s, done: {})
+kind_of = lambda v: jrow(v)["kind"]
+gone_of = lambda v: meta_of(v).get("source_gone")
+main.run_audit(main.settings())
+r = last_audit()
+assert r["full"] and r["kinds_fixed"] == 2 and r["missing_added"] == 0, r
+assert [kind_of(v) for v in ("kfstream001", "kfvlive0001", "kfsong00001", "kfvideo0001", "kfshort0001")] == ["streams", "streams", "music", "videos", "shorts"]
+assert not gone_of("kfstream001") and not gone_of("kfvlive0001") and gone_of("kfgone00001") and [g["title"] for g in r["gone"]] == ["kfgone00001"], r["gone"]
+assert main.tabs("961")["streams"] == 2  # 스트리머 페이지의 생방송 탭 · 달력에도 제자리로
+main.run_audit(main.settings())  # 다시 돌려도 그대로 (같은 날 두 번째 = 최신 것만 보는 점검)
+assert not last_audit()["full"] and not last_audit().get("kinds_fixed") and kind_of("kfstream001") == "streams" and gone_of("kfgone00001")
+# 한 탭을 읽다 실패한 채널은 '사라짐'을 표시하지 않음 (못 읽은 탭에 있는 영상일 수 있음)
+main.q("UPDATE jobs SET kind='videos', meta=json_remove(meta, '$.source_gone') WHERE video_id IN ('kfstream001', 'kfgone00001')")
+def le_fail(u, limit=None):
+    if u.endswith("/streams"):
+        raise RuntimeError("잠깐 연결이 끊김")
+    return next((tabs_[k], "x", k[1:]) for k in tabs_ if u.endswith(k))
+main.list_entries = le_fail
+main.run_audit(main.settings())
+assert not gone_of("kfstream001") and not gone_of("kfgone00001") and last_audit()["subs"][0]["error"]
+# 폴더에서 읽어 들인 숏츠 고치기(2.1.1): 채널 목록에서 본 적 있는 영상은 탭이 기준이라 건드리지 않음 (안 그러면 점검이 맞춘 종류를 한 시간 뒤 되돌림)
+J("kfportrait1", "videos", "20261209", duration=40, resolution="1080x1920")
+J("kfportrait2", "videos", "20261209", duration=40, resolution="1080x1920")
+main.q("UPDATE jobs SET list_title='목록에서 본 제목' WHERE video_id='kfportrait1'")
+main.scan_library()
+assert kind_of("kfportrait1") == "videos" and kind_of("kfportrait2") == "shorts"
+# 유튜브가 막는 중이라 견주지 못한 날은 '오늘 전체를 봤음'으로 적지 않음 → 다음 점검이 다시 전체를 봄 (예전엔 그날은 전체 견주기를 건너뛰었음)
+main.q("DELETE FROM audits")
+main.list_entries = lambda u, limit=None: next((tabs_[k], "x", k[1:]) for k in tabs_ if u.endswith(k))
+real_paused, main.paused = main.paused, lambda: True
+main.run_audit(main.settings())
+assert not last_audit()["full"] and "건너뜀" in last_audit()["aborted"]
+main.paused = real_paused
+main.run_audit(main.settings())
+assert last_audit()["full"]
+main.list_entries, main.time.sleep, main.file_issue, main.fix_thumb, main.recheck_recent = keep
+main.q("DELETE FROM jobs WHERE video_id LIKE 'kf%'")
+main.q("DELETE FROM subs WHERE id=961")
+# 새로 올라온 영상이 밀린 영상보다 먼저: 전체 견주기가 넣는 옛 영상(탭의 최신 30개 밖) · 없어진 파일 다시 받기는 뒤 순서
+# (예전엔 옛 영상 수백 개가 줄 앞에 서서, 그 뒤에 올라온 새 영상은 하루 한도가 100개면 며칠 뒤에야 받았음)
+main.q("DELETE FROM audits")
+main.q("INSERT INTO subs(id, url, name, kinds) VALUES(963, 'https://www.youtube.com/@backlog', '밀린 채널', 'videos')")
+ids40 = [f"bl{i:09}" for i in range(40)]  # 최신순
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,kind,sub_id,meta,filepath) VALUES('lostpri0001','https://www.youtube.com/watch?v=lostpri0001','없어진 파일','{}','done','videos',963,'{}','/없는/곳/x.mp4')")
+main.list_entries, main.time.sleep, main.fix_thumb, main.recheck_recent = (lambda u, limit=None: (ent(*ids40), "x", "videos")), (lambda x: None), (lambda j: False), (lambda s, done: {})
+main.file_issue = lambda j: "파일 없음 (삭제/이동됨)" if j["video_id"] == "lostpri0001" else None
+main.run_audit(main.settings())
+assert last_audit()["full"] and last_audit()["missing_added"] == 40 and last_audit()["refetched"] == 1, last_audit()
+assert [jrow(v)["pri"] for v in (ids40[0], ids40[29], ids40[30], ids40[39], "lostpri0001")] == [0, 0, -1, -1, -1]
+main.add_entries(ent("blnewupload"), "videos", 963)  # 그 뒤에 올라온 새 영상 (구독 확인이 넣음)
+order = [j["video_id"] for j in main.jobs(status="queued", sub="963", per=300)["jobs"]]
+assert order.index(ids40[29]) < order.index("blnewupload") < min(order.index(ids40[30]), order.index("lostpri0001")), order
+# 폴더를 다 읽지 못한 점검(다른 곳에서 읽는 중)은 없어진 파일 다시 받기를 건너뜀 — 옮겨 둔 파일을 없어진 것으로 보지 않게
+main.q("UPDATE jobs SET status='done', pri=0 WHERE video_id='lostpri0001'")
+main.SCAN_LOCK.acquire()
+main.run_audit(main.settings())
+main.SCAN_LOCK.release()
+assert last_audit().get("lost_wait") == 1 and "refetched" not in last_audit() and jrow("lostpri0001")["status"] == "done", last_audit()
+# 점검하는 사이 지운 구독은 대기에 넣지 않음 (예전엔 지운 구독의 영상이 계속 들어왔음)
+main.q("INSERT INTO subs(id, url, name, kinds) VALUES(964, 'https://www.youtube.com/@gonesub', '지울 채널', 'videos')")
+def le_del(u, limit=None):
+    if "gonesub" in u:
+        main.q("DELETE FROM subs WHERE id=964")  # 목록을 받아 오는 사이 사용자가 구독을 지움
+        return ent("delsub00001"), "x", "videos"
+    return ent(*ids40), "x", "videos"
+main.list_entries = le_del
+main.run_audit(main.settings())
+assert not jrow("delsub00001")
+main.list_entries, main.time.sleep, main.file_issue, main.fix_thumb, main.recheck_recent = keep
+main.q("DELETE FROM jobs WHERE video_id LIKE 'bl%' OR video_id='lostpri0001'")
+main.q("DELETE FROM subs WHERE id=963")
+# 켠 뒤 '폴더를 다 읽을 때까지 받기 기다리기'는 일꾼을 띄우기 전에 걸어 둠 (예전엔 일꾼이 먼저 떠서 대기 영상 몇 개를 받기 시작했음)
+import inspect
+src = inspect.getsource(main.lifespan)
+assert src.index('STATE["scan_wait"]') < src.index('start(f"다운로드')
+# 다가오는 방송: 구독 확인이 실제로 지나는 길(list_entries → add_entries)에서도 적힘
+# (예전엔 목록을 읽는 곳에서 예정된 방송을 먼저 빼 버려, 달력의 예정된 방송이 실제로는 한 번도 적히지 않았음)
+main.q("INSERT INTO subs(id, url, name, kinds) VALUES(962, 'https://www.youtube.com/@upc', '예정 채널', 'streams')")
+real_ei = main.yt_dlp.YoutubeDL.extract_info
+main.yt_dlp.YoutubeDL.extract_info = lambda self, url, download=False, **k: {"channel": "예정 채널", "entries": [
+    {"id": "upcoming0001", "url": "https://www.youtube.com/watch?v=upcoming0001", "title": "내일 방송", "live_status": "is_upcoming", "release_timestamp": int(time.time()) + 3600},
+    {"id": "waslive0001", "url": "https://www.youtube.com/watch?v=waslive0001", "title": "지난 방송", "live_status": "was_live"}]}
+assert main.enqueue("https://www.youtube.com/@upc/streams", 962, 15)[0] == 1
+main.yt_dlp.YoutubeDL.extract_info = real_ei
+assert [u["video_id"] for u in main.upcoming()] == ["upcoming0001"] and jrow("waslive0001") and not jrow("upcoming0001")
+main.delete_sub(962)
+main.q("DELETE FROM jobs WHERE video_id='waslive0001'")
+main.q("UPDATE subs SET enabled=1")
+# 폴더 읽기: 다시 받으려고 대기 · 오류로 있던 영상의 파일이 제자리에 돌아와 있으면(디스크가 다시 붙음) 그 파일로 완료
+# (예전엔 목록의 모든 경로를 '아는 파일'로 건너뛰어, 원본이 사라진 영상은 파일이 있는데도 오류로 남았음)
+rd = os.path.join(main.OUT, "YouTube", "돌아온 채널"); os.makedirs(rd, exist_ok=True)
+back, race = os.path.join(rd, "2026-12-09 - 돌아온 파일 [backfile001].mp4"), os.path.join(rd, "2026-12-10 - 읽는 사이 [racefile001].mp4")
+for f in (back, race):
+    ff(*SRC, "-t", "2", *ENC, f)
+    os.utime(f, (time.time() - 3600,) * 2)
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,error,filepath,meta) VALUES('backfile001','https://www.youtube.com/watch?v=backfile001','돌아온 파일','{}','error','원본이 사라짐',?,'{}')", (back,))
+# 읽는 사이(이번 읽기를 시작한 뒤) 구독 확인이 대기에 넣은 영상도 그 파일로 완료 (예전엔 지나쳐서, 다 읽은 뒤 있는 영상을 또 받으러 갔음)
+real_fm = main.file_meta
+def late(p_, m, near):
+    main.q("INSERT OR IGNORE INTO jobs(video_id,url,title,opts,status) VALUES(?,?,'읽는 사이 대기에 들어온 영상','{}','queued')", (m.group(5), "https://www.youtube.com/watch?v=" + m.group(5)))
+    return real_fm(p_, m, near)
+main.file_meta = late
+main.scan_library()
+main.file_meta = real_fm
+assert (jrow("backfile001")["status"], jrow("backfile001")["filepath"], jrow("backfile001")["error"]) == ("done", back, None)
+assert (jrow("racefile001")["status"], jrow("racefile001")["filepath"], jrow("racefile001")["title"]) == ("done", race, "읽는 사이 대기에 들어온 영상")
+main.q("DELETE FROM jobs WHERE video_id IN ('backfile001', 'racefile001')")
+shutil.rmtree(rd)
+# 목록 백업 · 되살리기: 빈 목록은 백업하지 않음 · 비어 있는 목록은 없는 것과 같게 되살림 · 가운데가 깨진 백업은 건너뜀 · 날짜가 새 것부터
+keep_env = (main.DB, main.BACKUP_DIR, main.OUT, main.EVENTS)
+good_db, n0 = main.DB, main.q("SELECT COUNT(*) n FROM jobs")[0]["n"]
+main.BACKUP_DIR, main.OUT = tempfile.mkdtemp(), tempfile.mkdtemp()
+good = main.backup_db(force=True)
+side = os.path.join(main.OUT, ".chitube-backup")
+side_good = os.path.join(side, os.path.basename(good))
+size0 = os.path.getsize(side_good)
+blank = os.path.join(tempfile.mkdtemp(), "app.db")  # 받는 폴더를 잘못 잡은 채 한 번 켠 새 설치 = 빈 목록
+main.DB, main.BACKUP_DIR = blank, tempfile.mkdtemp()
+main.init_db()
+assert n0 > 0 and main.backup_db(force=True) is None and os.path.getsize(side_good) == size0  # 끌 때 그날의 멀쩡한 백업을 덮지 않음
+main.EVENTS = os.path.join(tempfile.mkdtemp(), "events.jsonl")
+main.repair_db()  # 받는 폴더를 바로잡고 다시 켬 → 비어 있는 목록은 없는 것과 같게 백업으로 시작
+assert main.q("SELECT COUNT(*) n FROM jobs")[0]["n"] == n0 and "비어 있어" in main.events()[0]["msg"] and not os.path.exists(blank + "-wal"), main.events()
+raw = bytearray(open(side_good, "rb").read())
+raw[len(raw) // 2:len(raw) // 2 + 400] = os.urandom(400)
+open(os.path.join(side, "chitube-29991231.db.gz"), "wb").write(raw)  # 날짜는 더 새것인데 가운데가 깨진 백업
+main.DB, main.EVENTS = os.path.join(tempfile.mkdtemp(), "app.db"), os.path.join(tempfile.mkdtemp(), "events.jsonl")
+main.repair_db()  # 예전엔 여기서 오류가 나 치튜브가 켜지지 않았음
+assert main.q("SELECT COUNT(*) n FROM jobs")[0]["n"] == n0 and os.path.basename(good) in main.events()[0]["msg"], main.events()
+main.DB = good_db  # 받는 폴더의 사본이 오래된 채 멈춰 있어도, 설정 폴더의 더 새 백업으로 되돌림 (예전엔 받는 폴더 것부터 봤음)
+main.q("INSERT INTO jobs(video_id,url,title,status,opts) VALUES('newerbackup','u','새 백업에만 있는 영상','done','{}')")
+main.BACKUP_DIR, main.OUT = tempfile.mkdtemp(), tempfile.mkdtemp()
+newer = main.backup_db(force=True)
+side2 = os.path.join(main.OUT, ".chitube-backup")
+os.remove(os.path.join(side2, os.path.basename(newer)))
+shutil.copy(side_good, os.path.join(side2, "chitube-20200101.db.gz"))
+main.q("DELETE FROM jobs WHERE video_id='newerbackup'")
+broken = os.path.join(tempfile.mkdtemp(), "app.db")
+open(broken, "wb").write("깨진 파일".encode() * 500)
+main.DB, main.EVENTS = broken, os.path.join(tempfile.mkdtemp(), "events.jsonl")
+main.repair_db()
+assert main.q("SELECT 1 FROM jobs WHERE video_id='newerbackup'") and os.path.basename(newer) in main.events()[0]["msg"], main.events()
+main.DB, main.BACKUP_DIR, main.OUT, main.EVENTS = keep_env
+# 같은 영상 찾기: 길이가 10초 칸의 경계에 걸친 짝도 번호 순서와 상관없이 찾음 (예전엔 더 짧은 쪽의 번호가 클 때 놓쳤음)
+for vid, sec in (("dupbkt00001", 120.2), ("dupbkt00002", 119.6)):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,meta,finished) VALUES(?,?,'경계에 걸친 영상','{}','done',?,1)", (vid, "https://www.youtube.com/watch?v=" + vid, json.dumps({"duration": sec})))
+assert any(len(g["items"]) == 2 and g["items"][0]["title"] == "경계에 걸친 영상" for g in main.dupes()["groups"])
+main.q("DELETE FROM jobs WHERE video_id LIKE 'dupbkt%'")
+# 치지직: 다시보기의 방송 시작 시각을 못 물어봤으면 이번엔 받지 않고 다음에 다시 판단 (예전엔 '녹화하지 않은 방송'으로 보고 받았음)
+cid = "c" * 32
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,live_open) VALUES('chzzk-live-7301',?,'녹화','{}','done',1,'2026-12-23 20:00:00')", ("https://chzzk.naver.com/live/" + cid,))
+real_ro, main.replay_open = main.replay_open, lambda no: (_ for _ in ()).throw(RuntimeError("잠깐 연결이 끊김"))
+assert [main.recorded_replay(cid, {"videoNo": 99887766, "videoType": "REPLAY"}) for _ in range(3)] == [True, True, False]  # 세 번 연달아 안 되면 받음 (조용히 영영 건너뛰지 않게)
+main.replay_open = real_ro
+main.q("DELETE FROM jobs WHERE video_id='chzzk-live-7301'")
+# 2.1.2 가 이미 대기에 넣어 둔 밀린 영상: 올린 뒤 처음 켤 때 한 번 뒤 순서로 (안 그러면 새 영상이 여전히 그 뒤에 섬). 직접 넣은 것 · 맨 앞으로 한 것 · 녹화는 그대로
+import sqlite3 as _sq
+c_ = _sq.connect(main.DB); c_.execute("PRAGMA user_version=0"); c_.commit(); c_.close()
+for vid, sid, pri, live in (("uvsub00001", 5, 0, 0), ("uvmanual01", None, 0, 0), ("uvtop00001", 5, 7, 0), ("uvlive0001", 5, 0, 1)):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,sub_id,pri,live) VALUES(?,?,'t','{}','queued',?,?,?)", (vid, "https://www.youtube.com/watch?v=" + vid, sid, pri, live))
+main.init_db()
+assert [jrow(v)["pri"] for v in ("uvsub00001", "uvmanual01", "uvtop00001", "uvlive0001")] == [-1, 0, 7, 0]
+main.q("UPDATE jobs SET pri=0 WHERE video_id='uvsub00001'")
+main.init_db()  # DB 마다 한 번만 — 그 뒤에 들어온 새 영상을 뒤로 보내지 않음
+assert jrow("uvsub00001")["pri"] == 0
+main.q("DELETE FROM jobs WHERE video_id LIKE 'uv%'")
+# '원본 사라짐': 종류가 짐작인 영상(읽어 들였고 아직 어느 목록에서도 못 본 것)은 탭을 전부 끝까지 읽은 점검에서만 표시
+main.q("INSERT INTO subs(id, url, name, kinds) VALUES(965, 'https://www.youtube.com/@onlyvideos', '동영상만 구독', 'videos')")
+def J2(vid, day, **m):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,sub_id,kind,meta) VALUES(?,?,?,'{}','done',965,'videos',?)", (vid, "https://www.youtube.com/watch?v=" + vid, vid, json.dumps({"upload_date": day} | m)))
+J2("ovlisted001", "20261201", imported=1); J2("ovlisted002", "20261210", imported=1)
+J2("ovstream001", "20261205", imported=1, source_gone=1)  # 지난 방송(동영상 탭에는 없음)인데 '영상'으로 읽어 들임 — 2.1.2 가 붙인 표시
+J2("ovtrue00001", "20261206")                             # 치튜브가 받은 영상(짐작이 아님)이 목록에서 빠짐 = 진짜로 사라짐
+seen_ = {"ovlisted001", "ovlisted002"}
+titles = lambda sure: [g["title"] for g in main.mark_source_gone(965, "videos", seen_, sure)]
+assert titles(None) == ["ovtrue00001"] and not gone_of("ovstream001") and gone_of("ovtrue00001")  # 탭 일부만 받는 구독: 짐작인 영상은 표시하지 않고, 붙어 있던 표시는 지움
+assert titles(False) == ["ovtrue00001"] and not gone_of("ovstream001")                               # 최신 것만 읽은 점검: 새로 표시하지 않음
+assert titles(True) == ["ovstream001", "ovtrue00001"] and gone_of("ovstream001")                     # 탭을 전부 끝까지 읽음: 표시함
+assert titles(False) == ["ovstream001", "ovtrue00001"]                                               # 이미 표시된 것은 그대로 알림
+main.q("DELETE FROM jobs WHERE video_id LIKE 'ov%'")
+main.q("DELETE FROM subs WHERE id=965")
+# 점검 안에서 부르는 폴더 읽기가 실패해도 점검의 나머지는 그대로 하고, '오늘 전체를 봤음'도 그대로 (그 때문에 채널 전체를 또 읽지 않게)
+main.q("UPDATE subs SET enabled=0")
+main.q("INSERT INTO subs(id, url, name, kinds) VALUES(966, 'https://www.youtube.com/@scanfail', '폴더 읽기 실패', 'videos')")
+main.q("DELETE FROM audits")
+keep = (main.list_entries, main.time.sleep, main.file_issue, main.fix_thumb, main.recheck_recent, main.scan_library)
+main.list_entries, main.time.sleep, main.file_issue, main.fix_thumb, main.recheck_recent = (lambda u, limit=None: ([], "x", "videos")), (lambda x: None), (lambda j: None), (lambda j: False), (lambda s, done: {})
+main.scan_library = lambda *a, **k: (_ for _ in ()).throw(_sq.OperationalError("database is locked"))
+main.run_audit(main.settings())
+r = last_audit()
+assert r["full"] and "aborted" not in r and "files_checked" in r and "lost_wait" in r and "refetched" not in r, r
+main.list_entries, main.time.sleep, main.file_issue, main.fix_thumb, main.recheck_recent, main.scan_library = keep
+main.q("DELETE FROM subs WHERE id=966")
+main.q("UPDATE subs SET enabled=1")
+# 일부러 전부 지운 목록(쓰던 흔적 = 설정이 남아 있음)은 빈 목록이어도 그대로 둠: 켤 때 옛 백업으로 되살리지 않고, 백업도 함
+keep_env = (main.DB, main.BACKUP_DIR, main.OUT, main.EVENTS)
+main.BACKUP_DIR, main.OUT = tempfile.mkdtemp(), tempfile.mkdtemp()
+assert main.backup_db(force=True)  # 받는 폴더에 예전 목록의 백업이 있음
+cleared = os.path.join(tempfile.mkdtemp(), "app.db")
+main.DB, main.EVENTS, main.BACKUP_DIR = cleared, os.path.join(tempfile.mkdtemp(), "events.jsonl"), tempfile.mkdtemp()
+main.init_db()
+main.q("INSERT OR REPLACE INTO settings(key, value) VALUES('hold', '1')")
+main.repair_db()
+assert main.q("SELECT COUNT(*) n FROM jobs")[0]["n"] == 0 and not main.events()
+assert main.backup_db(force=True)
+main.DB, main.BACKUP_DIR, main.OUT, main.EVENTS = keep_env
 print("test_210 시험 통과")
