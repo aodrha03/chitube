@@ -131,12 +131,12 @@ There are five menus. The **address bar** at the top stays on every page; type w
 | **Home** | Recording now (real time or not, how much is captured), next broadcast, continue watching, new videos (last 7 days), on this day |
 | **Videos** | In progress → Waiting → Problems → Downloaded, all on one page. Downloaded videos can be filtered by YouTube / Chzzk, searched and sorted |
 | **Subscribe** | Your subscribed channels: show videos (→ streamer page), check now, edit |
-| **Calendar** | Recordings and past live streams on the day they aired; click a day for its list. Scheduled YouTube streams are dashed |
+| **Calendar** | Recordings and past live streams on the day they aired, plus "Videos N" for the videos, Shorts and songs uploaded that day; click a day for its list (streams first, then videos). Scheduled YouTube streams are dashed |
 | **Settings** | Login, resolution and save folder, more settings (folded), status, statistics (count, size, per channel), download audit, maintenance (backup, logs, find duplicates) — split into three tabs: **Settings** (download, login, more settings in five groups) / **Overview** (status, statistics, audit, recent activity) / **Maintenance** (backup, clean up, files for problem reports). When you change a value, a **Save · Undo** bar appears at the bottom |
 
 - The **notice strip** under the address bar shows only what needs attention: YouTube block pause, new errors, free space, updates.
 - Red dot = YouTube, green dot = Chzzk. The left edge of the address bar takes the same colour when you paste an address.
-- **Streamer page**: **Show videos** on a subscription, or the streamer's name on the watch page, opens that person's videos, live streams, songs, calendar and "source gone" as tabs. Chzzk and YouTube subscriptions with the same name share one page.
+- **Streamer page**: **Show videos** on a subscription, or the streamer's name on the watch page, opens that person's videos, Shorts, live streams, songs, calendar and "source gone" as tabs. Chzzk and YouTube subscriptions with the same name share one page.
 - **Upcoming broadcasts** are YouTube scheduled streams and premieres only (Chzzk does not publish schedules). Storage and login are checked 30 minutes before the start, and you are told only if something is wrong.
 - Every page has its own address, so the browser's Back button works.
 - **English / 한국어** at the top right switches the UI language (remembered in the browser). Log and error messages written by the server stay in Korean.
@@ -162,7 +162,7 @@ Paste a channel (or playlist) address and press **Subscribe**, then choose in th
 | Resolution · Save folder | Empty = default from Settings |
 | Check every | 30 min – 1 day (default 6 h). Chzzk live is checked every 10 s regardless |
 | Title words · minimum length | Only when the title contains / skip when it contains (comma-separated), skip if shorter than N minutes |
-| Also download everything already uploaded | Oldest first. YouTube downloads are spread over days by the daily limit |
+| Also download everything already uploaded | Starts right away, oldest first. Even without it, the daily audit compares the whole channel and downloads what is missing (from the next day). YouTube downloads are spread over days by the daily limit |
 
 With **Songs** on, that artist's songs are downloaded **into the songs folder (default `Music/<artist>/`)**. They are found in three places:
 
@@ -209,7 +209,7 @@ Deleting a list, a collection or a bookmark never deletes a video file. Deleting
 - The **Waiting** row shows why it is waiting (pause between videos, daily limit, free space) and how long it will take; **Pause downloads** stops new videos from starting (running downloads and live recordings continue) and **Resume** picks up again
 - While downloading or recording: **Preview** (last 10 s) and **Cancel / Stop**
 - If saved, unfold **Chat** (scrolls with the video; click a time to jump), **Comments** and **Change history** (titles and thumbnails the uploader changed) below
-- Settings → Maintenance → **Find duplicates** groups videos with almost the same length and title, and the recording and replay of the same broadcast. Ones that only differ by number ("Ep 1 / Ep 2") are left out; you choose what to delete
+- Settings → Maintenance → **Find duplicates** groups videos with almost the same length and title, and the recording and replay of the same broadcast. Ones that only differ by number ("Ep 1 / Ep 2") and other versions of a song (instrumental, remix) are left out; you choose what to delete
 - To keep YouTube **top comments** too: Settings → Download → Also save → Save YouTube comments (Top 20 / 100 / 500, off by default)
 
 Unfold **Waiting** to see the order and use **Move to front**. **Problems** lists failed or cancelled videos (Retry all · Remove all).
@@ -338,7 +338,8 @@ ChiTube checks and repairs by itself. See the result under Settings → Overview
 
 | Item | What it is |
 |---|---|
-| Missed | Compares the latest 30 videos of each subscription and queues the ones missing (videos from before you subscribed and removed videos are excluded) |
+| Missed | Once a day (the first audit of the day) and on **Audit now**, compares every video of each subscribed channel and queues everything your server does not have — videos deleted by mistake come back. The other audits of the day look at the latest 30 only. Videos you removed in the UI and videos caught by the subscription's title filters are excluded |
+| Lost files | Videos and songs that are in the list but whose file is gone are downloaded again (finished live recordings can't be recorded again and are only reported). If more than half are missing, ChiTube assumes the disk is not mounted, downloads nothing and tells you. To delete on purpose, delete in ChiTube |
 | File problems | Files that disappeared, changed size, or can't be read (only files from the last 30 days are opened one by one) |
 | File fingerprints | ChiTube fingerprints the content of downloaded files (10 minutes per hour, slowly). If a later pass finds different content while size and date are unchanged, the file is listed under File problems as **content changed** — a file the disk damaged silently. The file is kept as it is; play it, and **download again** if it is broken. Files that cannot be read to the end are listed too. Re-downloading or replacing the file clears the mark. Progress: **File fingerprints** under Settings → Overview → Status |
 | Retried · Gave up | Failed videos are retried; after several attempts (3 immediately + 3 at audits) they are marked as given up |

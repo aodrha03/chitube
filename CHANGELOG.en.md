@@ -4,6 +4,19 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.1.2 — 2026-12-23
+Downloads videos you deleted by mistake again by itself, adds a Shorts tab to the streamer page and uploads to the calendar. Settings, videos and subscriptions carry over.
+### Added
+- **Deleted videos come back by themselves (whole-channel compare)**: once a day (the first audit of the day) and when you press **Audit now**, the download audit compares every video of each subscribed channel with the YouTube / Chzzk listing and queues everything your server does not have. Before, it only looked at the latest 30 and only took videos newer than the oldest one you had, so deleted older videos never came back. Videos you removed in the UI and videos caught by the subscription's title filters are not downloaded. The 30-minute subscription check and the other audits of the day still look at the latest ones only (listing whole channels often raises the risk of YouTube blocking)
+- **Behaviour change — subscribing now downloads the whole channel**: even without ticking "Also download everything already uploaded", older videos arrive from the next day's audit (YouTube follows the daily limit). Ticking it just starts right away. If you had subscriptions meant for new videos only, older videos will be queued at the first audit after updating — use the subscription's title filters or take them out of the queue
+- **Lost files are downloaded again**: videos and songs that are in the list but whose file is gone are queued again at the audit (before, they were only reported as "file missing" and you had to press each one). Tried even when marked "source gone". Finished live recordings cannot be recorded again, so they are only reported. If more than half of your files are missing, ChiTube assumes the disk is not mounted, downloads nothing and tells you. To delete a video on purpose, delete it in ChiTube so it is not downloaded again
+- **Shorts tab on the streamer page**: Shorts used to be mixed into the Videos tab (Videos · Shorts · Live · Songs · Calendar)
+- **Uploads on the calendar**: the calendar only drew live streams and recordings → each day now also shows "Videos N" for the videos, Shorts and songs uploaded that day, and clicking the day lists them under the streams. Older videos imported from the folder appear on their upload date. Same on the streamer page's Calendar tab
+- **Whole releases tab**: the song finder only looked at the latest 30 releases of a channel → all of them (new albums are still opened 10 a day)
+### Fixed
+- **Find duplicates grouped a song with its instrumental (Inst.) version**: titles were compared with the text in brackets removed → a word for another version (instrumental, remix, acoustic, "ver.") on one side only now means a different video. Finding is also about twice as fast
+- **On phones, a recording's length (2:30:33) stuck out of its calendar cell** → narrow screens show only the length in the cell (the name is in the day list), and the month summary moves to its own line
+
 ## v2.1.1 — 2026-12-23
 Lets you fix the watch history by hand, and fixes problems found on a server freshly installed with 2.1.0. Settings, videos and subscriptions carry over.
 ### Added

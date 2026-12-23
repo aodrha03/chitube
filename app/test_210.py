@@ -1087,13 +1087,13 @@ got = lambda **k: [j["video_id"] for j in main.jobs(sub="901,902", status="done"
 assert got(view="watching", sort="watched") == ["v9015", "v9011"]  # 보다 만 영상: 마지막으로 본 순 (10초도 안 본 것 · 다 본 것은 빼고)
 assert sorted(got(view="today")) == ["v9010", "v9014"]  # 몇 년 전 오늘 (올해 것은 아님)
 assert sorted(got(view="fresh")) == ["v9012", "v9013"] and got(view="gone") == ["v9011"]
-assert sorted(got(view="streams")) == ["v9010", "v9015"] and sorted(got(view="videos")) == ["v9011", "v9012", "v9013"] and got(view="music") == ["v9014"]
+assert sorted(got(view="streams")) == ["v9010", "v9015"] and sorted(got(view="videos")) == ["v9011", "v9012"] and got(view="shorts") == ["v9013"] and got(view="music") == ["v9014"]  # 2.1.2: 숏츠는 따로
 assert sorted(got(date=f"{yr}01")) == ["v9011", "v9015"] and got(date=f"{yr}0105", view="streams") == ["v9015"] and got(date="2026-01") == got()  # 날짜 꼴이 아니면 무시
 assert sorted(j["video_id"] for j in main.jobs(sub=901, status="done")["jobs"]) == ["v9010", "v9011"] and main.jobs(sub="x")["jobs"] == []
 row = main.jobs(sub="902", status="done", view="music")["jobs"][0]
 assert row["date"] == f"{yr - 1}{md}" and row["finished"] and row["channel"] == "하늘"
 tb = main.tabs("901,902")
-assert {k: tb[k] for k in ("videos", "streams", "music", "gone")} == {"videos": 3, "streams": 2, "music": 1, "gone": 1} and main.tabs("901")["gone"] == 1
+assert {k: tb[k] for k in ("videos", "shorts", "streams", "music", "gone")} == {"videos": 2, "shorts": 1, "streams": 2, "music": 1, "gone": 1} and main.tabs("901")["gone"] == 1
 assert tb["secs"] == 7200 + 3600 + 600 + 30 + 240 + 5400 and tb["since"] == f"{yr - 2}{md}", tb  # 길이 합 · 가장 오래된 날은 스트리머 페이지에서만 셈
 s902 = next(s for s in main.subs() if s["id"] == 902)
 assert (s902["done"], s902["total"]) == (4, 5) and "secs" not in s902  # 구독 목록은 5초마다 불리니 가볍게
@@ -1559,4 +1559,73 @@ main.chzzk_live, main.CHZZK_LIVE_SEC = real_cl, real_sec
 main.q("DELETE FROM jobs WHERE video_id LIKE 'chzzk-live-7733%'")
 main.q("DELETE FROM subs WHERE id IN (901, 902)")
 main.REC_END.clear()
-print("2.1.0 시험 통과")
+
+# ── 2.1.2: 그날 첫 점검 · '지금 점검'은 채널 전체를 견줘 없는 영상을 모두 받음 (그날의 나머지 점검은 최신 것만)
+main.q("UPDATE subs SET enabled=0")
+main.q("DELETE FROM audits")
+main.q("INSERT INTO subs(id, url, name, kinds) VALUES(951, 'https://www.youtube.com/@fullaudit', '전체 점검', 'videos')")
+main.q("INSERT INTO subs(id, url, name, kinds) VALUES(952, 'https://chzzk.naver.com/" + "e" * 32 + "', '치지직 점검', 'streams')")
+fa = lambda i: f"fa00000000{i}"
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,sub_id,kind,meta) VALUES(?,?,'둘','{}','done',951,'videos','{}')", (fa(2), "https://www.youtube.com/watch?v=" + fa(2)))
+main.q("INSERT INTO removed(video_id, t) VALUES(?, 1)", (fa(5),))
+calls = []
+def fake_le(u, limit=None):
+    calls.append((u, limit))
+    if "chzzk" in u:
+        return [], "c", "streams"
+    return [{"id": fa(i), "url": "https://www.youtube.com/watch?v=" + fa(i), "title": f"영상 {i}"} for i in range(1, 6)], "x", "videos"  # 최신순
+keep = (main.list_entries, main.time.sleep, main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent)
+main.list_entries, main.time.sleep, main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent = fake_le, (lambda x: None), (lambda j: None), (lambda *a: []), (lambda j: False), (lambda s, done: {})
+st = lambda v: (main.q("SELECT status FROM jobs WHERE video_id=?", (v,)) or [{"status": None}])[0]["status"]
+last_audit = lambda: json.loads(main.q("SELECT result FROM audits ORDER BY id DESC LIMIT 1")[0]["result"])
+main.run_audit(main.settings())  # 그날 첫 점검 → 전체
+r1 = last_audit()
+assert r1["full"] and r1["missing_added"] == 3, r1
+assert [st(fa(i)) for i in range(1, 6)] == ["queued", "done", "queued", "queued", None]  # 가진 것보다 오래된 영상도 받음 · 화면에서 지운 영상은 빼고
+assert ("https://www.youtube.com/@fullaudit/videos", None) in calls and [l for u, l in calls if "chzzk" in u] == [main.AUDIT_DEPTH], calls  # 치지직 생방송 주소는 늘 limit
+main.q("DELETE FROM jobs WHERE video_id IN (?,?,?)", (fa(1), fa(3), fa(4)))
+main.q("DELETE FROM removed WHERE video_id=?", (fa(5),))  # 지운 영상도 '아는 영상'이라 바닥이 됨 → 잠깐 빼고 봄
+calls.clear()
+main.run_audit(main.settings())  # 같은 날 두 번째 → 최신 것만 · 가진 것 중 가장 오래된 것보다 새 영상만
+r2 = last_audit()
+assert not r2["full"] and r2["missing_added"] == 1 and [st(fa(i)) for i in (1, 3, 4)] == ["queued", None, None] and calls[0][1] == main.AUDIT_DEPTH, (r2, calls)
+main.q("INSERT INTO removed(video_id, t) VALUES(?, 1)", (fa(5),))
+main.audit_now()  # 직접 누른 '지금 점검' → 전체
+assert main.STATE.pop("audit_now") and main.STATE.get("audit_full")
+main.run_audit(main.settings())
+r3 = last_audit()
+assert r3["full"] and r3["missing_added"] == 2 and "audit_full" not in main.STATE and [st(fa(i)) for i in (3, 4, 5)] == ["queued", "queued", None]
+# 목록에는 있는데 파일이 없어진 받은 영상 · 노래 → 다시 받음 ('원본이 사라짐' 표시가 있어도 받아 봄). 끝난 생방송 녹화만 알리기만
+for v, kind, live, meta in (("lostvideo01", "videos", 0, {}), ("lostmusic01", "music", 0, {}), ("lostlive001", "streams", 1, {}), ("lostgone001", "videos", 0, {"source_gone": 1})):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,kind,live,meta,filepath,retries,error) VALUES(?,?,?,'{}','done',?,?,?,?,5,'옛 안내')",
+           (v, "https://www.youtube.com/watch?v=" + v, v, kind, live, json.dumps(meta), "/없는/곳/" + v + ".mp4"))
+for i in range(8):  # 멀쩡한 영상 (없어진 것이 절반을 넘지 않게)
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,kind,meta) VALUES(?,?,'멀쩡','{}','done','videos','{}')", (f"finevideo{i:02}", f"https://www.youtube.com/watch?v=finevideo{i:02}"))
+lostids = {r["id"] for r in main.q("SELECT id FROM jobs WHERE video_id LIKE 'lost%'")}
+main.file_issue = lambda j: "파일 없음 (삭제/이동됨)" if j["id"] in lostids else None
+main.run_audit(main.settings())
+r4 = last_audit()
+assert r4["refetched"] == 3 and "lost_hold" not in r4, r4
+assert [st(v) for v in ("lostvideo01", "lostmusic01", "lostlive001", "lostgone001")] == ["queued", "queued", "done", "queued"]
+assert main.q("SELECT retries, error, progress FROM jobs WHERE video_id='lostvideo01'")[0] == {"retries": 0, "error": None, "progress": 0}
+assert [i["title"] for i in main.audit()["history"][0]["result"]["file_issues"]] == ["lostlive001"]  # 다시 받는 것은 '파일 문제'에서 빠짐
+# 절반 넘게 없으면 디스크가 안 붙은 것 → 하나도 다시 받지 않고 알리기만
+main.q("UPDATE jobs SET status='done' WHERE video_id LIKE 'lost%'")
+main.STATE.pop("audit_cache", None)
+main.file_issue = lambda j: "파일 없음 (삭제/이동됨)"
+ndone = main.q("SELECT COUNT(*) n FROM jobs WHERE status='done'")[0]["n"]
+main.run_audit(main.settings())
+r5 = last_audit()
+assert r5["lost_hold"] == ndone and "refetched" not in r5 and st("lostvideo01") == "done" and main.q("SELECT COUNT(*) n FROM jobs WHERE status='done'")[0]["n"] == ndone, r5
+main.list_entries, main.time.sleep, main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent = keep
+# 같은 영상 찾기: 반주 판(Inst.) 같은 다른 판은 같은 영상이 아님 · 괄호 속 덧말만 다른 것은 그대로 같은 영상
+for v, title in (("dupsong0001", "Night Walk"), ("dupsong0002", "Night Walk (Inst.)"), ("dupsong0003", "별이 뜨는 밤 (자막)"), ("dupsong0004", "별이 뜨는 밤")):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,kind,meta,finished) VALUES(?,?,?,'{}','done','music',?,1)", (v, "https://www.youtube.com/watch?v=" + v, title, json.dumps({"duration": 282.1})))
+dg = [sorted(i["title"] for i in grp["items"]) for grp in main.dupes()["groups"] if any(i["title"].startswith(("Night", "별이")) for i in grp["items"])]
+assert dg == [["별이 뜨는 밤", "별이 뜨는 밤 (자막)"]], dg
+main.q("DELETE FROM jobs WHERE video_id LIKE 'dupsong%'")
+main.q("DELETE FROM jobs WHERE video_id LIKE 'fa0000%' OR video_id LIKE 'lost%' OR video_id LIKE 'finevideo%'")
+main.q("DELETE FROM subs WHERE id IN (951, 952)")
+main.q("DELETE FROM removed WHERE video_id=?", (fa(5),))
+main.q("UPDATE subs SET enabled=1")
+print("test_210 시험 통과")

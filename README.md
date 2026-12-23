@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.1.1-ff0033" alt="v2.1.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.1.2-ff0033" alt="v2.1.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -153,7 +153,7 @@ YouTube/채널명/Season 2026/채널명 - s2026e101801 - 2026-10-18 - 제목 [�
 - 유튜브 **인기 댓글 저장**(선택), **같은 영상 찾기**(지울 것은 직접 고름)
 - **홈** — 지금 녹화 중 · 다음 방송 · 이어서 보기 · 새로 들어온 영상 · 몇 년 전 오늘
 - **보는 화면** — 유튜브처럼 큰 영상 + 채팅 + 다음 영상, 긴 방송용 **방송 지도**(채팅 몰린 곳 · 빈 곳 · 챕터 · 장면 미리보기), **작은 창**으로 계속 보기
-- **스트리머 페이지 · 달력** — 그 사람의 영상 · 생방송 · 노래 · 사라진 영상, 방송한 날과 유튜브 예약 방송
+- **스트리머 페이지 · 달력** — 그 사람의 영상 · 숏츠 · 생방송 · 노래 · 사라진 영상, 방송한 날 · 그날 올라온 영상과 유튜브 예약 방송
 - **찾고 모으기** — 챕터 · 채팅 · 댓글 · 책갈피까지 찾아 그 장면으로, 노래 방송 **곡 목록**, **책갈피**, **구간 저장**, **재생목록 · 묶음**, 합방 **같이 보기**
 - **말한 내용으로 찾기** — 받아쓰기를 켜면 방송에서 한 말로 장면을 찾고 자막으로도 봄 (기본은 끔 · 켤 때 400~750MB 내려받음)
 - 메뉴 5개(홈 · 영상 · 구독 · 달력 · 설정), 밝게 / 어둡게 자동

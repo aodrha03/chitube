@@ -169,7 +169,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "2.1.1"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.1.2"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -2655,7 +2655,7 @@ def names_in(title, names):
 
 def music_check(sub, s):
     """구독한 유튜버의 발표곡을 찾아 대기열에 (노래 폴더에 따로 받음) → 새로 넣은 개수. 세 군데서 찾음:
-    ① 채널의 '발표곡' 탭 — 정식 발매 싱글 · 앨범 (앨범마다 한 번만 펼침, 한 번에 새 앨범 10개까지)
+    ① 채널의 '발표곡' 탭 전체 — 정식 발매 싱글 · 앨범 (앨범마다 한 번만 펼침, 한 번에 새 앨범 10개까지)
     ② 채널에 올라온 노래 영상 — 제목으로 (영상 탭을 같이 구독하면 평소 확인이 가려 넣으므로 여기선 안 봄)
     ③ 다른 채널에 올라온 참여곡 — 이름으로 검색. 제목에 이름과 노래 낱말이 함께 있고, 인증 채널이거나 내가 구독한 채널이 올린 것만
        (팬이 다시 올린 영상 · 이름만 같은 다른 사람을 줄이려고). 받기 직전에 유튜브 분류가 '음악'인지도 확인 (run_job)
@@ -2671,7 +2671,7 @@ def music_check(sub, s):
 
     nap = lambda: time.sleep(random.uniform(3, 8))
     try:
-        albums = listing(base + "/releases", 30)
+        albums = listing(base + "/releases", None)  # 발표곡 탭 전체 (예전엔 최신 30개만 봐서 그보다 오래된 앨범은 받지 못했음). 새로 여는 앨범은 아래처럼 한 번에 10개
     except yt_dlp.utils.DownloadError as e:
         if "does not have a" not in str(e):  # 발표곡 탭이 없는 채널은 정상
             raise
@@ -2861,10 +2861,14 @@ def audit_start(s):
 
 
 def run_audit(s):
-    """유튜브 ↔ 다운로드 기록 비교, 파일 상태 확인, 실패 재시도. 채널 목록을 견주는 동안(audit_subs)은 구독 확인이 유튜브를 쉼 (둘이 같이 물으면 요청이 두 배)"""
+    """유튜브 ↔ 다운로드 기록 비교, 파일 상태 확인, 실패 재시도. 채널 목록을 견주는 동안(audit_subs)은 구독 확인이 유튜브를 쉼 (둘이 같이 물으면 요청이 두 배).
+    그날 첫 점검 · '지금 점검'은 채널 전체를 하나씩 견줘 없는 영상을 모두 받음 (실수로 지운 영상 되살리기). 그날의 나머지 점검은 탭마다 최신 AUDIT_DEPTH 개만
+    — 전체를 매번 보면 유튜브 요청이 두 배가 되고, 그동안 유튜브 구독 확인이 쉼"""
     STATE["auditing"] = STATE["audit_subs"] = True
-    started, res = time.time(), {"subs": [], "missing_added": 0, "gone": []}
-    log("다운로드 점검 시작")
+    day0 = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    full = STATE.pop("audit_full", False) or not any(json.loads(a["result"]).get("full") for a in q("SELECT result FROM audits WHERE started>=?", (day0,)))
+    started, res = time.time(), {"subs": [], "missing_added": 0, "gone": [], "full": full}
+    log("다운로드 점검 시작" + (" (채널 전체를 견줌)" if full else ""))
     try:
         removed = {r["video_id"] for r in q("SELECT video_id FROM removed")}
         known = {r["video_id"] for r in q("SELECT video_id FROM jobs")} | removed  # 지운 영상은 '놓친 영상' 아님 (몇 개 건너뛰었는지는 표시)
@@ -2876,7 +2880,8 @@ def run_audit(s):
             r = {"name": sub["name"], "platform": plat, "listed": 0, "missing": 0, "removed": 0, "error": None}
             for u in sub_urls(sub):
                 try:
-                    entries, _, kind = list_entries(u, AUDIT_DEPTH)
+                    # 치지직 생방송 주소는 늘 limit 을 줌 (없으면 '직접 넣은 주소'로 보고, 방송 중이 아닐 때 오류를 냄)
+                    entries, _, kind = list_entries(u, None if full and not (CHZZK_CH_RE.match(u) and "/live" in u) else AUDIT_DEPTH)
                 except Exception as e:
                     if "does not have a" not in str(e):  # 숏츠/라이브 탭 없는 채널은 정상
                         r["error"] = str(e)[:200]
@@ -2884,7 +2889,8 @@ def run_audit(s):
                             cooldown(r["error"])
                             break
                     continue
-                miss = set(find_missing([e["id"] for e in entries], known, int(s["sub_fetch_limit"])))
+                ids = [e["id"] for e in entries]
+                miss = set(ids) - known if full else set(find_missing(ids, known, int(s["sub_fetch_limit"])))
                 r["listed"] += len(entries)
                 r["removed"] += sum(e["id"] in removed for e in entries)
                 r["missing"] += add_entries([e for e in entries if e["id"] in miss], kind, sub["id"])
@@ -2900,6 +2906,19 @@ def run_audit(s):
         res["files_checked"] = len(done)
         res["files_by"] = collections.Counter(platform_of(j["url"]) for j in done)  # 화면에서 플랫폼별로 볼 때
         res["file_issues"] = [{"id": j["id"], "title": j["title"], "issue": i} for j in done if (i := file_issue(j))]
+        # 목록에는 있는데 파일이 없어진 받은 영상 · 노래(실수로 지움) → 다시 받음. 끝난 생방송 녹화만 뺌 (다시 녹화할 수 없음).
+        # '원본이 사라짐' 표시가 있어도 받아 봄 — 채널 목록에서만 빠진 것(일부 공개)일 수 있음. 못 받으면 '포기'에 남음
+        lost = {i["id"] for i in res["file_issues"] if i["issue"].startswith("파일 없음")}
+        if len(lost) * 2 > len(done):  # 절반 넘게 없으면 지운 게 아니라 디스크가 안 붙은 것 → 받으면 엉뚱한 디스크를 채움
+            res["lost_hold"] = len(lost)
+            log(f"받은 영상 {len(done)}개 중 {len(lost)}개의 파일이 없음 → 받는 폴더(디스크 연결)를 확인해 주세요. 다시 받지 않음")
+        else:
+            back = [j["id"] for j in done if j["id"] in lost and not j["live"]]
+            for i in range(0, len(back), 500):
+                q(f"UPDATE jobs SET status='queued', progress=0, error=NULL, retry_at=NULL, retries=0 WHERE status='done' AND id IN ({','.join(map(str, back[i:i + 500]))})")
+            res["refetched"] = len(back)
+            if back:
+                log(f"파일이 없어진 받은 영상 {len(back)}개를 다시 받음")
         # 썸네일 파일이 없는 받은 영상은 다시 받아 둠 (예전 버전에서 빠졌거나 지워진 것). ponytail: 한 번 점검에 500개까지 — 남으면 다음 점검에 이어서
         fixed = 0
         for j in done:
@@ -3796,7 +3815,7 @@ DAY = "(CASE WHEN live=1 AND started IS NOT NULL THEN strftime('%Y%m%d', started
 VIEWS = {"watching": "video_id IN (SELECT video_id FROM watched WHERE seen=0 AND pos>10)",  # 보다 만 영상 (이어서 보기)
          "fresh": "finished > CAST(strftime('%s', 'now') AS INTEGER) - 7 * 86400",  # 최근 7일에 새로 들어온 영상
          "today": f"substr({DAY}, 5, 4)=strftime('%m%d', 'now', 'localtime') AND substr({DAY}, 1, 4)<strftime('%Y', 'now', 'localtime')",  # 몇 년 전 오늘
-         "streams": "(live=1 OR kind='streams')", "videos": "COALESCE(live,0)=0 AND COALESCE(kind,'videos') IN ('videos','shorts')", "music": "kind='music'",
+         "streams": "(live=1 OR kind='streams')", "videos": "COALESCE(live,0)=0 AND COALESCE(kind,'videos')='videos'", "shorts": "COALESCE(live,0)=0 AND kind='shorts'", "music": "kind='music'",
          "gone": "json_extract(meta, '$.source_gone') IS NOT NULL"}  # 원본은 사라졌지만 내 서버에 남은 영상
 
 
@@ -4412,6 +4431,10 @@ def norm_title(t):
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", t)).strip()
 
 
+# 같은 곡의 다른 판을 가르는 낱말 — 한쪽에만 있으면 다른 영상 (예전엔 괄호 안을 지우고 견줘 '노래'와 '노래 (Inst.)'를 같은 영상으로 묶었음)
+EDITION_RE = re.compile(r"inst|off\s?vocal|\bmr\b|remix|acoustic|piano|반주|\bver\b|version", re.I)
+
+
 @app.get("/api/dupes")
 def dupes():
     """같은 영상으로 보이는 받은 영상 묶음 (다시 올린 영상 · 다른 주소로 두 번 받은 영상 · 같은 방송의 녹화와 다시보기).
@@ -4421,6 +4444,7 @@ def dupes():
     by_d, cz_by = collections.defaultdict(list), collections.defaultdict(list)
     for r in rows:
         r["n"] = norm_title(r["title"])
+        r["nums"], r["ver"] = re.findall(r"\d+", r["n"]), sorted(x.lower() for x in EDITION_RE.findall(r["title"] or ""))
         if r["n"] and isinstance(r["d"], (int, float)) and r["d"] > 0:
             by_d[int(r["d"]) // 10].append(r)
         if r["n"] and platform_of(r["url"]) == "chzzk":
@@ -4440,12 +4464,17 @@ def dupes():
     for k, group in by_d.items():
         near = group + by_d.get(k + 1, [])
         for a in group:
+            m = None
             for b in near:
                 if b["id"] <= a["id"] or abs(a["d"] - b["d"]) > max(5, max(a["d"], b["d"]) * 0.01):
                     continue
-                if a["n"] != b["n"] and re.findall(r"\d+", a["n"]) != re.findall(r"\d+", b["n"]):
-                    continue  # "1화" · "2화" 처럼 숫자만 다른 연재물은 다른 영상 (길이가 비슷해도)
-                m = difflib.SequenceMatcher(None, a["n"], b["n"])
+                if a["ver"] != b["ver"] or (a["n"] != b["n"] and a["nums"] != b["nums"]):
+                    continue  # 반주 판 · 리믹스 같은 다른 판, "1화" · "2화" 처럼 숫자만 다른 연재물은 다른 영상 (길이가 비슷해도)
+                if a["n"] != b["n"] and 2 * min(len(a["n"]), len(b["n"])) < 0.8 * (len(a["n"]) + len(b["n"])):
+                    continue  # 글자 수만으로도 80% 가 안 됨 → 견줄 것 없음 (영상 6천 개에 10초 걸리던 것을 줄임)
+                if a["n"] != b["n"]:
+                    m = m or difflib.SequenceMatcher(None, "", a["n"])  # 견주는 준비(두 번째 글)는 a 마다 한 번만 — 짝마다 새로 만들면 느림
+                    m.set_seq1(b["n"])
                 if a["n"] == b["n"] or (m.real_quick_ratio() >= 0.8 and m.quick_ratio() >= 0.8 and m.ratio() >= 0.8):
                     join(a, b, "제목 · 길이가 거의 같음")
     for group in cz_by.values():  # 치지직: 같은 채널 같은 제목의 녹화와 다시보기 (녹화는 늦게 시작해 더 짧을 수 있음)
@@ -4779,10 +4808,10 @@ def subs(platform: str | None = None):
 
 @app.get("/api/tabs")
 def tabs(sub: str):
-    """스트리머 페이지: 탭마다 영상 수 {videos, streams, music, gone} + 길이 합(secs) · 가장 오래된 날(since) — 받아 둔 것만.
+    """스트리머 페이지: 탭마다 영상 수 {videos, shorts, streams, music, gone} + 길이 합(secs) · 가장 오래된 날(since) — 받아 둔 것만.
     (구독 목록에 실으면 구독 화면이 5초마다 모든 영상 정보를 풀어 읽게 됨)"""
     ids = sub_ids(sub)
-    keys = ("videos", "streams", "music", "gone")
+    keys = ("videos", "shorts", "streams", "music", "gone")
     return q(f"SELECT {', '.join(f'COALESCE(SUM({VIEWS[k]}), 0) AS {k}' for k in keys)}, "
              f"COALESCE(SUM(json_extract(meta, '$.duration')), 0) AS secs, MIN({DAY}) AS since FROM jobs "
              f"WHERE status='done' AND sub_id IN ({','.join('?' * len(ids))})", ids)[0]
@@ -5043,8 +5072,8 @@ def audit(platform: str | None = None):
 
 
 @app.post("/api/audit/run")
-def audit_now():  # 구독 확인 스레드가 바로 실행
-    STATE["audit_now"] = True
+def audit_now():  # 구독 확인 스레드가 바로 실행. 직접 누른 점검은 채널 전체를 견줌
+    STATE["audit_now"] = STATE["audit_full"] = True
     STATE.pop("audit_cache", None)
     WAKE.set()
 
