@@ -4,6 +4,19 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.1.1 — 2026-12-23
+Lets you fix the watch history by hand, and fixes problems found on a server freshly installed with 2.1.0. Settings, videos and subscriptions carry over.
+### Added
+- **Mark as watched · Clear watch history**: two buttons in the info box on the watch page. **Mark as watched** takes the video out of Continue watching and it starts from the beginning next time. **Clear watch history** removes both the saved position and the watched mark of that video. On the home page, the × on a **Continue watching** card clears it right there. Video files are not touched
+- Watched videos carry a **Watched** tag on their card
+### Fixed
+- **A subscription's "Videos" (streamer page) showed only some of the videos**: videos read in from the folder, and videos of a channel you unsubscribed from and subscribed to again, were not linked to the subscription, so only the few dozen seen by recent checks appeared (on a real server: 0 of one channel's 799 videos) → they are linked to the subscription with the same channel name. This runs on every folder scan, when a subscription is added and when a backup is restored; after updating, videos already in the list are linked within the hour. If two subscriptions on the same site share a name, nothing is linked
+- **Deleting the config folder and installing again left the list empty**: since 2.1.0 a copy of the list backup is also kept in `.chitube-backup/` in the download folder, but it was only used when the list was corrupt → it is now used when there is no list at all (list, subscriptions, settings, watch history and bookmarks carry over; videos downloaded after the backup are read back from the folder). Logins and saved chat and comments live only in `config/`, so it is still best to keep `config/` when updating. A list backup is now also written on shutdown, so the list continues from just before the stop (it used to be once a day)
+- **Downloads started before the folder had been read**: after a fresh install, most videos that subscription checks put in the queue are already in the folder, but they were started one by one before the folder scan finished — each existing video was checked again (YouTube requests per video) and one was even downloaded again and overwritten (on a real server: a 21 GB video) → new downloads wait until the folder has been read (the queue line says so; live recording is not affected; after start-up the first scan is waited for at most 10 minutes). Once it is read, videos that are in the folder become done with that file
+- **Shorts read in from the folder came in as ordinary videos** → portrait YouTube videos of three minutes or less are treated as Shorts (already imported ones are corrected too)
+- **The streamer page opened on an empty tab**: a channel with only songs opened on "Videos 0" and looked empty → it opens on the first tab that has videos
+- **A large library took hours to appear in the list**: once a folder scan hit its per-pass limit (300 on its own, 5,000 from the Read again button), the rest was only picked up 300 per hour → the scan now continues right away until nothing is left. This shows up after a fresh install pointed at an existing video folder (on a real server it had stopped at 5,300 of about 6,700)
+
 ## v2.1.0 — 2026-12-23
 Keeps recordings from being missed or lost, fixes problems by itself, and has new screens for watching and finding what you saved. Settings, videos and subscriptions carry over.
 ### Added (protecting recordings)

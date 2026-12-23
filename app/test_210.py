@@ -364,6 +364,31 @@ j = row("errorvideo1")
 assert (j["status"], j["title"], j["sub_id"], j["error"]) == ("done", "원래 제목", 5, None) and j["filepath"].endswith("[errorvideo1].mp4")
 assert row("busyvideo01")["status"] == "downloading" and not row("busyvideo01")["filepath"]
 main.q("DELETE FROM jobs WHERE video_id='busyvideo01'")
+# 저장 폴더를 다 읽기 전에는 새 받기를 시작하지 않음 (2.1.1): 켠 뒤 첫 읽기 전(10분까지) · 더 읽을 것이 남았을 때 · 이어 읽는 중
+keep_scan = main.STATE.pop("scan", None)
+main.STATE["scan_wait"] = time.time() + 600
+assert main.scan_pending() and main.jobs(status="active")["scanning"] is True
+main.STATE["scan_wait"] = time.time() - 1
+assert not main.scan_pending()  # 10분이 지나면 기다리지 않음
+main.STATE["scan"] = {"added": 0, "more": True}
+assert main.scan_pending()
+main.STATE["scan"] = {"added": 3}
+assert not main.scan_pending() and main.jobs(status="active")["scanning"] is False
+main.STATE["scan_more"] = True
+assert main.scan_pending()
+main.STATE["scan_more"] = False
+main.STATE["scan"] = keep_scan
+# 많이 남았으면 끝까지 이어 읽음 (2.1.1): 한 번에 2개씩만 읽게 해도 다섯 개가 다 들어옴 · 도는 동안엔 하나만
+for i in range(5):
+    put(f"YouTube/채널C/2026-12-0{i + 1} - 많은 파일 {i} [manyfiles0{i}].mp4")
+assert main.scan_more() is None  # 남은 것이 없으면 아무것도 안 함
+res = main.scan_library(limit=2)
+assert res["added"] == 2 and res["more"] and main.STATE["scan"]["more"]
+th = main.scan_more(limit=2)
+assert th and main.scan_more(limit=2) is None
+th.join(120)
+assert not th.is_alive() and all(row(f"manyfiles0{i}") for i in range(5)) and not main.STATE["scan"].get("more") and not main.STATE["scan_more"]
+assert any("이어서 읽습니다" in e["msg"] for e in main.LOG)
 assert main.chan_dir(yt) == os.path.join(lib, "YouTube/채널A") and main.chan_dir(vod) == os.path.join(lib, "Chzzk/스트리머")
 assert main.chan_dir(os.path.join(lib, "Chzzk/스트리머/2026-12-02 - 방송/2026-12-02 - 방송 [1234567].mp4")) == os.path.join(lib, "Chzzk/스트리머")
 # ── 목록 자동 백업: 하루 한 번 · 백업 파일은 7개까지 · 받는 폴더에도
@@ -378,7 +403,10 @@ assert os.path.exists(os.path.join(lib, ".chitube-backup", os.path.basename(bk))
 real_db, real_ev = main.DB, main.EVENTS
 main.EVENTS = os.path.join(tempfile.mkdtemp(), "events.jsonl")
 main.DB = os.path.join(tempfile.mkdtemp(), "app.db")
-main.repair_db()  # 없는 DB
+main.OUT = tempfile.mkdtemp()
+main.repair_db()  # 없는 DB · 받는 폴더에 백업도 없음 → 아무것도 안 함 (백업이 있을 때는 아래에서)
+assert not os.path.exists(main.DB)
+main.OUT = lib
 shutil.copyfile(real_db, main.DB)
 main.repair_db()
 assert not glob_broken(main.DB) if (glob_broken := lambda p: [f for f in os.listdir(os.path.dirname(p)) if ".broken-" in f]) else 0
@@ -395,7 +423,59 @@ no_backup, main.BACKUP_DIR, main.OUT = main.BACKUP_DIR, tempfile.mkdtemp(), temp
 main.repair_db()  # 백업이 없으면 빈 목록으로 시작 (프로그램은 켜짐)
 main.init_db()
 assert main.q("SELECT COUNT(*) n FROM jobs")[0]["n"] == 0 and "빈 목록" in main.events()[0]["msg"]
+# 설정 폴더를 통째로 지우고 새로 설치 (2.1.1): DB 가 없어도 받는 폴더에 자동 백업이 있으면 그것으로 시작
+main.DB, main.BACKUP_DIR, main.OUT = real_db, tempfile.mkdtemp(), tempfile.mkdtemp()
+assert main.backup_db() and os.listdir(os.path.join(main.OUT, ".chitube-backup"))
+main.DB, main.BACKUP_DIR, main.EVENTS = os.path.join(tempfile.mkdtemp(), "새 폴더", "app.db"), tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "events.jsonl")
+main.repair_db()
+assert os.path.exists(main.DB) and main.q("SELECT 1 FROM jobs WHERE video_id='12345678'") and "받는 폴더의 자동 백업" in main.events()[0]["msg"], main.events()
+main.repair_db()  # 멀쩡한 DB 는 그대로 (기록도 더 남기지 않음)
+assert len(main.events()) == 1
+main.DB, main.OUT, main.EVENTS = os.path.join(tempfile.mkdtemp(), "app.db"), tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "events.jsonl")
+main.repair_db()  # 처음 설치 (DB 도 백업도 없음): 아무것도 안 함
+assert not os.path.exists(main.DB) and not main.events()
+# 끌 때의 백업: 오늘 것이 있어도 새로 씀 → 그 뒤 새로 설치하면 끄기 직전 목록으로 · 빈 목록의 백업은 건너뜀
+main.DB, main.BACKUP_DIR, main.OUT = real_db, tempfile.mkdtemp(), tempfile.mkdtemp()
+first = main.backup_db()
+main.q("INSERT INTO jobs(video_id,url,title,status,opts) VALUES('afterbackup','https://www.youtube.com/watch?v=afterbackup','백업 뒤에 받은 영상','done','{}')")
+assert first and main.backup_db() is None and main.backup_db(force=True) == first
+side = os.path.join(main.OUT, ".chitube-backup")
+assert os.listdir(side) == [os.path.basename(first)]  # 임시 파일이 남지 않음
+empty_db = os.path.join(tempfile.mkdtemp(), "app.db")
+main.DB = empty_db
+main.init_db()
+with gzip.open(os.path.join(side, "chitube-29991231.db.gz"), "wb") as f:  # 더 새 날짜의 빈 목록 백업 (새로 설치한 날 만들어진 것)
+    f.write(open(empty_db, "rb").read())
+main.DB, main.BACKUP_DIR, main.EVENTS = os.path.join(tempfile.mkdtemp(), "app.db"), tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "events.jsonl")
+main.repair_db()
+assert main.q("SELECT 1 FROM jobs WHERE video_id='afterbackup'") and os.path.basename(first) in main.events()[0]["msg"], main.events()
+main.DB = real_db
+main.q("DELETE FROM jobs WHERE video_id='afterbackup'")
 main.DB, main.EVENTS, main.BACKUP_DIR, main.OUT = real_db, real_ev, no_backup, lib
+# 구독과 끊긴 영상 잇기 (2.1.1): 채널 이름이 같은 구독에 — 같은 사이트 · 그 이름의 구독이 하나뿐일 때만 · 받은 영상만
+for sid, u, nm in ((91, "https://www.youtube.com/@linkme", "이을 채널"), (92, "https://chzzk.naver.com/" + "9" * 32, "이을 채널"),
+                   (93, "https://www.youtube.com/@dup1", "겹친 이름"), (94, "https://www.youtube.com/@dup2", "겹친 이름")):
+    main.q("INSERT INTO subs(id, url, name) VALUES(?,?,?)", (sid, u, nm))
+YT, CZ = "https://www.youtube.com/watch?v=", "https://chzzk.naver.com/video/"
+for vid, u, st_, ch, fp, sid in (("linkvid0001", YT, "done", "이을 채널", None, None), ("77001", CZ, "done", "이을 채널", None, None), ("linkvid0003", YT, "done", "겹친 이름", None, None),
+                                 ("linkvid0004", YT, "queued", "이을 채널", None, None), ("linkvid0005", YT, "done", "옛 이름", os.path.join(lib, "YouTube/이을 채널/Season 2026/2026-12-01 - 폴더로 [linkvid0005].mp4"), None),
+                                 ("linkvid0006", YT, "done", "이을 채널", None, 5), ("linkvid0007", YT, "done", "모르는 채널", None, None)):
+    main.q("INSERT INTO jobs(video_id,url,title,status,filepath,sub_id,meta,opts) VALUES(?,?,'잇기',?,?,?,?,'{}')", (vid, u + vid, st_, fp, sid, json.dumps({"channel": ch})))
+subof = lambda vid: row(vid)["sub_id"]
+assert main.link_subs() == 3 and main.link_subs() == 0
+assert [subof(v) for v in ("linkvid0001", "77001", "linkvid0003", "linkvid0004", "linkvid0005", "linkvid0006", "linkvid0007")] == [91, 92, None, None, 91, 5, None]
+assert main.tabs("91")["videos"] == 2  # 구독의 '영상 보기'에 나옴
+# 폴더에서 읽은 숏츠 (2.1.1): 세로 · 3분 이하의 유튜브 영상은 숏츠로 — 새로 읽을 때도, 예전에 일반 영상으로 읽어 둔 것도
+tall = os.path.join(lib, "YouTube/이을 채널/2026-12-02 - 세로 영상 [tallshort01].mp4")
+os.makedirs(os.path.dirname(tall), exist_ok=True)
+ff("-f", "lavfi", "-i", "testsrc2=size=180x320:rate=10", "-f", "lavfi", "-i", "sine", "-t", "3", *ENC, tall)
+os.utime(tall, (old, old))
+for vid, res_, dur, imp, u in (("oldshort001", "1080x1920", 59, 1, YT), ("oldwide0001", "1920x1080", 59, 1, YT), ("oldlong0001", "1080x1920", 600, 1, YT), ("oldmine0001", "1080x1920", 59, None, YT), ("77002", "1080x1920", 59, 1, CZ)):
+    main.q("INSERT INTO jobs(video_id,url,title,status,kind,live,meta,opts) VALUES(?,?,'잇기','done','videos',0,?,'{}')", (vid, u + vid, json.dumps({"resolution": res_, "duration": dur, **({"imported": 1} if imp else {})})))
+assert main.scan_library()["added"] == 1
+assert [row(v)["kind"] for v in ("tallshort01", "oldshort001", "oldwide0001", "oldlong0001", "oldmine0001", "77002")] == ["shorts", "shorts", "videos", "videos", "videos", "videos"]
+assert subof("tallshort01") == 91  # 읽어 들이면서 구독에도 이어짐 (폴더 이름)
+main.q("DELETE FROM jobs WHERE title='잇기'"); main.q("DELETE FROM subs WHERE id IN (91,92,93,94)")
 # ── 현황 요약: 어제 · 오늘 녹화 · 받은 영상 · 문제, 스스로 고친 일
 main.EVENTS = os.path.join(tempfile.mkdtemp(), "events.jsonl")
 main.event("guard", "멈춤 지킴이 시험")
@@ -431,6 +511,19 @@ main.save_pos(wj, main.Pos(pos=20, dur=45))  # 짧은 영상: 반쯤 본 것은 
 assert main.job(wj)["watch"]["seen"] == 0
 main.save_pos(wj, main.Pos(pos=41, dur=45))
 assert main.job(wj)["watch"]["seen"] == 1
+# 손으로 바꾸기 (2.1.1): 시청 기록 지우기 / 다 본 것으로 표시
+watching = lambda: wj in [j["id"] for j in main.jobs(status="done", view="watching")["jobs"]]
+assert main.set_seen(wj, main.Seen(seen=False)) == {"watch": None} and main.job(wj)["watch"] is None
+assert main.set_seen(wj, main.Seen(seen=False)) == {"watch": None}  # 기록이 없어도 그대로
+assert main.set_seen(wj, main.Seen(seen=True)) == {"watch": {"pos": 0, "dur": 3600, "seen": 1}}  # 길이는 영상 정보의 것
+row_ = next(j for j in main.jobs(search="이어 볼 영상")["jobs"] if j["id"] == wj)
+assert (row_["wpos"], row_["wseen"]) == (None, 1) and not watching()
+main.save_pos(wj, main.Pos(pos=600, dur=3600))  # 표시한 뒤 다시 보면 보던 중으로
+assert watching() and main.set_seen(wj, main.Seen(seen=True))["watch"]["seen"] == 1 and not watching()  # 보던 영상을 다 본 것으로 → 이어서 보기에서 빠짐
+main.save_pos(wj, main.Pos(pos=700, dur=3600))
+assert watching() and main.set_seen(wj, main.Seen(seen=False)) == {"watch": None} and not watching()  # 보던 영상의 기록 지우기
+assert fails(lambda: main.set_seen(999999, main.Seen(seen=True)), "") and os.path.exists(main.DB)
+main.set_seen(wj, main.Seen(seen=True))  # 아래에서 영상을 지우면 이것도 같이 지워져야 함
 main.delete_job(wj)
 assert not main.q("SELECT 1 FROM watched WHERE video_id='watchvid001'")
 # ── 녹화가 중간에 끊겨 보존된 방송도 채널 이름 · 날짜가 남음 (녹화를 시작할 때 먼저 적어 둠)

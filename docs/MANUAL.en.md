@@ -203,6 +203,7 @@ Deleting a list, a collection or a bookmark never deletes a video file. Deleting
 
 - Play in the browser, **Save to my computer** (the file exactly as stored on the server), open the original page
 - It remembers where you stopped and **continues from there** next time (a video watched to the end starts over). The card shows how far you watched as a bar
+- You can also fix the watch history by hand: in the info box on the watch page, **Mark as watched** (leaves Continue watching, starts over next time, and the card gets a **Watched** tag) and **Clear watch history** (removes the saved position and the watched mark). On the home page, the × on a **Continue watching** card clears it right there. Video files stay as they are
 - **Retry**: the existing file is replaced only after the new download succeeds. (A finished live recording cannot be downloaded again.)
 - **Remove from list** keeps the file. **Delete files too** removes the video, thumbnail, subtitles and .nfo (cannot be undone). Either way, subscriptions won't download a removed video again (pasting its address does; to forget, use Settings → Maintenance → Removed-video memory → Clear).
 - The **Waiting** row shows why it is waiting (pause between videos, daily limit, free space) and how long it will take; **Pause downloads** stops new videos from starting (running downloads and live recordings continue) and **Resume** picks up again
@@ -291,11 +292,12 @@ Season = upload year, episode = month+day + index within the day. Turn off Setti
 
 ### Videos you put in the folders
 
-Videos downloaded by another ChiTube and copied into the download folders are added to the list within an hour — or at once with Settings → Maintenance → Clean-up → **Re-read folders**.
+Videos downloaded by another ChiTube and copied into the download folders are added to the list within an hour (a large library is read through to the end — about 20 minutes for 5,000 videos) — or at once with Settings → Maintenance → Clean-up → **Re-read folders**.
 
 - Only files named the way ChiTube names them (`… date - title [videoID].mp4`) are recognised. The nfo, thumbnail and subtitles next to the file are used too.
 - If the file belongs to a video that is in the list but not downloaded yet (waiting or failed), that entry becomes done with this file. A moved file only gets its path corrected.
 - **Recording files that were cut off from the list** (ended with an error but still in the folder) are added and converted to mp4.
+- If a subscription has the same channel name, the videos are linked to it and show up under that subscription's **Videos**. Portrait YouTube videos of three minutes or less come in as Shorts.
 - Only files unchanged for two minutes are read, so a file still being copied is left alone. Nothing is moved or deleted.
 - A video you removed from the list while keeping its file is not added again on its own (**Re-read folders** does add it).
 
@@ -364,9 +366,10 @@ ChiTube keeps the request rate low. The defaults are safe. (Chzzk doesn't block,
 
 Settings → Maintenance → Backup → **Download backup** / **Restore**. Use it when moving servers or reinstalling. Logins and the list of downloaded videos are not included (existing subscriptions are skipped on restore).
 
-**The list of downloaded videos is backed up automatically.** Once a day the database (list, subscriptions, settings — no logins) is compressed into `config/backup/` and `.chitube-backup/` in the download folder; the last 7 files are kept, and the newest can be downloaded under Settings → Maintenance → Backup.
+**The list of downloaded videos is backed up automatically.** Once a day, and every time ChiTube shuts down, the database (list, subscriptions, settings — no logins) is compressed into `config/backup/` and `.chitube-backup/` in the download folder; the last 7 files are kept, and the newest can be downloaded under Settings → Maintenance → Backup.
 
 - If the database is damaged when ChiTube starts, it **restores the newest backup by itself** (the damaged file is kept as `config/app.db.broken-<date>`). Videos downloaded after that backup are read back from the download folders.
+- **If the `config/` folder is gone** (deleted for a fresh install, or the whole folder was replaced while updating), ChiTube also starts from a backup in `.chitube-backup/` in the download folder when there is one. The list, subscriptions, settings, watch history and bookmarks carry over. **Logins and saved chat, comments and transcripts live only in `config/` and do not carry over**, so keep `config/` when you update. To really start from nothing, delete `.chitube-backup/` too.
 - To restore by hand: stop the container → unzip the backup (`chitube-<date>.db.gz`) to `config/app.db` → start again.
 
 ### Updates

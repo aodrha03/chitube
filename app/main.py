@@ -169,7 +169,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "2.1.0"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.1.1"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -2530,7 +2530,7 @@ def worker_step(slot, live):
             yt, cz = min(int(s["concurrency"]), MAX_PARALLEL), min(int(s["chzzk_concurrency"]), MAX_PARALLEL)
         # 영상 사이 쉬기(next_at)가 안 끝났으면 유튜브는 안 가져옴. 예전엔 방금 받은 스레드만 쉬고 나머지 스레드가 5초 안에
         # 다음 영상을 가져가서, 설정한 쉬는 시간(15~45초)이 지켜지지 않았음 (유튜브 차단 위험)
-        if not live and (s["hold"] == "1" or yielding()):  # '받기 멈춤' · 녹화가 밀리는 중: 새 영상을 시작하지 않음 (녹화는 놓치면 다시 못 받으니 계속)
+        if not live and (s["hold"] == "1" or yielding() or scan_pending()):  # '받기 멈춤' · 녹화가 밀리는 중 · 저장 폴더를 읽는 중: 새 영상을 시작하지 않음 (녹화는 놓치면 다시 못 받으니 계속)
             yt = cz = 0
         with CLAIM_LOCK:  # 쉬는 시간 확인 → 가져오기 → 다음 쉬는 시간 정하기를 한 번에 (스레드 여럿이 같은 순간에 통과해 한꺼번에 시작하지 않게)
             yt = yt if yt_ok and (live or time.time() >= STATE["next_at"]) else 0
@@ -3015,6 +3015,9 @@ def probe_info(p):
             "streams": [(x.get("codec_type"), x.get("codec_name"), x.get("width"), x.get("height")) for x in d.get("streams") or []]}
 
 
+SHORT_MAX = 180  # 유튜브 숏츠의 가장 긴 길이(초)
+
+
 def file_meta(p, m, near):
     """영상 파일 하나 → 목록에 넣을 값 (jobs 칸, meta). 제목 · 채널 · 설명은 옆의 nfo → 파일 안 태그 → 파일 이름 순.
     near = 같은 채널 폴더에 있는 아는 영상에서 물려받을 것 (구독 · 채널 이름 · 생방송 주소). 열리지 않는 파일이면 None"""
@@ -3040,8 +3043,33 @@ def file_meta(p, m, near):
             "imported": time.time()}
     if live and is_ts(p):  # 녹화 뒤 정리가 안 된 채 목록과 끊겨 있던 녹화 → mp4 로 정리 (retry_unsaved)
         meta["unsaved"] = "목록과 끊겨 있던 녹화 파일 (mp4 로 정리할 차례를 기다림)"
+    short = not live and not vid.isdigit() and v and v[2] and v[3] and v[3] > v[2] and info["duration"] <= SHORT_MAX  # 세로 · 3분 이하의 유튜브 영상 = 숏츠
     return ({"video_id": vid, "url": url, "title": nfo.get("title") or tags.get("title") or title, "sub_id": near.get("sub_id"),
-             "kind": "streams" if live else "videos", "live": int(live)}, {k: x for k, x in meta.items() if x not in (None, "", [])})
+             "kind": "streams" if live else "shorts" if short else "videos", "live": int(live)}, {k: x for k, x in meta.items() if x not in (None, "", [])})
+
+
+def link_subs():
+    """구독과 끊겨 있는 받은 영상을 채널 이름이 같은 구독에 이음 → 이은 개수.
+    폴더에서 읽어 들인 영상 · 구독을 지웠다 다시 한 채널의 영상은 구독 번호가 없어, 구독의 '영상 보기'(스트리머 페이지)에 최근 확인된 몇십 개만 나왔음.
+    같은 사이트에 그 이름의 구독이 하나뿐일 때만 (둘이면 어느 쪽인지 모름). 이름은 영상 정보의 채널, 안 맞으면 채널 폴더 이름"""
+    by = collections.defaultdict(list)
+    for s in q("SELECT id, url, name FROM subs"):
+        by[(platform_of(s["url"]), (s["name"] or "").strip())].append(s["id"])
+    one = {k: v[0] for k, v in by.items() if len(v) == 1 and k[1]}
+    todo = collections.defaultdict(list)
+    for r in q("SELECT id, url, filepath, json_extract(meta, '$.channel') ch FROM jobs WHERE sub_id IS NULL AND status='done'") if one else ():
+        p = platform_of(r["url"])
+        sid = one.get((p, str(r["ch"] or "").strip())) or (r["filepath"] and one.get((p, os.path.basename(chan_dir(r["filepath"])))))
+        if sid:
+            todo[sid].append(r["id"])
+    n = 0
+    for sid, ids in todo.items():
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            n += len(q(f"UPDATE jobs SET sub_id=? WHERE sub_id IS NULL AND id IN ({','.join('?' * len(part))}) RETURNING id", [sid, *part]))
+    if n:
+        log(f"구독과 끊겨 있던 영상 {n}개를 채널 이름이 같은 구독에 이음")
+    return n
 
 
 def scan_library(manual=False, limit=300):
@@ -3132,7 +3160,12 @@ def scan_library(manual=False, limit=300):
                             log(f"저장 폴더 읽기: 건너뜀 {name[:80]} — {str(e)[:80]}")
         if res["added"] or res["revived"] or res["relinked"]:
             log(f"저장 폴더 읽기: 목록에 없던 영상 {res['added']}개 · 끊겨 있던 녹화 {res['revived']}개를 목록에 넣음, 옮겨진 파일 {res['relinked']}개 다시 찾음"
-                + (" (더 있음 — 다음에 이어서)" if res.get("more") else ""))
+                + (" (더 있음 — 이어서 읽습니다)" if res.get("more") else ""))
+        link_subs()
+        res_ = "json_extract(meta, '$.resolution')"  # 예전(2.1.0)에 일반 영상으로 읽어 들인 숏츠: 세로 · 3분 이하 → 숏츠로
+        q(f"""UPDATE jobs SET kind='shorts' WHERE kind='videos' AND COALESCE(live, 0)=0 AND json_extract(meta, '$.imported') IS NOT NULL AND url LIKE '%youtube.com/%'
+              AND json_extract(meta, '$.duration') <= ? AND instr({res_}, 'x') > 1
+              AND CAST(substr({res_}, 1, instr({res_}, 'x') - 1) AS INTEGER) < CAST(substr({res_}, instr({res_}, 'x') + 1) AS INTEGER)""", (SHORT_MAX,))
         STATE["scan"] = res | {"t": time.time()}
         return res
     finally:
@@ -3178,11 +3211,12 @@ def backups():
     return sorted(glob.glob(os.path.join(BACKUP_DIR, "chitube-*.db.gz")))
 
 
-def backup_db():
+def backup_db(force=False):
     """받은 영상 목록 · 구독 · 설정(DB 전체)을 하루 한 번 압축해 둠 → config/backup/chitube-날짜.db.gz (백업 파일은 최근 7개만).
-    받는 폴더의 '.chitube-backup' 에도 같은 것을 둠 — 설정 폴더가 통째로 사라져도 목록을 되살릴 수 있게. 오늘 것이 있으면 아무것도 안 함 → 만든 파일 경로"""
+    받는 폴더의 '.chitube-backup' 에도 같은 것을 둠 — 설정 폴더가 통째로 사라져도 목록을 되살릴 수 있게. 오늘 것이 있으면 아무것도 안 함 → 만든 파일 경로.
+    force = 오늘 것이 있어도 새로 씀 (끌 때: 폴더를 통째로 바꾸는 업데이트에서도 끄기 직전의 목록으로 이어지게)"""
     out = os.path.join(BACKUP_DIR, time.strftime("chitube-%Y%m%d.db.gz"))
-    if os.path.exists(out):
+    if os.path.exists(out) and not force:
         return None
     os.makedirs(BACKUP_DIR, exist_ok=True)
     snap = out + ".db"
@@ -3205,7 +3239,8 @@ def backup_db():
     try:  # 받는 폴더에도 (다른 디스크인 경우가 많음). 못 쓰면 넘어감
         side = os.path.join(OUT, ".chitube-backup")
         os.makedirs(side, exist_ok=True)
-        shutil.copyfile(out, os.path.join(side, os.path.basename(out)))
+        shutil.copyfile(out, os.path.join(side, os.path.basename(out) + ".tmp"))  # 쓰다 꺼져도 반쪽 파일이 백업 자리에 남지 않게
+        os.replace(os.path.join(side, os.path.basename(out) + ".tmp"), os.path.join(side, os.path.basename(out)))
         for f in sorted(glob.glob(os.path.join(side, "chitube-*.db.gz")))[:-BACKUP_KEEP]:
             rm(f)
     except OSError:
@@ -3217,25 +3252,30 @@ def backup_db():
 def repair_db():
     """시작할 때 DB 가 깨졌는지 확인 → 깨졌으면 그 파일은 옆에 남기고(app.db.broken-날짜) 가장 최근 자동 백업으로 되돌림.
     (정전 · 디스크 오류로 DB 가 깨지면 프로그램이 아예 안 켜졌음.) 백업이 없으면 빈 목록으로 시작 — 받아 둔 영상은 '저장 폴더 읽기'가 목록에 다시 넣음.
-    DB 를 열지 못하는 것(권한 · 잠김)은 깨진 게 아니므로 건드리지 않음"""
-    if not os.path.exists(DB):
-        return
-    try:
-        c = sqlite3.connect(DB, timeout=30)
-        try:
-            ok = c.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
-        finally:
-            c.close()
-    except sqlite3.OperationalError:
-        return
-    except sqlite3.DatabaseError:
-        ok = False
-    if ok:
+    DB 를 열지 못하는 것(권한 · 잠김)은 깨진 게 아니므로 건드리지 않음.
+    DB 가 아예 없을 때(설정 폴더를 지우고 새로 설치 — 업데이트하며 폴더를 통째로 바꾼 경우)도 받는 폴더에 자동 백업이 있으면 그것으로 시작:
+    목록 · 구독 · 설정 · 시청 기록이 이어짐 (로그인 정보와 저장한 채팅 · 댓글은 설정 폴더에만 있어 이어지지 않음)"""
+    fresh = not os.path.exists(DB)
+    if fresh and not glob.glob(os.path.join(OUT, ".chitube-backup", "chitube-*.db.gz")):
         return
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    for ext in ("", "-wal", "-shm"):
-        if os.path.exists(DB + ext):
-            os.replace(DB + ext, f"{DB}.broken-{stamp}{ext}")
+    if not fresh:
+        try:
+            c = sqlite3.connect(DB, timeout=30)
+            try:
+                ok = c.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
+            finally:
+                c.close()
+        except sqlite3.OperationalError:
+            return
+        except sqlite3.DatabaseError:
+            ok = False
+        if ok:
+            return
+        for ext in ("", "-wal", "-shm"):
+            if os.path.exists(DB + ext):
+                os.replace(DB + ext, f"{DB}.broken-{stamp}{ext}")
+    os.makedirs(os.path.dirname(DB), exist_ok=True)
     back = None
     for f in reversed(backups() + sorted(glob.glob(os.path.join(OUT, ".chitube-backup", "chitube-*.db.gz")))):  # 설정 폴더 것 먼저, 없으면 받는 폴더 것
         try:
@@ -3243,6 +3283,8 @@ def repair_db():
                 shutil.copyfileobj(a, b)
             c = sqlite3.connect(DB + ".tmp")
             good = c.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
+            if good and fresh:  # 새로 설치한 날의 빈 목록 백업은 건너뛰고 그 전 것을
+                good = c.execute("SELECT (SELECT COUNT(*) FROM jobs) + (SELECT COUNT(*) FROM subs)").fetchone()[0] > 0
             c.close()
             if good:
                 os.replace(DB + ".tmp", DB)
@@ -3251,8 +3293,43 @@ def repair_db():
         except (OSError, EOFError, sqlite3.DatabaseError):
             continue
     rm(DB + ".tmp")
+    if fresh:
+        if back:
+            event("db", f"목록(DB)이 없어 받는 폴더의 자동 백업 {os.path.basename(back)} 으로 시작함 — 목록 · 구독 · 설정이 이어집니다. "
+                        "그 뒤에 받은 영상은 저장 폴더에서 다시 읽어 옵니다 (로그인은 다시 해 주세요)")
+        return
     event("db", f"목록(DB)이 깨져 있어 {'자동 백업 ' + os.path.basename(back) + ' 으로 되돌림' if back else '빈 목록으로 시작함 (자동 백업 없음)'} — "
                 f"깨진 파일은 app.db.broken-{stamp} 로 남겨 둠. 그 뒤에 받은 영상은 저장 폴더에서 다시 읽어 옵니다")
+
+
+def scan_pending():
+    """저장 폴더를 아직 다 읽지 못했으면 True → 그동안 새 영상 받기를 시작하지 않음 (생방송 녹화는 계속).
+    새로 설치해 예전 폴더를 읽어 들이는 동안 구독 확인이 대기에 넣는 영상은 대부분 이미 폴더에 있는 것 — 다 읽으면 그 파일로 '완료'가 됨.
+    읽기 전에 받기 시작하면 있는 영상을 하나씩 다시 확인하고(유튜브 요청), 다시 받기도 함 (실제 서버: 21GB 영상을 다시 받아 덮어씀).
+    켠 뒤 첫 읽기는 10분까지만 기다림 (읽기가 돌지 못해도 받기가 영영 서 있지 않게)"""
+    sc = STATE.get("scan")
+    return bool((sc is None and time.time() < STATE.get("scan_wait", 0)) or (sc and sc.get("more")) or STATE.get("scan_more"))
+
+
+def scan_more(limit=5000):
+    """폴더 읽기가 '더 있음'으로 끝났으면 남은 것을 끝까지 이어 읽음 (한 번에 limit 개씩) → 도는 스레드, 할 일이 없으면 None.
+    따로 도는 스레드에서: 한 시간마다의 뒷정리(백업 · 못 한 정리 다시)를 붙잡지 않게.
+    예전엔 남은 것을 한 시간에 300개씩만 이어 읽어, 영상 몇천 개를 새로 읽어 들이는 데 몇 시간이 걸렸음"""
+    if not (STATE.get("scan") or {}).get("more") or STATE.get("scan_more"):
+        return None
+    STATE["scan_more"] = True
+
+    def work():
+        try:
+            while (res := scan_library(limit=limit)) and res.get("more"):
+                pass
+        except Exception as e:
+            log(f"저장 폴더 읽기 실패: {str(e)[:150]}")
+        finally:
+            STATE["scan_more"] = False
+    th = threading.Thread(target=work, daemon=True, name="저장 폴더 이어 읽기")
+    th.start()
+    return th
 
 
 def hourly():
@@ -3260,7 +3337,7 @@ def hourly():
     구독 확인과 따로 도는 스레드에서: 큰 저장 폴더를 읽거나 NAS 가 멈칫하는 동안 구독 확인(유튜브 생방송 시작을 알아채는 곳)이 서 있지 않게"""
     try:
         q("DELETE FROM upcoming WHERE start < ?", (time.time() - 86400,))  # 지난 예약 방송 기록
-        for name, f in (("목록 자동 백업", backup_db), ("저장 폴더 읽기", scan_library), ("정리 못 한 녹화 다시 정리", retry_unsaved), ("파일 지문", sum_bg)):
+        for name, f in (("목록 자동 백업", backup_db), ("저장 폴더 읽기", scan_library), ("정리 못 한 녹화 다시 정리", retry_unsaved), ("파일 지문", sum_bg), ("저장 폴더 이어 읽기", scan_more)):
             try:
                 f()
             except Exception as e:
@@ -3555,12 +3632,17 @@ async def lifespan(app):
     for j in waiting_live({j["id"] for j in resume_live}):  # 이어서 녹화할지 확인하던 중에 꺼졌던 녹화 (인터넷을 기다리던 중 등)
         threading.Thread(target=continue_live, args=(j,), daemon=True).start()
     threading.Thread(target=backfill_nfo, daemon=True).start()
+    STATE["scan_wait"] = time.time() + 600  # 켠 뒤 첫 '저장 폴더 읽기'가 끝날 때까지 새 받기를 기다림 (scan_pending)
     log("시작됨")
     yield
     # 종료(컨테이너 중지 · 서버 재부팅): 녹화 중인 ffmpeg 를 정상 종료('q') → 녹화분이 깔끔하게 저장되고 빨리 끝남
     # (다음 시작 때 녹화분 보존 → 방송이 이어지면 새 조각으로). 예전엔 Docker 가 강제로 끝낼 때까지 기다렸음
     for r in q("SELECT video_id FROM jobs WHERE status='downloading' AND live=1"):
         stop_recording(r["video_id"])
+    try:
+        backup_db(force=True)
+    except Exception as e:
+        log(f"목록 자동 백업 실패: {str(e)[:150]}")
     log("종료")
 
 
@@ -3771,6 +3853,7 @@ def jobs(sub: str | None = None, platform: str | None = None, status: str | None
             # 대기열이 왜 안 움직이는지 화면이 알려 줄 수 있게: 받기 멈춤 · 남은 공간 부족 · 유튜브 하루 한도
             "hold": s["hold"] == "1", "disk_low": bool(STATE.get("disk_low")), "today": done_today(), "daily_limit": int(s["daily_limit"]),
             "yielding": yielding(),  # 녹화가 밀려 일반 받기가 양보하는 중
+            "scanning": scan_pending(),  # 저장 폴더를 다 읽을 때까지 새 받기를 기다리는 중
             # 2초마다 오는 목록 응답에 실어 봇 감지 경고가 바로 뜨게
             "paused_until": STATE["paused_until"] if paused() else 0, "pause_reason": STATE["pause_reason"]}
 
@@ -4460,6 +4543,23 @@ def save_pos(jid: int, body: Pos):
     return {"ok": True}
 
 
+class Seen(BaseModel):
+    seen: bool
+
+
+@app.put("/api/jobs/{jid}/seen")
+def set_seen(jid: int, body: Seen):
+    """시청 기록을 손으로 바꿈: seen = 다 본 것으로 표시 (이어서 보기에서 빠지고 다음엔 처음부터) / 아니면 그 영상의 시청 기록을 지움 (보던 곳 · 다 봄 표시 모두).
+    영상 파일은 건드리지 않음. 표시한 뒤 다시 보기 시작하면 save_pos 가 '보던 중'으로 되돌림"""
+    row = job_row(jid)
+    vid = row["video_id"]
+    if body.seen:
+        q("INSERT OR REPLACE INTO watched(video_id, pos, dur, t, seen) VALUES(?, 0, ?, ?, 1)", (vid, json.loads(row["meta"] or "{}").get("duration") or 0, time.time()))
+    else:
+        q("DELETE FROM watched WHERE video_id=?", (vid,))
+    return {"watch": (q("SELECT pos, dur, seen FROM watched WHERE video_id=?", (vid,)) or [None])[0]}
+
+
 SELFTEST = {}  # 시험 녹화: {state: running | ok | fail, msg, steps: [[이름, 결과], …], t, done}
 SELFTEST_LOCK = threading.Lock()
 
@@ -4719,6 +4819,7 @@ def add_sub(body: Url):
              (url, name, avatar, o["max_height"], o["folder"], kinds, iv, *flt, body.music_names.strip()[:200])):  # 스케줄러가 1분 내 확인
         raise HTTPException(409, f"이미 구독 중입니다: {name}")  # 예전엔 아무 일도 안 하고 '구독했습니다'라고 했음
     log(f"구독 추가: {name}")
+    link_subs()  # 이 채널의 영상을 이미 받아 뒀으면 바로 이음
     if body.backfill:
         start_backfill(q("SELECT * FROM subs WHERE url=?", (url,))[0])
     return {"name": name}
@@ -5370,7 +5471,10 @@ def library_scan():
     """'폴더 다시 읽기': 저장 폴더에 넣어 둔 영상을 목록에 (목록에서 지웠던 영상도 다시). 뒤에서 돌고 결과는 기록 · 상태에"""
     def work():
         try:
-            if scan_library(manual=True, limit=5000) is not None:
+            res = ran = scan_library(manual=True, limit=5000)
+            while res and res.get("more"):  # 5,000개가 넘으면 남은 것도 이어서 (예전엔 다시 눌러야 했음)
+                res = scan_library(manual=True, limit=5000)
+            if ran is not None:
                 retry_unsaved()
         except Exception as e:
             log(f"저장 폴더 읽기 실패: {str(e)[:150]}")
@@ -5449,6 +5553,7 @@ def restore(body: dict):
         if row := restore_sub(sub):
             added += len(q(f"INSERT OR IGNORE INTO subs({','.join(SUB_COLS)}) VALUES({','.join('?' * len(SUB_COLS))}) RETURNING id", row))
     log(f"백업 불러옴: 설정 {len(sets)}개, 구독 {added}개 추가")
+    link_subs()
     return {"settings": len(sets), "subs": added}
 
 

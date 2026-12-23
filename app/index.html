@@ -318,6 +318,9 @@
   .nextline { display:flex; gap:10px; align-items:center; padding:12px 16px; border:1.5px dashed var(--line); border-radius:var(--r); color:var(--mute); font-size:14px; margin-top:12px; } .nextline b { color:var(--ink); } .nextline svg { width:17px; height:17px; flex:none; }
   .strip { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(230px, calc((100% - 48px) / 4)); gap:16px; overflow-x:auto; padding:4px 2px 8px; margin:-4px -2px 0; scrollbar-width:none; scroll-snap-type:x proximity; } .strip::-webkit-scrollbar { display:none; }
   .strip .card { scroll-snap-align:start; }
+  .cw { position:relative; display:grid; min-width:0; scroll-snap-align:start; }  /* 이어서 보기 카드 + 시청 기록 지우기(×) */
+  .cx { position:absolute; right:8px; top:8px; width:30px; height:30px; padding:0; border:0; border-radius:50%; background:rgb(0 0 0 / .72); color:#fff; font-size:18px; line-height:1; cursor:pointer; }
+  @media (hover:hover) { .cx { opacity:0; transition:opacity .15s; } .cw:hover .cx, .cx:focus-visible { opacity:1; } }
   @media (hover:hover) { .strip { scrollbar-width:thin; padding-bottom:10px; } }  /* 마우스로도 옆으로 넘길 수 있게 얇은 막대 */
   a.nextline { text-decoration:none; } a.nextline:hover { border-color:var(--mute); } .nextline span { min-width:0; overflow-wrap:anywhere; }
   a.nx { text-decoration:none; color:inherit; }
@@ -347,6 +350,7 @@
   .who { display:flex; gap:8px 12px; align-items:center; flex-wrap:wrap; } .who .sp { flex:1; } .who a { text-decoration:none; } .who b { font-size:15px; }
   .who .av, .hero .av { display:grid; place-items:center; width:42px; height:42px; border-radius:50%; object-fit:cover; flex:none; font-weight:800; font-size:17px; background:hsl(var(--h, 220) 60% 50% / .16); color:hsl(var(--h, 220) 55% var(--avl)); }
   .info { background:var(--sunk); border-radius:12px; padding:14px 16px; margin-top:16px; font-size:14px; } .info .chip { margin:0 0 0 6px; }
+  .wseen { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; } .wseen .chip { margin:0; }
   .info .desc { margin-top:10px; color:var(--ink); font-size:14px; max-height:220px; }
   .wmain > .note { margin-top:12px; }
   .side { background:var(--surf); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; position:sticky; top:16px; }
@@ -545,6 +549,8 @@ const EN = {
   '사라진 영상':'Source gone','구독 바꾸기':'Edit subscription','부터':'since','예정된 방송':'Scheduled','찾기':'Search','비밀번호':'Password',
   '없음 — 집 안 네트워크에서만 쓰세요 (.env 의 CHITUBE_PASSWORD 로 정함)':'none — use on your home network only (set CHITUBE_PASSWORD in .env)','끊긴 적 있음':'was cut','치지직 녹화':'Chzzk','유튜브':'YouTube',
   '이 날은 방송이 없습니다':'No broadcasts on this day','이 달은 방송이 없습니다':'No broadcasts this month','지난달':'Previous month','다음 달':'Next month',
+  '다 본 것으로':'Mark as watched','시청 기록 지우기':'Clear watch history','다 봄':'Watched','다 본 것으로 표시했습니다':'Marked as watched','시청 기록을 지웠습니다':'Watch history cleared',
+  '저장 폴더를 읽는 중 — 다 읽은 뒤에 받기 시작합니다':'Reading the download folder — downloads start when that is done',
   '책갈피':'Bookmark','책갈피 메모 (비워도 됩니다)':'Note for this bookmark (optional)','곡 목록':'Songs','댓글에 적힌 시각':'times from a comment','구간 저장':'Save a clip','여기부터':'From here','여기까지':'To here',
   '한 시간까지 · 다시 압축하지 않아 시작이 몇 초 앞당겨질 수 있습니다':'Up to one hour · not re-encoded, so the start may move a few seconds earlier','담기':'Add to list','재생목록':'Playlist','묶음':'Collection','재생목록 · 묶음':'Playlists · Collections',
   '새 목록 이름':'New list name','만들고 담기':'Create and add','담았습니다':'Added','같이 보기':'Watch together','같은 시간의 녹화':'same-time recordings:','전체 재생':'Play all','목록 지우기':'Delete list',
@@ -728,7 +734,7 @@ async function loadJobs(force) {
   $('#queued-box').hidden = !c.queued; $('#queued-n').textContent = c.queued || '';
   // 대기열이 왜 기다리는지 · 얼마나 걸릴지 (쉬는 시간이 있어 '멈춘 건가?' 싶을 때)
   const ytBusy = a.jobs.some(j => !isCz(j.url) && !j.live), days = Math.ceil(c.queued / a.daily_limit);
-  $('#qnote').textContent = !c.queued ? '' : a.hold ? t('받기를 멈춰 두었습니다 (받는 중인 영상 · 녹화는 계속)') : a.yielding ? t('녹화가 밀려 일반 받기를 잠깐 늦추는 중') : a.disk_low ? t('남은 공간이 부족해 새 영상을 받지 않습니다')
+  $('#qnote').textContent = !c.queued ? '' : a.hold ? t('받기를 멈춰 두었습니다 (받는 중인 영상 · 녹화는 계속)') : a.yielding ? t('녹화가 밀려 일반 받기를 잠깐 늦추는 중') : a.scanning ? t('저장 폴더를 읽는 중 — 다 읽은 뒤에 받기 시작합니다') : a.disk_low ? t('남은 공간이 부족해 새 영상을 받지 않습니다')
     : a.paused_until ? '' : a.today >= a.daily_limit ? `${t('유튜브 하루 한도를 다 받았습니다')} (${a.daily_limit}${t('개')}) · ${t('24시간이 지나면 이어서')}`
     : [a.wait && !ytBusy && S.plat !== 'chzzk' ? `${t('다음 유튜브 영상까지')} ${a.wait}${t('초')} ${t('쉽니다')}` : '', days > 1 && S.plat !== 'chzzk' ? `${t('하루')} ${a.daily_limit}${t('개')} ${t('한도로 약')} ${days}${t('일')}` : ''].filter(Boolean).join(' · ');
   $('#holdbtn').textContent = t(a.hold ? '다시 시작' : '받기 멈춤'); $('#holdbtn').dataset.hold = a.hold ? '0' : '1';
@@ -759,7 +765,7 @@ const dayAgo = d => { if (!ymd(d)) return ''; const n = Math.round((new Date().s
   return n < 0 ? ymd(d) : n === 0 ? t('오늘') : n === 1 ? t('어제') : n < 7 ? `${n}${t('일 전')}` : n < 35 ? `${Math.floor(n / 7)}${t('주 전')}` : ymd(d); };
 // 영상 카드 (받은 영상 · 홈 · 스트리머 페이지). 누르면 보는 화면으로. badge = 썸네일 왼쪽 위에 먼저 붙일 표시
 const card = (j, badge = '') => `<button class="card" data-watch="${j.id}"><div class="pic">${thumb(j, '')}
-    <span class="tags">${badge}${[j.live ? ['live', '생방송'] : j.kind === 'shorts' ? ['', '숏츠'] : 0, j.cut ? ['bad', '끊김'] : 0, j.gone ? ['bad', '원본 사라짐'] : 0].filter(Boolean).map(([c, x]) => `<span class="tag ${c}">${t(x)}</span>`).join('')}</span>
+    <span class="tags">${badge}${[j.live ? ['live', '생방송'] : j.kind === 'shorts' ? ['', '숏츠'] : 0, j.cut ? ['bad', '끊김'] : 0, j.gone ? ['bad', '원본 사라짐'] : 0, j.wseen ? ['', '다 봄'] : 0].filter(Boolean).map(([c, x]) => `<span class="tag ${c}">${t(x)}</span>`).join('')}</span>
     ${j.duration ? `<span class="dur">${clock(j.duration)}</span>` : ''}${j.wpos && j.duration ? `<i class="wp" style="width:${Math.min(j.wpos / j.duration * 100, 100).toFixed(1)}%"></i>` : ''}</div>
   <div class="tt">${esc(j.title)}</div><div class="ch"><i class="dot${isCz(j.url) ? ' cz' : ''}"></i>${esc([j.channel || (isCz(j.url) ? t('치지직') : 'YouTube'), dayAgo(j.date)].filter(Boolean).join(' · '))}</div></button>`;
 
@@ -804,7 +810,7 @@ async function loadHome(full) {
       <span>${t('다음 방송')} <b>${planWhen(up[0].start)}${up[0].name ? ' · ' + esc(up[0].name) : ''}</b> ${esc(up[0].title || '')}${up.length > 1 ? ` · ${t('외')} ${up.length - 1}` : ''} — ${t('30분 전에 저장 공간과 로그인을 미리 확인합니다')}</span></a>` : ''); }).catch(() => {});
   const md = new Date().toLocaleDateString(LANG === 'en' ? 'en-US' : 'ko-KR', { month: 'long', day: 'numeric' }), y = new Date().getFullYear();
   set($('#h-rest'), [
-    res.jobs.length ? `<h2>${t('이어서 보기')}</h2><div class="strip">${res.jobs.map(j => card(j)).join('')}</div>` : '',
+    res.jobs.length ? `<h2>${t('이어서 보기')}</h2><div class="strip">${res.jobs.map(j => `<span class="cw">${card(j)}<button class="cx" type="button" data-unwatch="${j.id}" title="${t('시청 기록 지우기')}" aria-label="${t('시청 기록 지우기')}">×</button></span>`).join('')}</div>` : '',
     fresh.jobs.length ? `<h2>${t('새로 들어온 영상')}<span class="c">${newN > fresh.jobs.length ? newN : ''}</span><span class="sp"></span><a href="#/videos" data-go="videos">${t('모두 보기')}</a></h2><div class="grid">${fresh.jobs.map(j => card(j)).join('')}</div>` : '',
     today.jobs.length ? `<h2>${t('몇 년 전 오늘')}<small>${md}</small></h2><div class="strip">${today.jobs.map(j => card(j, `<span class="tag ago">${y - (j.date || '').slice(0, 4)}${t('년 전')}</span>`)).join('')}</div>` : '',
   ].join('') || (recs.length ? '' : empty('아직 받은 영상이 없습니다. 위에 주소를 붙여 넣고 받기를 눌러 보세요.', 'margin-top:28px')));
@@ -853,6 +859,7 @@ document.addEventListener('click', async e => {
       for (let p = 1; ; p++) { const x = await jq(list, 300, p); ids.push(...x.jobs.map(j => j.id)); if (x.jobs.length < 300) break; }
       if (ids.length && confirm(`${bulk.textContent} (${ids.length})?`)) { if (ids.length > 500) toast(t('처리하는 중…')); bulk.disabled = true; try { await api('/api/jobs/bulk', 'POST', { ids, action }); } finally { bulk.disabled = false; } loadJobs(true); }
     } else if (open) openJob(+open.dataset.open);
+    else if (e.target.closest('[data-unwatch]')) { await api(`/api/jobs/${+e.target.closest('[data-unwatch]').dataset.unwatch}/seen`, 'PUT', { seen: false }); toast(t('시청 기록을 지웠습니다')); loadHome(true); }
     else if (e.target.closest('[data-watch]')) go('watch/' + e.target.closest('[data-watch]').dataset.watch);
     else if (e.target.closest('[data-go]')) { e.preventDefault(); go(e.target.closest('[data-go]').dataset.go); }
   } catch (err) { fail(err); }
@@ -973,7 +980,11 @@ function chatFollow(el, c, v) {  // 영상 위치까지의 채팅 마지막 80�
 }
 function keepPos(v, id, w = {}) {  // 이어보기: 보던 곳에서 시작하고, 보는 동안 10초마다 · 멈출 때 서버에 적어 둠
   let at = -99;
-  const keep = force => { if (!v.duration || (!force && Math.abs(v.currentTime - at) < 10)) return; at = v.currentTime; api(`/api/jobs/${id}/pos`, 'PUT', { pos: v.currentTime, dur: v.duration }).catch(() => {}); };
+  const mine = () => S.wjob && S.wjob.id === id && $('#watch video') === v;  // 보는 화면의 그 영상일 때만 시청 기록 줄을 고침
+  const keep = force => { if (v._hold || !v.duration || (!force && Math.abs(v.currentTime - at) < 10)) return; const pos = at = v.currentTime;
+    const d = v.duration, seen = pos >= d - Math.max(d * .03, Math.min(30, d * .1)) ? 1 : 0;  // 서버(save_pos)와 같은 셈: 끝에 닿았으면 다 봄
+    api(`/api/jobs/${id}/pos`, 'PUT', { pos, dur: d }).then(() => { if ((seen || pos >= 10) && !v._hold && mine() && (!S.wjob.watch || !S.wjob.watch.seen !== !seen)) { S.wjob.watch = { pos: seen ? 0 : pos, seen }; paintSeen(); } }).catch(() => {}); };
+  v.addEventListener('play', () => { v._hold = false; });
   if (w.pos > 10 && !w.seen) v.addEventListener('loadedmetadata', () => { if (w.pos < v.duration - 15) v.currentTime = w.pos; }, { once: true });
   v.addEventListener('timeupdate', () => keep());
   for (const ev of ['pause', 'ended']) v.addEventListener(ev, () => keep(true));
@@ -1044,6 +1055,7 @@ async function openWatch() {
       ${warn.map(n => `<div class="note"><span>${esc(n)}</span></div>`).join('')}
       <div class="info"><b>${esc([ymd(m.upload_date), m.resolution, size(m.size)].filter(Boolean).join(' · '))}</b>${r && recMiss(r) >= 30 ? `<span class="chip bad">${recWord(r)}</span>` : ''}
         ${r && r.len != null ? `<div class="mute" style="margin-top:4px">${t('녹화된 길이')} ${clock(r.len)} / ${t('지난 시간')} ${clock(r.wall)} · ${lost >= 1 ? `${t('빈 곳')} ${(r.holes || []).length}${t('군데')} · ${span(lost)}` : t('빈 곳 없음')}</div>` : ''}
+        <div class="wseen" id="wseen"></div>
         ${m.description ? `<div class="desc">${esc(m.description)}</div>` : ''}</div>
       <div id="wsongs"></div><div id="wmarks"></div>
       ${x.comments ? `<details class="fold2" id="wcm"><summary>${t('댓글')}${m.comments ? ` ${m.comments}` : ''}</summary><div class="cms"></div></details>` : ''}
@@ -1054,6 +1066,7 @@ async function openWatch() {
   if (S.wjob?.id !== j.id) S.clip = {};  // 다른 영상의 구간이 남아 있지 않게
   S.wjob = j;
   keepPos(v, id, j.watch || {});
+  paintSeen();
   if (at != null) v.addEventListener('loadedmetadata', () => { v.currentTime = at; }, { once: true });  // 찾은 장면 · 책갈피 · 곡에서 왔으면 그 자리부터
   queueWatch(v);
   paintMarks();
@@ -1084,6 +1097,8 @@ $('#watch').addEventListener('click', e => {
   if (a === 'pick') pickList({ jid: id });
   if (a === 'picksong') { const s2 = S.wjob.songs, i = +e.target.closest('[data-i]').dataset.i; pickList({ jid: id, start: s2[i].t, stop: s2[i + 1] && s2[i + 1].t > s2[i].t ? s2[i + 1].t : null, label: s2[i].title }); }
   if (a === 'manage') openJob(+el.dataset.id, true);
+  if (a === 'seen' || a === 'unseen') { const j = S.wjob; if (v) v._hold = true;  // 다시 재생을 누르기 전까지는 보던 곳을 적지 않음 (적으면 방금 한 표시가 '보던 중'으로 되돌아감)
+    api(`/api/jobs/${id}/seen`, 'PUT', { seen: a === 'seen' }).then(r => { j.watch = r.watch; if (S.wjob === j) paintSeen(); toast(t(a === 'seen' ? '다 본 것으로 표시했습니다' : '시청 기록을 지웠습니다')); }).catch(fail); }
   if (a === 'back') go('watch/' + el.dataset.id);
   if (a === 'close') closeWatch();
   if (a === 'mini' && v) { v.play().catch(() => {}); go(S.from && !S.from.startsWith('watch') ? S.from : 'home'); }
@@ -1095,6 +1110,11 @@ function paintClip() {  // 구간 저장 줄: 고른 시각과 받는 링크 (�
   const { ca, cb } = S.clip || {}, ok = ca != null && cb != null && cb > ca && cb - ca <= 3600;
   $('[data-w=ca]').textContent = `${t('여기부터')}${ca != null ? ' ' + clock(ca) : ''}`; $('[data-w=cb]').textContent = `${t('여기까지')}${cb != null ? ' ' + clock(cb) : ''}`;
   go2.hidden = !ok; if (ok) go2.href = `/api/jobs/${+el.dataset.id}/clip?start=${ca.toFixed(2)}&end=${cb.toFixed(2)}`;
+}
+function paintSeen() {  // 보는 화면의 시청 기록 줄: 다 본 것으로 · 시청 기록 지우기 (기록이 있을 때만)
+  const el = $('#wseen'), w = S.wjob && S.wjob.watch; if (!el) return;
+  set(el, (w && w.seen ? `<span class="chip ok">${t('다 봄')}</span>` : `<button class="btn sm" type="button" data-w="seen">${t('다 본 것으로')}</button>`)
+    + (w ? `<button class="btn sm" type="button" data-w="unseen">${t('시청 기록 지우기')}</button>` : ''));
 }
 function paintMarks() {  // 보는 화면의 곡 목록 · 책갈피 (시각을 누르면 그 장면으로)
   const j = S.wjob; if (!j || !$('#wsongs')) return;
@@ -1231,7 +1251,7 @@ async function loadStreamer(fresh) {
   S.subs = subs;
   const mine = subs.filter(s => ids.split(',').includes(String(s.id)));
   if (!mine.length) return go('subs', true);
-  if (fresh && S.stabFor !== ids) { S.stab = tabs.videos || !tabs.streams ? 'videos' : 'streams'; S.stabFor = ids; S.spages = 1; }
+  if (fresh && S.stabFor !== ids) { S.stab = ['videos', 'streams', 'music', 'gone'].find(k => tabs[k]) || 'videos';  /* 영상이 있는 첫 탭 (예전엔 노래만 있는 채널이 빈 영상 탭으로 열렸음) */ S.stabFor = ids; S.spages = 1; }
   const since = tabs.since, hrs = Math.round(tabs.secs / 3600);
   el.innerHTML = `<div class="hero">${avatar(mine[0])}<div><h1>${esc(mine[0].name)}</h1>
       <div class="mute">${mine.map(s => `<span><i class="dot${isCz(s.url) ? ' cz' : ''}"></i>${pname(isCz(s.url) ? 'chzzk' : 'youtube')}</span>`).join(' · ')} · ${t('영상')} ${mine.reduce((n, s) => n + s.done, 0).toLocaleString()}${hrs ? ` · ${hrs.toLocaleString()}${t('시간')}` : ''}${since ? ` · ${ymd(since).slice(0, 7)} ${t('부터')}` : ''}</div></div><span class="sp"></span>
