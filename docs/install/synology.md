@@ -7,7 +7,7 @@
 ## 1. 준비
 
 - 패키지 센터에서 **Container Manager** 설치
-- 이 압축 파일(`chitube-…-synology.zip`)을 PC 에서 풉니다.
+- 압축 파일(`chitube-…-linux.zip` — 2.1.0 부터 리눅스와 같은 파일)을 PC 에서 풉니다.
 
 ## 2. 파일 올리기
 

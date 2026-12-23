@@ -20,12 +20,12 @@
 
 ## 방법 B — 서버에서 이미지 빌드 후 스택
 
-1. 이 압축 파일을 서버에 풀고 이미지 만들기
+1. 압축 파일(`chitube-…-linux.zip`)을 서버에 풀고 이미지 만들기
    ```sh
    cd chitube
    docker build -t chitube:latest .
    ```
-2. **Stacks → Add stack** → **Web editor** 에 이 폴더의 `portainer-stack.yml` 내용을 붙여 넣기
+2. **Stacks → Add stack** → **Web editor** 에 `docs/install/portainer-stack.yml` 내용을 붙여 넣기
 3. `volumes` 의 경로(`/opt/chitube/config`, `/mnt/hdd/ChiTube`)를 서버 실제 경로로 바꾸고 **Deploy the stack**
 
 업데이트: 새 파일로 다시 `docker build -t chitube:latest .` → 스택 **Update the stack** (Re-pull 끄기)

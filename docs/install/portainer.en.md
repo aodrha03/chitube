@@ -18,12 +18,12 @@ Update: stack → **Pull and redeploy**
 
 ## Option B — Build the image on the server, then a stack
 
-1. Unzip this file on the server and build the image:
+1. Unzip the file (`chitube-…-linux.zip`) on the server and build the image:
    ```sh
    cd chitube
    docker build -t chitube:latest .
    ```
-2. **Stacks → Add stack** → paste the contents of `portainer-stack.yml` from this folder into the **Web editor**.
+2. **Stacks → Add stack** → paste the contents of `docs/install/portainer-stack.yml` into the **Web editor**.
 3. Change the `volumes` paths (`/opt/chitube/config`, `/mnt/hdd/ChiTube`) to real server paths and **Deploy the stack**.
 
 Update: rebuild with the new files (`docker build -t chitube:latest .`) → stack **Update the stack** (turn Re-pull off)

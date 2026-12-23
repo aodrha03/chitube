@@ -5,7 +5,7 @@
 ## 1. Prepare
 
 - Install **Container Manager** from Package Center.
-- Unzip this file (`chitube-…-synology.zip`) on your PC.
+- Unzip the file (`chitube-…-linux.zip` — the same file as Linux from 2.1.0) on your PC.
 
 ## 2. Upload the files
 

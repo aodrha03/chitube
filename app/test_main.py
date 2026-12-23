@@ -383,7 +383,7 @@ main.q("INSERT INTO jobs(video_id,url,title,opts,status,live) VALUES('chzzk-live
 sj = main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-555'")[0]
 real = (main.yt_dlp.YoutubeDL.extract_info, main.live_now, main.time.sleep)
 main.yt_dlp.YoutubeDL.extract_info = lambda self, *a, **k: (_ for _ in ()).throw(main.yt_dlp.utils.DownloadError("ERROR: [chzzk:live] ccc: The channel is not currently live"))
-main.live_now, main.time.sleep = (lambda job: True), (lambda sec: None)
+main.live_now, main.time.sleep = (lambda job, **k: True), (lambda sec: None)
 main.run_job(sj, main.job_settings(sj))
 assert main.q("SELECT status, retries, error FROM jobs WHERE id=?", (sj["id"],)) == [{"status": "queued", "retries": 1, "error": None}]
 main.continue_live(main.q("SELECT * FROM jobs WHERE id=?", (sj["id"],))[0])
@@ -406,6 +406,27 @@ st["t"] -= 31
 main.stall_check(sj["id"], 1000, st); assert len(calls) == 1  # 강제 종료는 stop_recording 이 10초 뒤 알아서 (한 번만 부름)
 main.stall_check(sj["id"], 2000, st); assert st["acted"] == 0  # 다시 커지면 처음부터
 main.stop_recording, main.procs, main.os.kill = real_stop, real_procs, real_kill
+# 'q' 는 녹화 중인(.part 에 쓰는) ffmpeg 에만: 녹화가 끝나 mp4 로 고치는 ffmpeg 가 받으면 녹화본이 앞부분만 남았음
+import subprocess
+cats = {n: subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) for n in ("fix", "rec")}
+main.procs = lambda exe, vid: [(cats["fix"].pid, [b"ffmpeg", b"-i", b"a [v].mp4", b"a [v].temp.mp4", b""]),  # /proc 꼴: 끝이 빈 칸
+                               (cats["rec"].pid, [b"ffmpeg", b"-i", b"u", b"a [v].mp4.part", b""])]
+assert main.stop_recording("v")
+for p in cats.values():
+    p.stdin.close()
+assert cats["rec"].stdout.read() == b"q" and cats["fix"].stdout.read() == b""
+main.procs = lambda exe, vid: [(cats["fix"].pid, [b"ffmpeg", b"-i", b"a [v].mp4", b"a [v].temp.mp4", b""]),
+                               (cats["fix"].pid, [b"ffmpeg", b"-i", b"a [v].mp4.part", b"-f", b"mp4", b"pipe:1", b""])]  # 녹화 중 미리보기
+assert not main.stop_recording("v", now=True)  # 고치는 · 미리보기 ffmpeg 만 있으면 아무것도 안 끔
+main.procs = real_procs
+# 녹화가 끝나 .part 가 없어지면 멈춤 감시를 안 함 (예전엔 '멈춤'으로 보고 위 'q' 를 보냈음)
+wd = tempfile.mkdtemp(); wp = f"{wd}/w [chzzk-live-557]_t.mp4.part"; open(wp, "wb").write(b"x")
+seen, wstop, real_sc, real_sl = [], [], main.stall_check, main.time.sleep
+main.stall_check = lambda jid, got, st: seen.append(got)
+main.time.sleep = lambda s: os.remove(wp) if os.path.exists(wp) else wstop.append(1)
+main.watch_size(-1, wd, "w", wstop)
+main.stall_check, main.time.sleep = real_sc, real_sl
+assert seen == [1], seen
 # 녹화분 보존: 파일이 잠겨 이름을 못 바꿔도 .part 그대로 보존 (잃지 않음)
 kd = tempfile.mkdtemp(); pf = f"{kd}/rec [chzzk-live-556].mp4.part"; open(pf, "wb").write(b"\0" * 2_000_000)
 real_rep, real_sleep = main.os.replace, main.time.sleep
@@ -470,7 +491,7 @@ main.q("UPDATE jobs SET status='done', meta=? WHERE video_id='fltA0000001'", (js
 assert main.bad_setting("auto_merge", "2") and not main.bad_setting("sponsorblock", "1")
 # 방송 끝 → 조각이 여러 개면 자동 합치기 (설정으로 끔), 조각 하나면 안 함
 calls, real_ln, real_mp = [], main.live_now, main.merge_parts
-main.live_now, main.merge_parts = (lambda j: False), (lambda jid: calls.append(jid))
+main.live_now, main.merge_parts = (lambda j, **k: False), (lambda jid: calls.append(jid))
 lj = {"id": 99901, "video_id": "chzzk-live-5-p2", "title": "끝난 방송"}
 main.live_ended(lj)
 main.live_ended(lj | {"id": 99902, "video_id": "chzzk-live-5"})
@@ -565,7 +586,7 @@ main.q("INSERT INTO subs(url, name, title_exc) VALUES('https://chzzk.naver.com/"
 fx = main.q("SELECT id FROM subs WHERE name='fx'")[0]["id"]
 main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,sub_id) VALUES('chzzk-live-9601','https://chzzk.naver.com/live/" + "f" * 32 + "','휴방 공지','{}','done',1,?)", (fx,))
 real_ln = main.live_now
-main.live_now = lambda j: True
+main.live_now = lambda j, **k: True
 main.continue_live(main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-9601'")[0])
 main.live_now = real_ln
 assert main.q("SELECT 1 FROM jobs WHERE video_id='chzzk-live-9601-p2'")
@@ -618,7 +639,7 @@ class KilledDL(FakeDL):
 ckf = main.COOKIE_FILES["chzzk"]
 open(ckf, "w").write("# Netscape HTTP Cookie File\n.naver.com\tTRUE\t/\tTRUE\t0\tNID_AUT\tx\n")
 real_dl, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, KilledDL
-real_ln, main.live_now = main.live_now, lambda j: True
+real_ln, main.live_now = main.live_now, lambda j, **k: True
 main.q("INSERT INTO jobs(video_id,url,title,opts,status,live) VALUES('chzzk-live-77701','https://chzzk.naver.com/live/" + "9" * 32 + "','몰살','{}','downloading',1)")
 kj3 = main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-77701'")[0]
 main.run_job(kj3, main.job_settings(kj3))
@@ -858,7 +879,7 @@ pj = main.q("SELECT * FROM jobs WHERE video_id='chzzk-live-777-p2'")[0]
 real = (main.yt_dlp.YoutubeDL.extract_info, main.live_now, main.time.sleep, main.live_ended)
 main.yt_dlp.YoutubeDL.extract_info = lambda self, *a, **k: (_ for _ in ()).throw(main.yt_dlp.utils.DownloadError("ERROR: [chzzk:live] ddd: The channel is not currently live"))
 ended = []
-main.live_now, main.time.sleep, main.live_ended = (lambda job: False), (lambda sec: None), (lambda job: ended.append(job["video_id"]))
+main.live_now, main.time.sleep, main.live_ended = (lambda job, **k: False), (lambda sec: None), (lambda job: ended.append(job["video_id"]))
 main.run_job(pj, main.job_settings(pj))
 main.continue_live(pj)  # 빠진 작업이면 아무것도 안 함
 main.time.sleep = real[2]; main.time.sleep(0.5)
@@ -1215,7 +1236,7 @@ main.PASSWORD = ""
 assert main.digits("30") and not main.digits("²") and not main.digits("") and not main.digits(None) and not main.digits("٣")
 assert main.bad_setting("daily_limit", "²") and not main.bad_setting("daily_limit", "50")
 assert _raises(400, main.clean_sub, main.Opts(min_min="²")) and main.audit_hours({"audit_hours": "4,²,16"}) == [4, 16]
-assert main.restore_sub({"url": "https://www.youtube.com/@a", "min_min": "²", "interval_min": "٣٠"})[7:] == (None, "", "", "")
+assert main.restore_sub({"url": "https://www.youtube.com/@a", "min_min": "²", "interval_min": "٣٠"})[7:] == (None, "", "", "", "")  # 끝 칸 = 발표곡 찾을 이름 (2.1.0)
 # 받은 파일 보기: 영상 · 소리가 아니면 내려받기로만, 열려도 스크립트는 못 돌게
 hd2 = tempfile.mkdtemp()
 for n in ("a [filetest001].mp4", "b [filetest002].html"):
@@ -1278,7 +1299,7 @@ main.q("DELETE FROM jobs WHERE video_id='seenempty01'")
 # 이어서 녹화: 대기열로 돌아간 녹화(유튜브 차단으로 쉼 등)는 그 작업이 다시 녹화 → 새 조각을 만들지 않음
 main.q("INSERT INTO jobs(video_id,url,title,opts,live,status) VALUES('ytlivebot01','https://www.youtube.com/watch?v=ytlivebot01','봇','{}',1,'queued')")
 yb = main.q("SELECT * FROM jobs WHERE video_id='ytlivebot01'")[0]
-real_ln, main.live_now = main.live_now, lambda j: True
+real_ln, main.live_now = main.live_now, lambda j, **k: True
 main.continue_live(yb)
 main.live_now = real_ln
 assert not main.q("SELECT 1 FROM jobs WHERE video_id='ytlivebot01-p2'") and main.q("SELECT cut FROM jobs WHERE id=?", (yb["id"],))[0]["cut"] is None
@@ -1605,9 +1626,65 @@ assert not any("노래 영상" in t and len(k) > 2 for k in g for t in k) and no
 assert not any("파이썬 강의 1화" in k for k in g)
 main.q("DELETE FROM jobs WHERE video_id LIKE 'dupe%' OR video_id LIKE 'chzzk-live-9105%' OR video_id='9777001'")
 assert main.norm_title("[LIVE] 노래!! 2024-01-05 (풀버전)") == "노래"
+# 2.0.2: 끝난 치지직 방송의 오류 카드를 '다시 받기' → 지금 하는 다른 방송을 옛 제목으로 녹화했음 (녹화 파일 경로가 비어 있으면 막는 조건을 빠져나감)
+cz_ = "c" * 32
+main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,live_open) VALUES('chzzk-live-9301',?,'어제 방송','{}','error',1,'2026-12-14 19:27:40')",
+       (f"https://chzzk.naver.com/live/{cz_}",))
+oj = main.q("SELECT id FROM jobs WHERE video_id='chzzk-live-9301'")[0]["id"]
+real_cl = main.chzzk_live
+for now_live in ([{"id": "chzzk-live-9302", "open_date": "2026-12-15 19:28:20"}], []):  # 다른 방송 중 · 방송 안 함
+    main.chzzk_live = lambda cid: now_live
+    try:
+        main.redownload(oj); raise AssertionError
+    except main.HTTPException as e:
+        assert e.status_code == 400
+    assert main.q("SELECT status FROM jobs WHERE id=?", (oj,))[0]["status"] == "error"
+    assert main.bulk(main.Bulk(ids=[oj], action="retry")) == {"done": 0}
+def api_down(cid): raise OSError("치지직 API 안 됨")
+main.chzzk_live = api_down
+try:
+    main.redownload(oj); raise AssertionError
+except main.HTTPException as e:
+    assert e.status_code == 400
+# 같은 방송이 아직 켜져 있으면 다시 녹화 (방송 번호가 같거나, 제목을 바꿔 번호가 바뀌었어도 시작 시각이 같음)
+for same in ([{"id": "chzzk-live-9301", "open_date": "2026-12-14 19:27:40"}], [{"id": "chzzk-live-9399", "open_date": "2026-12-14 19:27:40"}]):
+    main.chzzk_live = lambda cid: same
+    main.q("UPDATE jobs SET status='error' WHERE id=?", (oj,))
+    main.redownload(oj)
+    assert main.q("SELECT status FROM jobs WHERE id=?", (oj,))[0]["status"] == "queued"
+main.chzzk_live = real_cl
+main.q("DELETE FROM jobs WHERE id=?", (oj,))
+# 2.0.2: 생방송 녹화 뒤 yt-dlp 의 'mp4 로 고치기'(FixupM3u8)는 안 돌림 — 바로 뒤 remux 가 같은 일을 함.
+# 예전엔 그 단계가 실패하면 다 녹화한 방송이 '오류'가 되고 파일은 목록과 끊긴 채 남았음 (큰 녹화는 저장도 두 번 걸렸음)
+fx_ = tempfile.mkdtemp()
+fxrec = f"{fx_}/v [fixuplive01].mp4"
+main.subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-f", "lavfi", "-i", "sine", "-t", "2",
+                     "-c:v", "libx264", "-c:a", "aac", "-f", "mpegts", fxrec], check=True)
+seen_ = {}
+class FixDL:
+    def __init__(self, o): self.params = {"outtmpl": {"default": ""}}
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+    def extract_info(self, *a, **k): return {"title": "고치기 시험", "upload_date": "20261218", "is_live": seen_["live"]}
+    def prepare_filename(self, raw): return fxrec
+    def add_post_processor(self, *a, **k): pass
+    def process_ie_result(self, raw, download=True):
+        seen_["fixup"] = self.params.get("fixup")
+        return {"title": "고치기 시험", "requested_downloads": [{"filepath": fxrec}], "duration": 2}
+real_dl, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, FixDL
+for live_, want in ((True, "never"), (False, None)):  # 일반 영상은 yt-dlp 기본 그대로
+    seen_.clear(); seen_["live"] = live_
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,live) VALUES('fixuplive01','https://www.youtube.com/watch?v=fixuplive01','t','{}','downloading',?)", (int(live_),))
+    fj = main.q("SELECT * FROM jobs WHERE video_id='fixuplive01'")[0]
+    main.run_job(fj, main.job_settings(fj), main.threading.Event())
+    assert seen_["fixup"] == want, seen_
+    assert main.q("SELECT status FROM jobs WHERE id=?", (fj["id"],))[0]["status"] == "done"
+    main.q("DELETE FROM jobs WHERE id=?", (fj["id"],))
+main.yt_dlp.YoutubeDL = real_dl
+main.REC_END.clear()
 # 설정: 고를 수 있는 값만
 assert main.bad_setting("chat", "all") is None and main.bad_setting("chat", "x") and main.bad_setting("comments", "7") and main.bad_setting("upgrade", "1") is None
 for v in ("chzzk-live-9177", "chzzk-live-9188", "chzzk-live-9189", "9955501", "cmt00000001", "thumbchg0011", "ytlive00001", "hooktest001"):
     main.drop_extra(v)
 main.q("DELETE FROM jobs WHERE video_id IN ('hist0000001','hist0000002','chzzk-live-9177','chzzk-live-9177-p2')")
-print("2.0.1 고침 검사 통과")
+print("기존 검사 통과 (2.0.2 까지)")

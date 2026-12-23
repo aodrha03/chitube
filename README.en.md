@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.0.1-ff0033" alt="v2.0.1"></a>
+  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.1.0-ff0033" alt="v2.1.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -53,13 +53,13 @@ Open **`http://<server>:8945`** in your browser. It works with the default setti
 
 ### 📦 Install packages
 
-Get the file for your platform from [Releases](https://github.com/aodrha03/chitube/releases/latest). Each zip contains a short install guide in Korean (`설치방법.md`) and English (`INSTALL.en.md`).
+Get the file for your platform from [Releases](https://github.com/aodrha03/chitube/releases/latest). Each zip contains a short install guide in Korean (`설치방법.md`) and English (`INSTALL.en.md`). From 2.1.0 there are two files, Linux and Windows; on Synology or Portainer take the Linux one and follow the guide under `docs/install/`.
 
 | Platform | File | Notes |
 |---|---|---|
-| Synology (DSM 7.2+) | `chitube-<ver>-synology.zip` | [Synology install](docs/install/synology.en.md) |
+| Synology (DSM 7.2+) | `chitube-<ver>-linux.zip` (same file as Linux) | [Synology install](docs/install/synology.en.md) |
 | Linux · macOS | `chitube-<ver>-linux.zip` (or `git clone`) | [Linux install](docs/install/linux.en.md) |
-| Portainer | Stack from this repository URL (or `chitube-<ver>-portainer.zip`) | [Portainer install](docs/install/portainer.en.md) |
+| Portainer | Stack from this repository URL (or `chitube-<ver>-linux.zip`) | [Portainer install](docs/install/portainer.en.md) |
 | Windows | `chitube-<ver>-windows.zip` — double-click **`시작.bat`** (start) | [Windows install](docs/install/windows.en.md) |
 
 ## ✨ Features
@@ -78,10 +78,17 @@ Get the file for your platform from [Releases](https://github.com/aodrha03/chitu
 
 ### 🔴 Live recording
 - Starts recording **within 10 s** of a subscribed channel going live
-- If a recording breaks, it **continues in a new file within seconds** and logs when and how long it was cut
+- If a recording breaks, it **continues in a new file within seconds** and logs when and how long it was cut (without waiting for the previous part to be saved)
+- A **short internet outage** does not end the recording: it continues once the connection is back
 - When the stream ends, split parts are **joined into one file automatically** (when their formats match)
 - Streams that were cut are **filled in from the replay** (Chzzk)
+- **Continuations start 30 seconds back** — a short interruption is joined without a gap (the overlap is trimmed); **Backup recording** records must-keep channels a second time (Chzzk)
 - **Live preview** of the last 10 s while recording
+- **Chat is saved** while recording — it scrolls with the video, and clicking a time jumps to that moment
+- Shows whether a recording is **keeping up with real time**, and afterwards where and how long any gaps were
+- The original recording is deleted **only after the mp4 copy is verified** (read to the end, right length)
+- **Title or category changes become chapters** (Chzzk)
+- **Test recording** — record one minute before an important stream to check the server
 
 ### 📺 Plex · Jellyfin ready
 - Channel = show, upload year = season, date + index = episode
@@ -96,13 +103,28 @@ YouTube/Channel/Season 2026/Channel - s2026e101801 - 2026-10-18 - Title [videoID
 - **Watchdog**: stalled recordings and downloads are cleaned up within minutes and resumed or retried
 - Network/server errors are retried after 1 → 5 → 15 minutes; full **audit twice a day** for missed or broken files
 - Pauses automatically when YouTube signals a block, and when disk space runs low
+- **Quality upgrade** — a fresh YouTube video that was only available in low quality is downloaded again once a better one appears
+- Keeps a **history of changed titles and thumbnails**
+- **Fixes itself** — goes back to the last working yt-dlp if a new one stops ChiTube from starting, and restarts if it freezes
+- **Automatic backup of the download list** — daily; a damaged database is restored from the backup
+- **File fingerprints** — finds files the disk damaged silently (same size and date, different content) and tells you
+- **Recognises videos you put in the folders** and recordings that were cut off from the list
 - **Never deletes your downloads** — re-downloading only replaces a file after the new one succeeds
 - Updates wait until live recordings finish · **diagnostics file** for troubleshooting
 
 ### 🧰 Convenience
 - Subscription **filters** (title include/exclude, minimum length)
 - Search, 5 sort orders, retry all failed videos at once
-- A simple three-menu UI (Videos · Subscriptions · Settings), light/dark automatically
+- The queue tells you **why it is waiting and how long**; **Hold** stops new downloads for a while
+- **Statistics** — count and size by day and by channel; **Summary** — what happened yesterday and today, and what was fixed automatically
+- **Songs in their own folder** — a subscribed artist's releases, song videos and collaborations go to `Music/`
+- Optional **YouTube top comments**, and **Find duplicates** (you choose what to delete)
+- **Home** — recording now, next broadcast, continue watching, new videos, on this day
+- **Watch page** — large player with chat and up next, a **stream map** for long streams (chat peaks, gaps, chapters, scene preview), and a **mini player**
+- **Streamer page · Calendar** — a person's videos, live streams, songs and "source gone"; broadcast days and scheduled YouTube streams
+- **Find and collect** — search chapters, chat, comments and bookmarks and jump to the scene; **song lists** for singing streams, **bookmarks**, **clips**, **playlists · collections**, and **Watch together** for collabs
+- **Search what was said** — optional transcription turns speech into search hits and a subtitle track (off by default; downloads 400–750 MB when turned on)
+- Five menus (Home · Videos · Subscribe · Calendar · Settings), light/dark automatically
 - Settings & subscriptions **backup / restore**
 - UI in **Korean / English** (server log and error messages stay in Korean)
 
@@ -135,7 +157,7 @@ The defaults are deliberately slow (1 download at a time, 15–45 s between vide
 <details>
 <summary><b>Can I open it to the internet?</b></summary>
 
-**No.** The web UI has no password and can access server folders and your logged-in accounts. Use a VPN (Tailscale, WireGuard, …) to reach it from outside.
+**Not as it is.** The web UI has no password by default and can access server folders and your logged-in accounts. Use a VPN (Tailscale, WireGuard, …) to reach it from outside, or set `CHITUBE_PASSWORD` in `.env` and put it behind https (a reverse proxy).
 </details>
 
 ## ⚠️ Notes
