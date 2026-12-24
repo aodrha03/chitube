@@ -48,7 +48,7 @@ docker compose down             # stop and remove (config/ and downloads/ stay)
 One line, inside the ChiTube folder:
 
 ```sh
-sh update.sh              # to the latest version (a specific one: sh update.sh 2.1.4)
+sh update.sh              # to the latest version (a specific one: sh update.sh 2.2.0)
 ```
 
 It downloads the new version, replaces **the program files only** and rebuilds. `config/`, `downloads/` and `.env` are never touched.

@@ -50,7 +50,7 @@ docker compose down             # 멈추고 지우기 (config/ · downloads/ 는
 치튜브 폴더에서 한 줄이면 됩니다.
 
 ```sh
-sh update.sh              # 가장 새 버전으로 (버전을 정하려면: sh update.sh 2.1.4)
+sh update.sh              # 가장 새 버전으로 (버전을 정하려면: sh update.sh 2.2.0)
 ```
 
 새 버전을 받아 **프로그램 파일만** 바꾸고 다시 빌드합니다. `config/` · `downloads/` · `.env` 는 건드리지 않습니다.

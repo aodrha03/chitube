@@ -131,7 +131,7 @@ There are five menus. The **address bar** at the top stays on every page; type w
 | **Home** | Recording now (real time or not, how much is captured), next broadcast, continue watching, new videos (last 7 days), on this day |
 | **Videos** | In progress → Waiting → Problems → Downloaded, all on one page. Downloaded videos can be filtered by YouTube / Chzzk, searched and sorted |
 | **Subscribe** | Your subscribed channels: show videos (→ streamer page), check now, edit |
-| **Calendar** | Recordings and past live streams on the day they aired, plus "Videos N" for the videos, Shorts and songs uploaded that day; click a day for its list (streams first, then videos). Scheduled YouTube streams are dashed. Days follow the server time zone (`TZ` in `.env`), for videos downloaded with 2.1.4 or later |
+| **Calendar** | Recordings and past live streams on the day they aired, plus "Videos N" for the videos, Shorts and songs uploaded that day; click a day for its list (streams first, then videos). Scheduled YouTube streams are dashed. Days follow the server time zone (`TZ` in `.env`), for videos downloaded with 2.2.0 or later |
 | **Settings** | Login, resolution and save folder, more settings (folded), status, statistics (count, size, per channel), download audit, maintenance (backup, logs, find duplicates) — split into three tabs: **Settings** (download, login, more settings in five groups) / **Overview** (status, statistics, audit, recent activity) / **Maintenance** (backup, clean up, files for problem reports). When you change a value, a **Save · Undo** bar appears at the bottom |
 
 - The **notice strip** under the address bar shows only what needs attention: YouTube block pause, new errors, free space, updates.
