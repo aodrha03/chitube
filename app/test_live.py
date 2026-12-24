@@ -4,8 +4,8 @@ test_main.py · test_210.py 는 받기 도구를 가짜로 바꿔 빠르게 보�
   ② 중간에 조각이 사라지는 생방송: 빠진 만큼이 빈 곳으로 적히고 나머지는 끝까지 담기는지
   ③ 일반 영상 받기  ④ 녹화가 밀리는 동안은 천천히 받기
   ⑤ 다시 받기: 새 파일이 기존 것보다 짧으면 기존 파일을 남김  ⑥ 파일이 없어진 영상을 점검이 다시 받음
-  ⑦ 저장하다 멈춘 녹화를 나중에 다시 정리  ⑧ 진단 파일에서 쿠키 값 가리기"""
-import json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
+  ⑦ 저장하다 멈춘 녹화를 나중에 다시 정리  ⑧ 진단 파일에서 쿠키 값 가리기  ⑨ 한국 새벽에 올라온 영상의 날짜"""
+import calendar, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
 import yt_dlp
 import main
 
@@ -179,5 +179,21 @@ time.sleep(1)
 procs = main.diag_procs()
 fp.kill()
 assert "ffmpeg" in procs and not any(x in procs for x in ("topsecret", "alsosecret", "querysecret")) and "-cookies ***" in procs and "-headers ***" in procs, procs
+
+# ⑨ 한국 새벽에 올라온 영상: 올라온 날(세계 표준시)은 전날이지만, 달력 · 날짜 순은 서버 시간대의 날 (파일 이름은 예전 그대로 올라온 날)
+os.environ["TZ"] = "Asia/Seoul"
+time.tzset()
+shutil.copy(f"{web}/b.mp4", f"{web}/dawn.mp4")
+up = calendar.timegm((2031, 1, 2, 18, 30, 0))  # 세계 표준시 1월 2일 18:30 = 한국 1월 3일 03:30 (가짜 서버가 파일 시각을 올린 시각으로 알려 줌)
+os.utime(f"{web}/dawn.mp4", (up, up))
+row, meta, _ = run("plain000009", "http://127.0.0.1:8111/dawn.mp4", 0)
+print(f"\n== 새벽에 올라온 영상: 올라온 날 {meta.get('upload_date')} · 서버 시간대의 날 {meta.get('day')}\n", flush=True)
+assert row["status"] == "done" and meta["upload_date"] == "20310102" and meta.get("day") == "20310103", meta
+assert main.q(f"SELECT {main.DAY} AS d FROM jobs WHERE id=?", (row["id"],))[0]["d"] == "20310103" and main.job(row["id"])["date"] == "20310103"
+assert " - 2031-01-02 - " in os.path.basename(row["filepath"]) and "2031-01-03" not in row["filepath"], row["filepath"]
+shutil.copy(f"{web}/b.mp4", f"{web}/noon.mp4")  # 올린 날이 두 시간대에서 같은 영상(세계 표준시 03:00 = 한국 12:00)에는 day 를 따로 적지 않음
+os.utime(f"{web}/noon.mp4", (up - 15.5 * 3600, up - 15.5 * 3600))
+row, meta, _ = run("plain000010", "http://127.0.0.1:8111/noon.mp4", 0)
+assert row["status"] == "done" and meta["upload_date"] == "20310102" and "day" not in meta and main.job(row["id"])["date"] == "20310102", meta
 srv.kill()
 print("진짜 도구로 밟아 보는 시험 통과")

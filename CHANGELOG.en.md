@@ -4,6 +4,24 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.1.4 — 2026-12-24
+Fixes found by going through every page with the Safari engine (iPhone, iPad, Mac), plus a one-line updater. Settings, videos and subscriptions carry over.
+### New
+- **One-line update — `sh update.sh`** (Linux · macOS): run it in the ChiTube folder; it downloads the new version, replaces **the program files only** and rebuilds. `config/`, `downloads/` and `.env` are never touched, and the previous program files are kept in `.update-backup/`. If the new version does not build, the previous files are put back and the running ChiTube is left alone. It asks first while a live stream is being recorded (`-y` skips the question). Give a version to get that one (`sh update.sh 2.1.3`, also for going back). It exists so that nobody has to delete the folder and unpack a fresh copy — and lose the downloaded videos with it
+  - Versions up to 2.1.3 do not have the file. The first time only: `curl -fsSL https://raw.githubusercontent.com/aodrha03/chitube/main/update.sh | sh` (or overwrite with the new files as before)
+  - Windows, the Synology UI and Portainer update as before (overwrite and rebuild)
+- **A note when a video cannot be played**: a format the browser cannot open left just a black player → the watch page now says why (AV1 · VP9 · HEVC) and what to do. Most YouTube videos are AV1, and Safari (iPhone, iPad, Mac) plays AV1 only on recent devices that can decode it — open it in Chrome or Edge on a computer, or use **Save to my computer** and play it in an app such as VLC
+### Fixed
+- **Calendar: videos landed on the previous day**: YouTube's upload date is a UTC date, so anything uploaded between midnight and 9 a.m. Korean time was filed under the day before → the day in the server time zone (`TZ` in `.env`) is now stored at download time and used by the calendar, the "upload date" sort and the "Uploaded" line in the video dialog and on the watch page. Applies to videos downloaded with 2.1.4 or later (the upload time of older ones is unknown). File names and nfo dates are unchanged; for recordings the "Uploaded" line now shows the same day as the calendar (the day the recording started)
+- **Settings labels were crushed at in-between widths (about 570–930px, e.g. iPad portrait)**: with two columns the label column shrank to 41px, or 0px when narrower, so labels broke after a letter or two or vanished → two columns only when each is wide enough
+- **English UI on phones**: the top menu broke inside words ("Subs·cribe", "Setti·ngs") and took two lines (→ a small label under each icon) / the resolution select was cut off (→ a row of its own) / "Recording" was clipped in the calendar (→ REC)
+- **Calendar on phones**: the length of recordings over 10 hours (12:30:00) was clipped at both ends / lengths and scheduled times were clipped on the narrowest screens (320px)
+- **Safari on iPhone**: tapping an input with text smaller than 16px (search, sort, settings, subscription dialog — 35 kinds) zooms the page and leaves it zoomed → inputs use 16px on phone widths / tall dialogs could extend under the address bar → sized to the visible height / videos and scene previews inside a dialog went fullscreen or did not start → they play in place
+### Other
+- The nine README screenshots were retaken with the current UI (demo data)
+- New test `app/test_update.py`: runs `update.sh` against a fake GitHub and a fake docker (from the repository folder: `python3 app/test_update.py sh dash bash` — offline, needs only curl and tar). `test_live.py` gained the upload-day case (⑨)
+- UI check: every page with the Safari engine (WebKit) and Chrome at iPhone (320 · 375 · 393 · 440px), iPad (portrait · landscape) and desktop sizes, Korean and English, light and dark, with a tool that measures horizontal overflow, clipped text, words broken mid-word and page errors. Playback per codec (H.264 · VP9 · AV1 · HEVC with AAC · Opus) was checked in both engines
+
 ## v2.1.3 — 2026-12-23
 Fixes for problems found by going through 2.1.2 end to end, on a real server and in the code. No new features. Settings, videos and subscriptions carry over.
 ### Fixed (UI)

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.1.3-ff0033" alt="v2.1.3"></a>
+  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.1.4-ff0033" alt="v2.1.4"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -50,6 +50,8 @@ Open **`http://<server>:8945`** in your browser. It works with the default setti
 |---|---|
 | `downloads/` | Downloaded videos (use `DOWNLOAD_DIR` in `.env` to point to another disk) |
 | `config/` | Settings, database and login info |
+
+To update later, run `sh update.sh` in the ChiTube folder (Linux · macOS: replaces the program files only and rebuilds; with a git clone use `git pull && docker compose up -d --build`). `config/` and `downloads/` are never touched.
 
 ### 📦 Install packages
 

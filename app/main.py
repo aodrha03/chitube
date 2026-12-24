@@ -169,7 +169,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "2.1.3"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.1.4"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -1414,6 +1414,15 @@ def run_job(job, s, dl=None):
         orig = path = info["requested_downloads"][0]["filepath"]
         meta = {k: info.get(k) for k in ("channel", "uploader", "upload_date", "duration", "view_count", "like_count",
                                          "description", "resolution", "fps", "vcodec", "acodec", "webpage_url")}
+        if not is_live and not cz and info.get("timestamp"):
+            # 올라온 날(upload_date)은 세계 표준시 날짜라, 한국 새벽~아침에 올라온 영상이 달력에서 전날로 찍혔음 → 서버 시간대의 날을 따로 적음 (DAY 가 씀)
+            # 치지직은 빼 둠: 거기 시각은 한국 시각이 세계 표준시로 읽힌 값이라 upload_date 가 이미 한국 날짜 (위 fetch 의 설명). 파일 이름 · nfo 의 날짜는 그대로
+            try:
+                day = time.strftime("%Y%m%d", time.localtime(info["timestamp"]))
+            except (OverflowError, OSError, TypeError, ValueError):  # 이상한 시각 값 하나로 다 받은 영상을 오류로 만들지 않게
+                day = None
+            if day and day != meta["upload_date"]:
+                meta["day"] = day
         if is_live:  # 녹화 파일 경로부터 기록: 저장 중 재시작으로 끊기거나 아래 검사가 실패해도 녹화본을 찾을 수 있게 (lifespan · init_db)
             q("UPDATE jobs SET filepath=? WHERE id=?", (orig, jid))
             rec_tail(orig, rec)
@@ -3954,7 +3963,9 @@ JOB_FILTERS = {"active": "status='downloading'", "queued": "status='queued'", "d
 
 # 화면의 묶음 보기 (홈 · 스트리머 페이지 · 달력 · 사라진 영상). 날짜는 올라온 날(생방송 녹화는 방송한 날) 'YYYYMMDD'
 # 직접 녹화한 방송은 녹화를 시작한 시각으로: 끊겨서 보존한 옛 녹화는 올라온 날이 비어 있고, 유튜브 생방송의 올라온 날은 세계 표준시라 새벽 방송이 전날로 찍힘
-DAY = "(CASE WHEN live=1 AND started IS NOT NULL THEN strftime('%Y%m%d', started, 'unixepoch', 'localtime') ELSE json_extract(meta, '$.upload_date') END)"
+# 받은 영상은 day(올린 시각을 서버 시간대로 본 날 · run_job 이 적음)가 있으면 그것, 없으면(2.1.3 까지 받은 것 · 시각을 모르는 것) 올라온 날 그대로
+DAY = ("(CASE WHEN live=1 AND started IS NOT NULL THEN strftime('%Y%m%d', started, 'unixepoch', 'localtime') "
+       "ELSE COALESCE(json_extract(meta, '$.day'), json_extract(meta, '$.upload_date')) END)")
 VIEWS = {"watching": "video_id IN (SELECT video_id FROM watched WHERE seen=0 AND pos>10)",  # 보다 만 영상 (이어서 보기)
          "fresh": "finished > CAST(strftime('%s', 'now') AS INTEGER) - 7 * 86400",  # 최근 7일에 새로 들어온 영상
          "today": f"substr({DAY}, 5, 4)=strftime('%m%d', 'now', 'localtime') AND substr({DAY}, 1, 4)<strftime('%Y', 'now', 'localtime')",  # 몇 년 전 오늘
@@ -4060,7 +4071,7 @@ def bulk(body: Bulk):
 
 @app.get("/api/jobs/{jid}")
 def job(jid: int):
-    r = q("SELECT * FROM jobs WHERE id=?", (jid,))
+    r = q(f"SELECT *, {DAY} AS date FROM jobs WHERE id=?", (jid,))  # date = 목록 · 달력과 같은 날 (화면의 '올라온 날')
     if not r:
         raise HTTPException(404)
     r[0]["meta"] = json.loads(r[0]["meta"] or "{}")

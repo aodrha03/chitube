@@ -47,7 +47,21 @@ docker compose down             # 멈추고 지우기 (config/ · downloads/ 는
 
 ## 업데이트
 
-새 버전 파일로 덮어쓰고(`config/` · `downloads/` 는 그대로) `docker compose up -d --build`.
+치튜브 폴더에서 한 줄이면 됩니다.
+
+```sh
+sh update.sh              # 가장 새 버전으로 (버전을 정하려면: sh update.sh 2.1.4)
+```
+
+새 버전을 받아 **프로그램 파일만** 바꾸고 다시 빌드합니다. `config/` · `downloads/` · `.env` 는 건드리지 않습니다.
+
+- 바꾸기 전의 프로그램 파일은 `.update-backup/` 에 남습니다. 새 버전이 빌드되지 않으면 그 파일로 되돌리고, 돌고 있던 치튜브는 그대로 둡니다.
+- 생방송을 녹화하는 중이면 먼저 물어봅니다 (다시 켜지는 동안 녹화가 잠깐 끊겼다가 이어짐). 묻지 않게 하려면 `sh update.sh -y`.
+- `docker-compose.yml` 을 직접 고쳐 썼다면 새 파일로 바뀝니다 — `.update-backup/docker-compose.yml` 에서 고친 줄을 옮겨 적으세요. (포트 · 저장 폴더 · 비밀번호는 `.env` 에 두면 그대로 남습니다)
+- 2.1.3 까지는 폴더에 `update.sh` 가 없습니다. 처음 한 번만 이렇게: `curl -fsSL https://raw.githubusercontent.com/aodrha03/chitube/main/update.sh | sh`
+- 권한 오류가 나면 앞에 `sudo` 를 붙이세요 (`sudo sh update.sh`).
+
+직접 하려면 새 버전 파일로 **덮어쓰고** `docker compose up -d --build`. 폴더를 통째로 지우고 새로 풀지 마세요 — `config/` 와 `downloads/` (설정 · 목록 · 받은 영상)가 같이 지워집니다.
 `git clone` 했다면 `git pull && docker compose up -d --build`.
 
 ## 예전 이름(docker_youtube)에서 옮겨 올 때

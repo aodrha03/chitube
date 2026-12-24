@@ -1970,4 +1970,18 @@ main.repair_db()
 assert main.q("SELECT COUNT(*) n FROM jobs")[0]["n"] == 0 and not main.events()
 assert main.backup_db(force=True)
 main.DB, main.BACKUP_DIR, main.OUT, main.EVENTS = keep_env
+
+# ── 2.1.4 ───────────────────────────────────────────────────────────────────
+# 달력 · 날짜 순의 날: 받을 때 적어 둔 day(올린 시각을 서버 시간대로 본 날)가 있으면 그 날, 없으면(2.1.3 까지 받은 것) 올라온 날 그대로,
+# 직접 녹화한 방송은 예전처럼 녹화를 시작한 날 (day 가 적혀 있어도)
+for vid, m, live, st in (("dayaaaaaaa1", {"upload_date": "20310102", "day": "20310103"}, 0, None), ("dayaaaaaaa2", {"upload_date": "20310102"}, 0, None),
+                         ("dayaaaaaaa3", {"upload_date": "20310102", "day": "20310103"}, 1, time.mktime((2031, 1, 5, 1, 0, 0, 0, 0, -1)))):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,kind,meta,started) VALUES(?,?,?,'{}','done',?,?,?,?)",
+           (vid, "https://www.youtube.com/watch?v=" + vid, "날짜 " + vid, live, "streams" if live else "videos", json.dumps(m), st))
+day = lambda vid: main.q(f"SELECT {main.DAY} AS d FROM jobs WHERE video_id=?", (vid,))[0]["d"]
+assert (day("dayaaaaaaa1"), day("dayaaaaaaa2"), day("dayaaaaaaa3")) == ("20310103", "20310102", "20310105")
+assert [j["video_id"] for j in main.jobs(status="done", date="20310103")["jobs"]] == ["dayaaaaaaa1"]  # 달력에서 그 날을 누르면
+assert [j["video_id"] for j in main.jobs(status="done", date="20310102")["jobs"]] == ["dayaaaaaaa2"]
+assert [j["video_id"] for j in main.jobs(status="done", date="203101", sort="oldest")["jobs"]] == ["dayaaaaaaa2", "dayaaaaaaa1", "dayaaaaaaa3"]  # 올라온 날 순
+assert main.job(jrow("dayaaaaaaa1")["id"])["date"] == "20310103" and main.job(jrow("dayaaaaaaa2")["id"])["date"] == "20310102"  # 영상 창 · 보는 화면의 '올라온 날'
 print("test_210 시험 통과")

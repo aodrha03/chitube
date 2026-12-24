@@ -131,7 +131,7 @@ There are five menus. The **address bar** at the top stays on every page; type w
 | **Home** | Recording now (real time or not, how much is captured), next broadcast, continue watching, new videos (last 7 days), on this day |
 | **Videos** | In progress → Waiting → Problems → Downloaded, all on one page. Downloaded videos can be filtered by YouTube / Chzzk, searched and sorted |
 | **Subscribe** | Your subscribed channels: show videos (→ streamer page), check now, edit |
-| **Calendar** | Recordings and past live streams on the day they aired, plus "Videos N" for the videos, Shorts and songs uploaded that day; click a day for its list (streams first, then videos). Scheduled YouTube streams are dashed |
+| **Calendar** | Recordings and past live streams on the day they aired, plus "Videos N" for the videos, Shorts and songs uploaded that day; click a day for its list (streams first, then videos). Scheduled YouTube streams are dashed. Days follow the server time zone (`TZ` in `.env`), for videos downloaded with 2.1.4 or later |
 | **Settings** | Login, resolution and save folder, more settings (folded), status, statistics (count, size, per channel), download audit, maintenance (backup, logs, find duplicates) — split into three tabs: **Settings** (download, login, more settings in five groups) / **Overview** (status, statistics, audit, recent activity) / **Maintenance** (backup, clean up, files for problem reports). When you change a value, a **Save · Undo** bar appears at the bottom |
 
 - The **notice strip** under the address bar shows only what needs attention: YouTube block pause, new errors, free space, updates.
@@ -380,7 +380,7 @@ ChiTube checks for new versions every 12 hours and tells you in the notice strip
 | What | How |
 |---|---|
 | yt-dlp · deno (when YouTube changes and downloads fail) | Settings → Overview → Status → **Restart to update**. If live recordings are running you can have it update automatically when they finish |
-| ChiTube itself | Settings → Overview → Status → **Get the new version** → download the file for your platform from the release page, overwrite, then `docker compose up -d --build` (Synology: stop project → build → start · Portainer: Re-pull & redeploy). Settings and the DB stay in `config/` |
+| ChiTube itself | **Linux · macOS**: run `sh update.sh` in the ChiTube folder — it downloads the new version, replaces the program files only and rebuilds (`config/`, `downloads/` and `.env` stay as they are; it asks first while recording, and puts the previous files back if the build fails — see the [Linux install guide](install/linux.en.md#update)). **Otherwise**: Settings → Overview → Status → **Get the new version** → download the file for your platform from the release page, **overwrite** (deleting the folder would delete your settings and videos too), then `docker compose up -d --build` (Synology: stop project → build → start · Portainer: Re-pull & redeploy). Settings and the DB stay in `config/` |
 
 - **Automatic yt-dlp rollback**: if ChiTube cannot start with a new yt-dlp, it goes back to the last version that worked while starting, and notes it in the summary (that version is skipped; the next fixed release is used). If ChiTube starts but downloads fail, use Settings → Overview → Status → **Go back to the previous yt-dlp** (pins that version), then **Unpin** once it is fixed.
 - **Freeze guard**: if ChiTube does not answer for five minutes (30 while recording) it restarts itself. Downloads resume and recordings continue in a new part. This needs `restart: unless-stopped` in the compose file.
@@ -396,7 +396,7 @@ ChiTube checks for new versions every 12 hours and tells you in the notice strip
 | YouTube "confirm you're not a bot" · repeated failures | ChiTube is resting automatically. Wait, or log in to YouTube and keep concurrent downloads at 1 |
 | "Members only" · "Age verification required" | [Log in](#5-login-members-only--age-restricted-videos) with that account |
 | Chzzk "adult verification required" | Log in with an age-verified Naver account and retry |
-| Won't play in the browser | Videos are saved as downloaded, so depending on the format (AV1, VP9, H.265…) your browser may not play it. Use **Save to my computer**, or watch with Plex, Jellyfin or VLC |
+| Won't play in the browser | Videos are saved as downloaded, so depending on the format (AV1, VP9, H.265…) your browser may not play it — the watch page then says so. Most YouTube videos are AV1, and Safari (iPhone, iPad, Mac) plays AV1 only on recent devices that can decode it. Open it in Chrome or Edge on a computer, or use **Save to my computer** and watch with VLC, Plex or Jellyfin |
 | New downloads stopped | Check for a free-space notice → free up space or lower the minimum free space in Settings → More settings |
 
 View logs (server terminal):

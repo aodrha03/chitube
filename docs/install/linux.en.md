@@ -45,7 +45,21 @@ docker compose down             # stop and remove (config/ and downloads/ stay)
 
 ## Update
 
-Overwrite with the new version (keep `config/` and `downloads/`) and run `docker compose up -d --build`.
+One line, inside the ChiTube folder:
+
+```sh
+sh update.sh              # to the latest version (a specific one: sh update.sh 2.1.4)
+```
+
+It downloads the new version, replaces **the program files only** and rebuilds. `config/`, `downloads/` and `.env` are never touched.
+
+- The previous program files are kept in `.update-backup/`. If the new version does not build they are put back, and the running ChiTube is left alone.
+- If a live stream is being recorded it asks first (the recording is interrupted briefly while ChiTube restarts, then continues). Use `sh update.sh -y` to skip the question.
+- A hand-edited `docker-compose.yml` is replaced — copy your changes back from `.update-backup/docker-compose.yml`. (Port, save folder and password live in `.env` and stay as they are.)
+- Versions up to 2.1.3 have no `update.sh` in the folder. The first time only: `curl -fsSL https://raw.githubusercontent.com/aodrha03/chitube/main/update.sh | sh`
+- On a permission error, put `sudo` in front (`sudo sh update.sh`).
+
+By hand: **overwrite** with the new version and run `docker compose up -d --build`. Do not delete the folder and unpack a fresh copy — `config/` and `downloads/` (settings, lists and your videos) would go with it.
 If you used `git clone`: `git pull && docker compose up -d --build`.
 
 ## Moving from the old name (docker_youtube)

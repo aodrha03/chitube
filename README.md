@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.1.3-ff0033" alt="v2.1.3"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.1.4-ff0033" alt="v2.1.4"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -79,7 +79,7 @@ docker compose up -d --build
 | 홈 — 지금 녹화 중 · 다음 방송 · 이어서 보기 | 보는 화면 — 방송 지도 · 채팅 · 챕터 |
 |:---:|:---:|
 | <img src="docs/images/home.png" alt="홈 화면"> | <img src="docs/images/watch.png" alt="보는 화면"> |
-| **영상 — 진행 중 · 받은 영상** | **달력 — 방송한 날 · 예정된 방송** |
+| **영상 — 진행 중 · 받은 영상** | **달력 — 방송한 날 · 올라온 영상 · 예정된 방송** |
 | <img src="docs/images/videos.png" alt="영상 화면"> | <img src="docs/images/calendar.png" alt="달력 화면"> |
 | **구독 — 채널마다 해상도 · 폴더 · 주기** | **설정 — 로그인 · 해상도 · 저장 폴더** |
 | <img src="docs/images/subscriptions.png" alt="구독 화면"> | <img src="docs/images/settings.png" alt="설정 화면"> |
@@ -239,7 +239,7 @@ flowchart LR
 <details>
 <summary><b>업데이트는 어떻게 하나요?</b></summary>
 
-유튜브가 바뀌어 안 받아질 때는 설정 → 현황 → 상태 → **재시작해서 업데이트** (yt-dlp 최신 설치). 이 프로그램 자체는 새 파일을 받고 `docker compose up -d --build`. 설정 · 기록은 `config/` 에 그대로 남습니다.
+유튜브가 바뀌어 안 받아질 때는 설정 → 현황 → 상태 → **재시작해서 업데이트** (yt-dlp 최신 설치). 이 프로그램 자체는 치튜브 폴더에서 `sh update.sh` 한 줄입니다 (리눅스 · 맥 — 새 버전을 받아 프로그램 파일만 바꾸고 다시 빌드, `git clone` 했다면 `git pull && docker compose up -d --build`). 직접 할 때는 새 파일로 **덮어쓰고** `docker compose up -d --build` — 폴더째 지우면 받은 영상도 지워집니다. 설정 · 기록 · 받은 영상은 `config/` · `downloads/` 에 그대로 남습니다.
 </details>
 
 더 많은 내용은 **[사용 설명서](docs/MANUAL.md)** 의 [문제 해결](docs/MANUAL.md#11-문제-해결)을 보세요.

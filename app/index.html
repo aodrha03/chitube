@@ -168,7 +168,7 @@
   .more { display:block; margin:24px auto 0; }
 
   /* 창 */
-  dialog { border:0; border-radius:20px; padding:0; background:var(--surf); color:var(--ink); width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 24px); box-shadow:0 30px 80px -20px rgb(0 0 0 / .5); }
+  dialog { border:0; border-radius:20px; padding:0; background:var(--surf); color:var(--ink); width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); box-shadow:0 30px 80px -20px rgb(0 0 0 / .5); }
   dialog[open] { animation:pop .18s ease-out; }
   @keyframes pop { from { opacity:0; transform:translateY(10px) scale(.98); } }
   dialog::backdrop { background:rgb(10 12 18 / .55); backdrop-filter:blur(5px); }
@@ -262,6 +262,9 @@
     .row .thw { width:80px; } .row { gap:10px; padding:10px; flex-wrap:wrap; } .row .tx { flex:1 1 0; } .row .acts { flex:1 1 100%; justify-content:flex-start; } .grid { grid-template-columns:repeat(2, 1fr); gap:18px 10px; }
     header { padding:14px 0 14px; gap:10px; } nav { order:3; width:100%; } nav button { flex:1; justify-content:center; }
     .wrap { padding:0 12px 60px; } .addr { border-radius:16px; } .addr input[type=text] { flex-basis:calc(100% - 44px); } nav button { padding:8px 4px; } .addr select { flex:1; } h2 { margin-top:28px; }
+    /* 영어 화면: 메뉴 낱말이 길어 'Subs·cribe' 처럼 낱말 중간에서 꺾이고, 단추가 넓어 해상도 칸이 'Resolutior' 로 잘렸음 → 메뉴는 그림 아래에 작은 글자, 해상도 칸은 한 줄을 통째로 */
+    html[lang=en] nav button { flex-direction:column; gap:1px; padding:6px 2px; font-size:11px; white-space:nowrap; min-width:0; }
+    html[lang=en] .addr select { flex-basis:100%; } html[lang=en] .addr .btn { flex:1; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
   /* 설정 화면: 탭 셋 · 이름 왼쪽 + 고르는 칸 오른쪽 줄 · 바꾸면 떠오르는 저장 바 */
@@ -269,6 +272,7 @@
   .grp > h3 { font-size:13px; font-weight:650; color:var(--mute); margin:0 0 8px 4px; }
   .rowset { background:var(--surf); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--sh); }
   .srow { display:grid; grid-template-columns:minmax(0,1fr) minmax(200px, 280px); gap:6px 24px; align-items:center; padding:13px 18px; }
+  #setform .cols { grid-template-columns:repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }  /* 두 칸은 한 칸이 440px 넘을 때만: 그보다 좁으면 오른쪽 입력 칸(280px)이 자리를 다 가져가 이름표가 41px · 0px 로 눌렸음 (아이패드 세로) */
   .srow + .srow { border-top:1px solid var(--line); }
   .srow .lb { font-size:14.5px; font-weight:550; text-wrap:pretty; }
   .srow .lb small { display:block; font-size:12.5px; font-weight:400; color:var(--mute); margin-top:2px; }
@@ -330,6 +334,7 @@
   .watch { display:grid; grid-template-columns:minmax(0, 1fr) 372px; gap:22px; align-items:start; margin-top:18px; }
   .player { position:relative; border-radius:var(--r); overflow:hidden; background:#0b0c10; aspect-ratio:16/9; }
   .player video { width:100%; height:100%; display:block; background:#000; }
+  .player .perr { position:absolute; inset:0; display:grid; place-content:center; gap:6px; padding:24px; text-align:center; color:#fff; background:#0b0c10; font-size:14.5px; line-height:1.55; pointer-events:none; text-wrap:balance; }
   .pmini { display:none; }
   /* 방송 지도: 채팅이 몰린 곳(물결) · 제목이 바뀐 곳(칸) · 녹화가 빈 곳(빨강). 누르면 그 장면으로, 올리면 그 장면 미리보기 */
   .map { margin-top:10px; background:var(--surf); border:1px solid var(--line); border-radius:var(--r); padding:10px 14px; }
@@ -399,7 +404,10 @@
   .legend { display:flex; gap:6px 16px; flex-wrap:wrap; font-size:12px; color:var(--mute); margin-top:10px; } .legend i { display:inline-block; width:14px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
   @media (max-width:860px) { .calwrap { grid-template-columns:minmax(0, 1fr); } .daybox { position:static; } .cal .d { min-height:64px; padding:5px; } .cal .ev { font-size:10px; padding:0 4px; } .hero .av { width:64px; height:64px; font-size:26px; } .hero h1 { font-size:22px; } .calh small { order:9; flex-basis:100%; } }
   /* 휴대폰: 칸이 좁아 길이(2:30:33)가 칸 밖으로 삐져나왔음 → 이름은 빼고 길이만, 칸 사이도 좁힘 */
-  @media (max-width:520px) { .cal { gap:4px; } .cal .d { padding:5px 3px; } .cal .ev { padding:0 2px; justify-content:center; letter-spacing:-.02em; overflow:hidden; } .cal .ev i { display:none; } .cal .ev.vid i { display:inline; } html[lang=en] .cal .ev.vid i { display:none; } }
+  @media (max-width:520px) { .cal { gap:4px; } .cal .d { padding:5px 3px; } .cal .ev { padding:0 2px; justify-content:center; letter-spacing:-.02em; overflow:hidden; } .cal .ev i { display:none; } .cal .ev.vid i { display:inline; } html[lang=en] .cal .ev.vid i { display:none; } .cal .ev.long { font-size:9px; letter-spacing:-.06em; }  /* 10시간 넘는 녹화(12:30:00)는 한 글자 더 길어 양 끝이 잘렸음 */
+    /* 아이폰 사파리는 글자가 16px 보다 작은 입력 칸을 누르면 화면을 확대한 채로 둠 → 휴대폰 폭에서는 입력 칸 글자를 16px 로 (주소 칸은 원래 17px) */
+    input:not([type=checkbox]):not([type=radio]):not([type=range]):not(#url), select, textarea { font-size:16px !important; } }
+  @media (max-width:340px) { .cal .ev { font-size:8.5px; letter-spacing:-.05em; padding:0 1px; } .cal .ev.long { font-size:8px; letter-spacing:-.08em; } }  /* 가장 좁은 화면(320px: 화면 확대를 켠 작은 아이폰) */
   /* 작은 창: 보던 영상을 다른 화면에서도 구석에 띄워 둠. 영상 칸은 그대로 두고 자리만 옮김 (옮겨 붙이면 재생이 끊김) */
   #watch.mini .watch { display:block; margin:0; } #watch.mini .wmain > :not(.player), #watch.mini .side { display:none; }
   #watch.mini .player { position:fixed; right:16px; bottom:16px; width:min(380px, calc(100vw - 32px)); z-index:20; box-shadow:0 20px 50px -12px rgb(0 0 0 / .55); }
@@ -552,7 +560,7 @@ const EN = {
   '년 전':'y ago','주 전':'w ago','일 전':'d ago',
   '사라진 영상':'Source gone','구독 바꾸기':'Edit subscription','부터':'since','예정된 방송':'Scheduled','찾기':'Search','비밀번호':'Password',
   '없음 — 집 안 네트워크에서만 쓰세요 (.env 의 CHITUBE_PASSWORD 로 정함)':'none — use on your home network only (set CHITUBE_PASSWORD in .env)','끊긴 적 있음':'was cut','치지직 녹화':'Chzzk','유튜브':'YouTube',
-  '이 날은 방송이 없습니다':'No broadcasts on this day','올라온 영상':'Uploads','앞의':'first','이 달은 방송이 없습니다':'No broadcasts this month','지난달':'Previous month','다음 달':'Next month',
+  '이 날은 방송이 없습니다':'No broadcasts on this day','올라온 영상':'Uploads','앞의':'first','이 브라우저에서 재생할 수 없는 영상입니다':'This browser cannot play this video','PC 의 크롬 · 엣지에서 열거나, 내 컴퓨터로 저장해서 VLC 같은 앱으로 보세요.':'Open it in Chrome or Edge on a computer, or save it and play it in an app such as VLC.','이 달은 방송이 없습니다':'No broadcasts this month','지난달':'Previous month','다음 달':'Next month',
   '다 본 것으로':'Mark as watched','시청 기록 지우기':'Clear watch history','다 봄':'Watched','다 본 것으로 표시했습니다':'Marked as watched','시청 기록을 지웠습니다':'Watch history cleared',
   '저장 폴더를 읽는 중 — 다 읽은 뒤에 받기 시작합니다':'Reading the download folder — downloads start when that is done',
   '책갈피':'Bookmark','책갈피 메모 (비워도 됩니다)':'Note for this bookmark (optional)','곡 목록':'Songs','댓글에 적힌 시각':'times from a comment','구간 저장':'Save a clip','여기부터':'From here','여기까지':'To here',
@@ -879,13 +887,13 @@ async function openJob(id, manage) {  // manage = 보는 화면의 '관리'에�
   if (S.openTok !== tok) return;  // 그사이 다른 영상을 열었거나 창을 닫음
   const m = j.meta || {}, done = j.status === 'done', busy = ['downloading', 'recording', 'saving'].includes(j.status);
   const parts = j.parts || [], whole = parts.length > 1 && parts.every(p => p.status === 'done');
-  const kv = [[t('채널'), m.channel || m.uploader], [t('올라온 날'), ymd(m.upload_date)], [t('길이'), m.duration && clock(m.duration)],
+  const kv = [[t('채널'), m.channel || m.uploader], [t('올라온 날'), ymd(j.date || m.upload_date)], [t('길이'), m.duration && clock(m.duration)],
     [t('해상도'), [m.resolution, m.fps && Math.round(m.fps) + 'fps', (m.vcodec || '').split('.')[0]].filter(Boolean).join(' · ')], [t('용량'), size(m.size)],
     [t('자막'), (m.subtitles || []).join(', ')], [t('저장 위치'), done && (j.filepath || '').replace(/^\/host(?=\/)/, '')]];
   const bad = [done && !j.file_ok && t('파일이 없습니다 (지워졌거나 옮겨짐)'), j.error].filter(Boolean);
   const warn = [m.check_warn, m.unsaved, m.source_gone && t('원본 사라짐'), (j.cut || parts.length > 1) && t('녹화가 끊긴 적이 있습니다')].filter(Boolean);
   show(`<h3>${esc(j.title || j.url)}</h3>
-    ${manage ? '' : done && j.file_ok ? `<video controls preload="metadata" poster="/api/jobs/${j.id}/thumb" src="/api/jobs/${j.id}/file">${(m.subtitles || []).map(l => `<track kind="subtitles" srclang="${esc(l)}" label="${esc(l)}" src="/api/jobs/${j.id}/sub/${encodeURIComponent(l)}.vtt">`).join('')}</video>` : `<div id="pv"><div class="pvimg">${thumb(j, '')}</div></div>`}
+    ${manage ? '' : done && j.file_ok ? `<video controls playsinline preload="metadata" poster="/api/jobs/${j.id}/thumb" src="/api/jobs/${j.id}/file">${(m.subtitles || []).map(l => `<track kind="subtitles" srclang="${esc(l)}" label="${esc(l)}" src="/api/jobs/${j.id}/sub/${encodeURIComponent(l)}.vtt">`).join('')}</video>` : `<div id="pv"><div class="pvimg">${thumb(j, '')}</div></div>`}
     ${busy || j.status === 'queued' ? `<div><div class="mute" id="jst">${esc(stateText(j))}</div><div class="meter" id="jbar"${j.progress && busy ? '' : ' hidden'}><i style="width:${Math.min(j.progress || 0, 100)}%;background:var(${isCz(j.url) ? '--cz-fill' : '--yt'})"></i></div></div>` : ''}
     ${j.live ? `<div id="jrec">${busy ? recHtml(liveRec(j), true) : recHtml(m.rec)}</div>` : ''}
     ${bad.map(n => `<div class="note err"><span>${esc(n)}</span></div>`).join('')}${warn.map(n => `<div class="note"><span>${esc(n)}</span></div>`).join('')}
@@ -926,7 +934,7 @@ async function openJob(id, manage) {  // manage = 보는 화면의 '관리'에�
         const r = await fetch(`/api/jobs/${id}/preview`);
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
         const blob = await r.blob();
-        if (S.openTok === tok && $('#pv')) $('#pv').innerHTML = `<video controls autoplay muted src="${URL.createObjectURL(blob)}"></video>`;
+        if (S.openTok === tok && $('#pv')) $('#pv').innerHTML = `<video controls autoplay muted playsinline src="${URL.createObjectURL(blob)}"></video>`;
         return;
       }
       if (a === 'merge') { e.target.disabled = true; toast(t('합치는 중… (큰 파일은 몇 분)'));
@@ -1065,7 +1073,7 @@ async function openWatch() {
         <button class="btn" type="button" data-w="mark">${t('책갈피')}</button><button class="btn" type="button" data-w="clip">${t('구간 저장')}</button><button class="btn" type="button" data-w="pick">${t('담기')}</button>
         <button class="btn" type="button" data-w="manage">${LANG === 'en' ? 'Manage' : '관리'}</button></div>
       ${warn.map(n => `<div class="note"><span>${esc(n)}</span></div>`).join('')}
-      <div class="info"><b>${esc([ymd(m.upload_date), m.resolution, size(m.size)].filter(Boolean).join(' · '))}</b>${r && recMiss(r) >= 30 ? `<span class="chip bad">${recWord(r)}</span>` : ''}
+      <div class="info"><b>${esc([ymd(j.date || m.upload_date), m.resolution, size(m.size)].filter(Boolean).join(' · '))}</b>${r && recMiss(r) >= 30 ? `<span class="chip bad">${recWord(r)}</span>` : ''}
         ${r && r.len != null ? `<div class="mute" style="margin-top:4px">${t('녹화된 길이')} ${clock(r.len)} / ${t('지난 시간')} ${clock(r.wall)} · ${lost >= 1 ? `${t('빈 곳')} ${(r.holes || []).length}${t('군데')} · ${span(lost)}` : t('빈 곳 없음')}</div>` : ''}
         <div class="wseen" id="wseen"></div>
         ${m.description ? `<div class="desc">${esc(m.description)}</div>` : ''}</div>
@@ -1083,13 +1091,16 @@ async function openWatch() {
   queueWatch(v);
   paintMarks();
   v.play().catch(() => {});  // 소리 있는 자동 재생을 브라우저가 막으면 그대로 멈춰 둠
+  v.addEventListener('error', () => { if (!alive() || !v.error || v.error.code < 3 || v.parentNode.querySelector('.perr')) return;  // 3 = 풀지 못함 · 4 = 모르는 형식 (1 · 2 는 멈춤 · 연결 끊김)
+    const cn = { av01: 'AV1', av1: 'AV1', vp09: 'VP9', vp9: 'VP9', hev1: 'HEVC', hvc1: 'HEVC', hevc: 'HEVC', avc1: 'H.264', h264: 'H.264' }[String(m.vcodec || '').split('.')[0]];
+    v.insertAdjacentHTML('afterend', `<div class="perr" role="alert"><b>${t('이 브라우저에서 재생할 수 없는 영상입니다')}${cn ? ` (${cn})` : ''}</b>${t('PC 의 크롬 · 엣지에서 열거나, 내 컴퓨터로 저장해서 VLC 같은 앱으로 보세요.')}</div>`); });
   let chat = null;
   const map = S.wmap = () => drawMap($('#wmap'), v, m, chat, j);
   v.addEventListener('loadedmetadata', map, { once: true }); map();
   if (x.chat) api(`/api/jobs/${id}/chat`).then(c => { if (!alive()) return; chat = c; $('[data-w=tchat]').textContent = `${t('채팅')} ${c.length.toLocaleString()}`; chatFollow($('#wchat'), c, v); map(); }).catch(e => { if (alive()) $('#wchat').textContent = e.message; });
   $('#wcm')?.addEventListener('toggle', async e => { const d = e.target; if (!d.open || d._c) return; try { d._c = await api(`/api/jobs/${id}/comments`); d.querySelector('.cms').innerHTML = commentsHtml(d._c); } catch (err) { d.querySelector('.cms').textContent = err.message; } });
   const mine = s && { sub: subIds(s) };
-  Promise.all([m.upload_date ? hq({ sort: 'oldest', since: m.upload_date, ...mine }, 12) : { jobs: [] }, hq({ sort: 'upload', ...mine }, 9)]).then(([nx, top]) => { const seen = new Set([id]), list = [...nx.jobs, ...top.jobs].filter(u => !seen.has(u.id) && seen.add(u.id));
+  Promise.all([j.date || m.upload_date ? hq({ sort: 'oldest', since: j.date || m.upload_date, ...mine }, 12) : { jobs: [] }, hq({ sort: 'upload', ...mine }, 9)]).then(([nx, top]) => { const seen = new Set([id]), list = [...nx.jobs, ...top.jobs].filter(u => !seen.has(u.id) && seen.add(u.id));
     const pre = ((j.together || []).length ? `<button class="btn" type="button" data-go="together/${[id, ...j.together.map(u => u.id)].join(',')}">${t('같이 보기')} · ${t('같은 시간의 녹화')} ${j.together.length}</button>` : '')
       + (j.sets || []).map(u => `<button class="nx" type="button" data-watch="${u.id}"><span class="pic"><img alt="" loading="lazy" src="/api/jobs/${u.id}/thumb" onerror="thumbErr(this)">${u.duration ? `<span class="dur">${clock(u.duration)}</span>` : ''}</span><span><b>${esc(u.title)}</b><span class="mute">${t('묶음')}: ${esc(u.name)}</span></span></button>`).join('');
     if (alive()) set($('#wnext'), pre + list.slice(0, 8).map(u => `<button class="nx" type="button" data-watch="${u.id}"><span class="pic">${thumb(u, '')}${u.duration ? `<span class="dur">${clock(u.duration)}</span>` : ''}</span><span><b>${esc(u.title)}</b><span class="mute">${esc([u.channel, dayAgo(u.date)].filter(Boolean).join(' · '))}</span></span></button>`).join('')); }).catch(() => {});
@@ -1311,7 +1322,7 @@ async function drawCal(box, sub, had) {  // had = 이미 받아 둔 그 달 자�
   for (const u of up) { const d = new Date(u.start * 1000), k = ymOf(d) + String(d.getDate()).padStart(2, '0'); if (!subset || subset.includes(String(u.sub_id))) (plans[k] = plans[k] || []).push(u); }
   const today = new Date(), tday = ymOf(today) + String(today.getDate()).padStart(2, '0'), cur = ym === tday.slice(0, 6), first = new Date(y, mo - 1, 1).getDay(), days = new Date(y, mo, 0).getDate();
   const day = S.calDay && S.calDay.startsWith(ym) ? S.calDay : cur && (by[tday] || vids[tday] || plans[tday]) ? tday : Object.keys({ ...by, ...vids }).sort().pop() || Object.keys(plans).filter(k => k.startsWith(ym)).sort()[0] || (cur ? tday : ym + '01');
-  const loc = LANG === 'en' ? 'en-US' : 'ko-KR', ev = j => `<span class="ev${isCz(j.url) ? '' : ' yt'}${j.cut ? ' cut' : ''}"><i>${esc(sub ? j.title : j.channel || j.title)}</i><b>${j.status === 'done' ? (j.duration ? clock(j.duration) : '') : t('녹화 중')}</b></span>`;
+  const loc = LANG === 'en' ? 'en-US' : 'ko-KR', ev = j => `<span class="ev${isCz(j.url) ? '' : ' yt'}${j.cut ? ' cut' : ''}${j.duration >= 36000 ? ' long' : ''}"><i>${esc(sub ? j.title : j.channel || j.title)}</i><b>${j.status === 'done' ? (j.duration ? clock(j.duration) : '') : LANG === 'en' ? 'REC' : t('녹화 중')}</b></span>`;  // 칸이 좁아 영어는 REC (Recording 은 휴대폰에서 잘렸음)
   const cells = [];
   for (let i = 0; i < first; i++) cells.push('<div class="d out"></div>');
   for (let d = 1; d <= days; d++) { const k = ym + String(d).padStart(2, '0'), e = [...(plans[k] || []).map(u => `<span class="ev plan"><i>${esc(u.name || u.title || '')}</i><b>${hm(u.start)}</b></span>`), ...(by[k] || []).map(ev)], nv = (vids[k] || []).length, cap = nv ? 2 : 3; /* 예정된 방송을 먼저 (칸에는 셋까지만 — 영상 수 줄이 있으면 둘까지) */ cells.push(`<button type="button" class="d${k === tday ? ' today' : ''}${k === day ? ' sel' : ''}" data-day="${k}"><b>${d}</b>${e.slice(0, cap).join('')}${e.length > cap ? `<span class="ev rest">+${e.length - cap}</span>` : ''}${nv ? `<span class="ev vid"><i>${t('영상')}</i><b>${nv}</b></span>` : ''}</button>`); }
