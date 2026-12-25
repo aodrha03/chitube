@@ -51,7 +51,7 @@ def no_build(d):
     open(os.path.join(d, "Dockerfile"), "a").write("# FAILBUILD\n")
 
 
-TARS = {NEW: tarball(NEW), OLD: tarball(OLD), "9.9.9": tarball("9.9.9", no_build), "0.0.1": tarball("0.0.1", lambda d: os.remove(os.path.join(d, "app", "main.py")))}
+TARS = {"8.8.8": tarball(NEW), NEW: tarball(NEW), OLD: tarball(OLD), "9.9.9": tarball("9.9.9", no_build), "0.0.1": tarball("0.0.1", lambda d: os.remove(os.path.join(d, "app", "main.py")))}
 latest = [NEW]  # 가짜 깃허브의 '가장 새 릴리스' ('' = 릴리스 없음)
 
 
@@ -150,7 +150,7 @@ for sh in SHELLS:
     check("이미 최신이면 아무것도 안 함", lambda: rc == 0 and "이미" in out and "compose build" not in dk and ver(d) == NEW, (rc, out, dk))
     rc, out, dk = run(sh, d, "9.9.9")
     check("빌드가 안 되면 되돌리고 다시 켜지 않음", lambda: rc == 1 and ver(d) == NEW and "FAILBUILD" not in read(d, "Dockerfile") and "compose up -d" not in dk and "되돌렸습니다" in out and mine(d) == m, (rc, out, dk))
-    for arg, word, kw in (("7.7.7", "받지 못했습니다", {}), ("0.0.1", "치튜브가 아닙니다", {}), ("../../etc", "버전 이름이 이상합니다", {}), (None, "릴리스를 찾지 못했습니다", {"newest": ""})):
+    for arg, word, kw in (("7.7.7", "받지 못했습니다", {}), ("0.0.1", "치튜브가 아닙니다", {}), ("../../etc", "버전 이름이 이상합니다", {}), (None, "릴리스를 찾지 못했습니다", {"newest": ""}), ("8.8.8", "요청한 버전(8.8.8)과 다릅니다", {})):  # 마지막: 태그가 다른 커밋에 붙은 묶음
         before = ver(d)
         rc, out, dk = run(sh, d, *([arg] if arg else []), **kw)
         check(f"거절: {word}", lambda: rc == 1 and word in out and ver(d) == before and "compose build" not in dk and mine(d) == m, (rc, out, dk))

@@ -4,6 +4,14 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.3.0 — 2026-12-25
+Wider integrity checks: program files and downloaded videos are compared with their originals and differences are reported. Nothing is changed automatically. Settings, videos and subscriptions carry over.
+### New
+- **Program file check**: each release lists a fingerprint per file (`app/manifest.json`), compared with the installed files at start-up. A file missed while overwriting, damaged in transit or edited by hand is named in the notice line and under Settings → Overview → Status → **Program files** (copy the release files over again to clear it)
+- **Videos shorter than the original**: the lengths in the channel listing the audit already reads are compared with your downloads — no extra requests to YouTube. This also covers videos imported from a folder, which had no reference before. More than 10 seconds and 3% shorter is listed under **File problems** as "shorter than the original"; re-downloading is your decision (the uploader may have lengthened the original). Live recordings are not compared
+- **The updater checks the version it downloaded**: `sh update.sh` stops without changing anything when the downloaded version differs from the requested one (a tag on the wrong commit)
+- **Re-downloads are recorded**: a file replaced by Download again (old length → new length), and lost files queued again by the audit, appear in the summary
+
 ## v2.2.0 — 2026-12-24
 Fixes found by going through every page with the Safari engine (iPhone, iPad, Mac), plus a one-line updater. Settings, videos and subscriptions carry over.
 ### New

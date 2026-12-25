@@ -169,7 +169,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "2.2.0"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.3.0"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -1466,6 +1466,7 @@ def run_job(job, s, dl=None):
             if worse:
                 os.remove(path)
                 raise RuntimeError(f"새로 받은 파일을 쓰지 않음 — {worse}")
+            event("refetch", f"다시 받음: {info.get('title') or job['title']} (기존 {was:.0f}초 → 새 파일 {got:.0f}초)")
         if bad:  # 끝난 방송은 다시 녹화할 수 없고, 길이 차이는 깨짐이 아님 → 파일은 그대로 두고 알림만
             log(f"받은 파일 검사: {bad} — {info.get('title')}")
             meta["check_warn"] = bad
@@ -2777,6 +2778,8 @@ def file_issue_(job):
     meta = json.loads(job["meta"] or "{}")
     if meta.get("size") and os.path.getsize(p) != meta["size"]:  # 길이는 헤더 값이라 잘린 파일도 정상으로 나옴 → 크기로 확인
         return f"파일 크기 변경됨 ({os.path.getsize(p) / 1e6:.1f}MB / 완료 당시 {meta['size'] / 1e6:.1f}MB) - 손상 가능"
+    if meta.get("short") and not job["live"]:
+        return f"원본보다 짧음 ({meta['short'][0]:.0f}초 / 원본 {meta['short'][1]:.0f}초) — 덜 받혔을 수 있음. 재생해 보고 이상하면 다시 받기"
     if flag := q("SELECT err FROM sums WHERE path=? AND bad IS NOT NULL", (p,)):
         return (f"파일을 끝까지 읽지 못함 ({flag[0]['err'][:60]}) — 디스크 오류일 수 있음. 재생해 보고 이상하면 다시 받기" if flag[0]["err"] else
                 "파일 내용이 바뀜 (크기 · 날짜는 그대로 — 디스크 오류일 수 있음). 재생해 보고 이상하면 다시 받기")
@@ -2879,6 +2882,31 @@ def next_audit(hours, now=None):
     return min(t if t > now else t + timedelta(days=1) for t in ts).timestamp() if ts else None
 
 
+def source_short(entries):
+    """받은 영상이 원본보다 짧은지: 점검이 이미 읽어 온 채널 목록의 길이와 견줌 (요청을 더 하지 않음) → 새로 찾은 수.
+    폴더에서 읽어 들인 영상처럼 받을 때의 원본 기준이 없는 것도 이걸로 알 수 있음. 짧으면 meta.short = [받은 길이, 원본 길이] 로 적어 '파일 문제'에 알리고
+    (다시 받을지는 사용자가), 같아졌거나 다시 받았으면 지움. 직접 녹화한 방송은 빼고, 10초 · 3% 안쪽 차이는 넘김 (목록의 길이는 초 단위로 어림한 값)"""
+    want = {e["id"]: e["duration"] for e in entries if isinstance(e.get("duration"), (int, float)) and e["duration"] > 0}
+    found, ids = 0, list(want)
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        for r in q(f"SELECT id, video_id, title, meta FROM jobs WHERE status='done' AND COALESCE(live,0)=0 AND video_id IN ({','.join('?' * len(part))})", part):
+            meta = json.loads(r["meta"] or "{}")
+            got, src = meta.get("duration"), want[r["video_id"]]
+            short = isinstance(got, (int, float)) and got > 0 and got < src - max(10, src * 0.03)
+            if short == ("short" in meta) and (not short or meta["short"] == [got, src]):
+                continue
+            if short:
+                found += "short" not in meta
+                if "short" not in meta:
+                    log(f"받은 영상이 원본보다 짧음 ({got:.0f}초 / 원본 {src:.0f}초): {r['title']}")
+                meta["short"] = [got, src]
+            else:
+                meta.pop("short")
+            q("UPDATE jobs SET meta=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), r["id"]))
+    return found
+
+
 def mark_source_gone(sub_id, kind, listed, sure=True):
     """점검 때 이미 받아 온 채널 목록(최신 N개)으로 '원본이 사라진' 받은 영상 표시 → [{id, title}] (새로 요청하지 않음).
     목록에 있는 받은 영상 중 가장 오래된 업로드 날짜보다 새로운데 목록에 없으면 삭제 · 비공개 등으로 사라진 것.
@@ -2966,6 +2994,7 @@ def run_audit(s):
                 if not q("SELECT 1 FROM subs WHERE id=? AND enabled=1", (sub["id"],)):
                     break  # 점검하는 사이(전체 견주기는 20분쯤) 이 구독을 지우거나 껐음 → 그 채널을 대기에 넣지 않음 (예전엔 지운 구독의 영상이 계속 들어왔음)
                 ids = [e["id"] for e in entries]
+                res["short"] = res.get("short", 0) + source_short(entries)
                 miss = set(ids) - known if full else set(find_missing(ids, known, int(s["sub_fetch_limit"])))
                 r["listed"] += len(entries)
                 r["removed"] += sum(e["id"] in removed for e in entries)
@@ -3019,7 +3048,7 @@ def run_audit(s):
                 q(f"UPDATE jobs SET status='queued', progress=0, error=NULL, retry_at=NULL, retries=0, pri=-1 WHERE status='done' AND id IN ({','.join(map(str, back[i:i + 500]))})")
             res["refetched"] = len(back)
             if back:
-                log(f"파일이 없어진 받은 영상 {len(back)}개를 다시 받음")
+                event("refetch", f"파일이 없어진 받은 영상 {len(back)}개를 다시 받음 (대기에 넣음)")
         # 썸네일 파일이 없는 받은 영상은 다시 받아 둠 (예전 버전에서 빠졌거나 지워진 것). ponytail: 한 번 점검에 500개까지 — 남으면 다음 점검에 이어서
         fixed = 0
         for j in done:
@@ -5121,9 +5150,32 @@ def upcoming():
     return upcoming_rows(time.time() - 1800, time.time() + 90 * 86400)
 
 
+def program_check():
+    """프로그램 파일이 릴리스 때 것과 같은지: manifest.json(파일 이름 → sha256, 릴리스 때 적어 둠)과 견줘 다르거나 없는 파일 이름들.
+    덮어쓰다 빠진 파일 · 받다 깨진 파일 · 손으로 고친 파일을 알림 (고치지는 않음). manifest.json 이 없으면 확인하지 못함 → None"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        with open(os.path.join(here, "manifest.json"), encoding="utf-8") as f:
+            want = json.load(f)
+    except (OSError, ValueError):
+        return None
+    bad = []
+    for name, digest in sorted(want.items()):
+        try:
+            with open(os.path.join(here, name), "rb") as f:
+                same = hashlib.sha256(f.read()).hexdigest() == digest
+        except OSError:
+            same = False
+        if not same:
+            bad.append(name)
+    return bad
+
+
 def setting_warnings(s, disks):
     """화면에 보일 '위험한 설정' 안내"""
     w = []
+    if STATE.setdefault("program", [program_check()])[0]:  # 켤 때 한 번만 읽음 (파일은 이미지 안에 있어 도는 중에는 안 바뀜)
+        w.append(f"프로그램 파일이 릴리스 때와 다릅니다: {', '.join(STATE['program'][0])} — 새 버전 파일을 다시 덮어쓰고 빌드하세요 (리눅스 · 맥: sh update.sh)")
     if int(s["concurrency"]) >= 2:
         w.append(f"유튜브 동시 다운로드 {s['concurrency']}개: 2개 이상은 유튜브 차단(봇 감지) 위험이 큽니다")
     if float(s["min_free_gb"]) == 0:
@@ -5166,6 +5218,7 @@ def status():
         "app_version": APP_VERSION, "updates": STATE.get("updates"), "ytdlp": ytdlp_state(), "password": bool(PASSWORD),
         "speech": {"mode": s["speech"], **SPEECH},  # 말한 내용 받아쓰기
         "sums": q("SELECT COUNT(*) AS n, COALESCE(SUM(bad IS NOT NULL), 0) AS bad, (SELECT COUNT(DISTINCT filepath) FROM jobs WHERE status='done' AND filepath IS NOT NULL) AS total FROM sums")[0],  # 파일 지문
+        "program": STATE.setdefault("program", [program_check()])[0],  # 프로그램 파일 확인: [] = 릴리스 때와 같음 · [이름…] = 다른 파일 · None = 확인 못 함
         "env": STATE.setdefault("env", host_env())[1],  # 실행 환경 (윈도우 · 맥 · 시놀로지 · 리눅스)
         # 확인(숨기기)하지 않은 오류만. '다시 받기 실패 → 기존 파일 보존' 처럼 완료인데 남은 안내도 포함
         "errors": q(f"SELECT id, title, error FROM jobs WHERE {NEW_ERR} ORDER BY id DESC LIMIT 10"),

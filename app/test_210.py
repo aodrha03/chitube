@@ -1984,4 +1984,37 @@ assert [j["video_id"] for j in main.jobs(status="done", date="20310103")["jobs"]
 assert [j["video_id"] for j in main.jobs(status="done", date="20310102")["jobs"]] == ["dayaaaaaaa2"]
 assert [j["video_id"] for j in main.jobs(status="done", date="203101", sort="oldest")["jobs"]] == ["dayaaaaaaa2", "dayaaaaaaa1", "dayaaaaaaa3"]  # 올라온 날 순
 assert main.job(jrow("dayaaaaaaa1")["id"])["date"] == "20310103" and main.job(jrow("dayaaaaaaa2")["id"])["date"] == "20310102"  # 영상 창 · 보는 화면의 '올라온 날'
+
+# ── 2.3.0 ───────────────────────────────────────────────────────────────────
+# 프로그램 파일 확인: manifest.json 이 지금 파일과 맞아야 함 (안 맞으면 릴리스 전에 다시 만들기 — 저장소 폴더에서:
+#   python3 -c "import hashlib,json,glob,os;os.chdir('app');json.dump({f:hashlib.sha256(open(f,'rb').read()).hexdigest() for f in sorted(glob.glob('*.py')+['index.html']) if not f.startswith('test_')},open('manifest.json','w'),indent=1)")
+import hashlib
+here = os.path.dirname(os.path.abspath(main.__file__))
+man = json.load(open(os.path.join(here, "manifest.json")))
+assert sorted(man) == sorted(f for f in os.listdir(here) if (f.endswith(".py") and not f.startswith("test_")) or f == "index.html"), sorted(man)
+main.STATE.pop("program", None)
+assert main.program_check() == [], main.program_check()  # 릴리스 때와 같음
+keep_idx = open(os.path.join(here, "index.html"), "rb").read()
+open(os.path.join(here, "index.html"), "ab").write(b" ")  # 한 글자만 달라도
+os.rename(os.path.join(here, "speech.py"), os.path.join(here, "speech.py.gone"))  # 덮어쓰다 빠진 파일도
+assert main.program_check() == ["index.html", "speech.py"] and any("프로그램 파일이 릴리스 때와 다릅니다: index.html, speech.py" in w for w in main.setting_warnings(main.settings(), []))
+open(os.path.join(here, "index.html"), "wb").write(keep_idx)
+os.rename(os.path.join(here, "speech.py.gone"), os.path.join(here, "speech.py"))
+os.rename(os.path.join(here, "manifest.json"), os.path.join(here, "manifest.json.x"))
+assert main.program_check() is None  # 목록이 없으면 확인 못 함 (경고는 안 띄움)
+os.rename(os.path.join(here, "manifest.json.x"), os.path.join(here, "manifest.json"))
+main.STATE.pop("program", None)
+# 원본보다 짧은 영상: 채널 목록의 길이와 견줌 (요청 없이) — 짧으면 알리고, 같아지면 지움. 직접 녹화한 방송 · 10초 안쪽 차이는 넘김
+for vid, dur, live in (("shortaaaaa1", 600, 0), ("shortaaaaa2", 1795, 0), ("shortaaaaa3", 600, 1), ("shortaaaaa4", 1800, 0)):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,kind,meta,filepath) VALUES(?,?,?,'{}','done',?,'videos',?,?)", (vid, "https://www.youtube.com/watch?v=" + vid, "짧음 " + vid, live, json.dumps({"duration": dur}), "/nonexistent/" + vid + ".mp4"))
+ent = [{"id": "shortaaaaa1", "duration": 1800}, {"id": "shortaaaaa2", "duration": 1800}, {"id": "shortaaaaa3", "duration": 1800}, {"id": "shortaaaaa4", "duration": None}, {"id": "nothere0001", "duration": 5}]
+short = lambda vid: json.loads(jrow(vid)["meta"]).get("short")
+assert main.source_short(ent) == 1 and short("shortaaaaa1") == [600, 1800] and not short("shortaaaaa2") and not short("shortaaaaa3") and not short("shortaaaaa4")
+assert main.source_short(ent) == 0  # 이미 알린 것은 다시 세지 않음
+os.makedirs("/tmp/shortchk", exist_ok=True)
+open("/tmp/shortchk/a.mp4", "wb").write(b"x" * 10)
+main.q("UPDATE jobs SET filepath='/tmp/shortchk/a.mp4' WHERE video_id='shortaaaaa1'")
+assert "원본보다 짧음 (600초 / 원본 1800초)" in main.file_issue_(jrow("shortaaaaa1"))
+main.q("UPDATE jobs SET meta=? WHERE video_id='shortaaaaa1'", (json.dumps({"duration": 1800, "short": [600, 1800]}),))  # 다시 받아 길이가 맞음
+assert main.source_short(ent) == 0 and not short("shortaaaaa1")
 print("test_210 시험 통과")

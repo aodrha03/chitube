@@ -82,6 +82,9 @@ main() {
   src=$(find "$tmp/x" -mindepth 1 -maxdepth 1 -type d | head -n 1)
   [ -n "$src" ] && [ -f "$src/docker-compose.yml" ] && [ -f "$src/Dockerfile" ] && [ -f "$src/app/main.py" ] ||
     die "받은 파일이 치튜브가 아닙니다. / The download is not a ChiTube release."
+  got=$(sed -n 's/^APP_VERSION = "\([^"]*\)".*/\1/p' "$src/app/main.py" | head -n 1)
+  [ "$got" = "${ver#v}" ] ||  # 태그가 엉뚱한 커밋에 붙었으면 설치한 뒤에도 버전이 안 맞아, 실행할 때마다 다시 받게 됨
+    die "받은 묶음의 버전($got)이 요청한 버전($ver)과 다릅니다 — 아무것도 바꾸지 않았습니다. / The download says version $got, not $ver; nothing was changed."
 
   # 프로그램 파일만: 내 자료(config · downloads · .env)는 받은 묶음에 있어도 건너뜀
   bak=.update-backup
