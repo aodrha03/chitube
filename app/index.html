@@ -365,6 +365,16 @@
   .stabs > [aria-selected=true], .stabs > b { color:var(--ink); box-shadow:inset 0 -2px var(--ink); }
   .side .chat { height:470px; padding:12px 14px; border-bottom:1px solid var(--line); }
   .nexts { padding:10px; display:grid; gap:10px; }
+  .songbar, .songctl { display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .songbar { margin-bottom:14px; } .songctl [aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+  .side.songs #wq { padding-bottom:0; border:0; } .side.songs .songlist { margin-bottom:0; }
+  .side.songs > .stabs, .side.songs #wnext, .side.songs #wchat { display:none; }
+  .songlist { position:relative; max-height:min(560px, 62vh); overflow:auto; margin:0 -10px -10px; border-top:1px solid var(--line); overscroll-behavior:contain; }
+  .songlist button { display:grid; grid-template-columns:28px minmax(0, 1fr) auto; gap:10px; align-items:center; width:100%; border:0; border-bottom:1px solid var(--line); background:none; padding:9px 14px 9px 10px; text-align:left; font-size:13.5px; cursor:pointer; }
+  .songlist button:last-child { border-bottom:0; }
+  @media (max-width:860px) { .watch.songs > .wmain { display:contents; } .watch.songs > .wmain > * { order:3; min-width:0; } .watch.songs > .wmain > .player { order:0; } .watch.songs > .wmain > .wt { order:1; margin:0; } .watch.songs > .side { order:2; } #watch.mini .watch.songs > .wmain { display:block; } }  /* 휴대폰: 노래 목록을 제목 바로 밑으로 */
+  @media (max-width:560px) { .who { gap:6px; } .who::before { content:''; order:1; flex-basis:100%; } .who > .btn:not(.go) { order:2; flex:1 1 auto; text-align:center; padding:8px 6px; font-size:13.5px; white-space:nowrap; } }  /* 휴대폰: 단추 다섯 개를 한 줄에 ('관리'만 다음 줄로 떨어졌음) */
+  .songlist button:hover { background:var(--sunk); } .songlist i, .songlist em { font-style:normal; color:var(--mute); font-size:12.5px; font-variant-numeric:tabular-nums; text-align:center; }
+  .songlist b { display:block; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .songlist .mute { font-size:12px; } .songlist [aria-current] { background:var(--err-bg); } .songlist [aria-current] :is(b, i) { color:var(--err); }
   .nx { display:grid; grid-template-columns:128px minmax(0, 1fr); gap:10px; align-items:center; font-size:13px; border:0; background:none; padding:0; text-align:left; width:100%; }
   .nx .pic { position:relative; aspect-ratio:16/9; border-radius:8px; overflow:hidden; background:var(--sunk); } .nx img { width:100%; height:100%; object-fit:cover; display:block; }
   .nx b { font-weight:600; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; } .nx .dur { right:5px; bottom:5px; }
@@ -457,6 +467,7 @@
         <input type="search" id="search" data-tp data-ta placeholder="제목 · 채널 찾기" aria-label="제목 · 채널 찾기" style="width:170px">
         <select id="sort" data-ta aria-label="정렬"><option value="new" data-t>최근 받은 순</option><option value="upload" data-t>올라온 날짜순</option><option value="title" data-t>제목순</option><option value="size" data-t>용량 큰 순</option><option value="duration" data-t>긴 순</option></select>
       </span></h2>
+    <div class="songbar" id="songbar" hidden><button class="btn go" type="button" data-song="all" data-t>전체 재생</button><button class="btn" type="button" data-song="mix" data-t>섞어 재생</button></div>
     <div class="grid" id="done"></div>
     <button class="btn more" id="more" hidden data-t>더 보기</button>
   </main>
@@ -546,7 +557,7 @@ const EN = {
   '이 기간에 다 받은 영상이 없습니다.':'No finished downloads in this period.','채널별 용량 (많은 순 10개)':'Top 10 channels by size',
   '영상 · 소리 합치는 중':'joining video and audio','제목 · 챕터 넣는 중':'writing title and chapters','파일 고치는 중':'fixing the file','녹화가 끊긴 적이 있습니다':'The recording was cut at some point',
   '노래':'Songs','발표곡':'Songs (releases)','발표곡을 찾을 이름':'Artist name to find songs by','비우면 채널 이름 · 쉼표로 여러 개':'Empty = channel name · separate several with commas',
-  '발표곡을 켜면 이 채널의 노래를 노래 폴더에 따로 받고, 다른 채널에 올라온 참여곡도 이 이름으로 찾습니다 (하루 한 번)':'With Songs on, this channel\'s songs go to the songs folder, and songs the artist took part in on other channels are searched by this name (once a day)',
+  '발표곡을 켜면 이 채널의 노래를 옛것까지 모두 노래 폴더에 따로 받고, 다른 채널에 올라온 참여곡도 이 이름으로 찾습니다 (하루 한 번)':'With Songs on, this channel\'s songs go to the songs folder, and songs the artist took part in on other channels are searched by this name (once a day)',
   '발표곡 저장 폴더':'Folder for songs','구독에서 발표곡을 켠 채널의 노래를 따로 모읍니다':'Songs from subscriptions with Songs turned on are collected here',
   '실시간':'in real time','빠짐':'missing','정리할 공간 부족':'not enough space to save','녹화가 밀려 일반 받기를 잠깐 늦추는 중':'A recording is falling behind — regular downloads are slowed for now',
   '녹화 상태':'Recording report','녹화된 길이':'Recorded','지난 시간':'Elapsed','빈 곳':'Gaps','빈 곳 없음':'no gaps','군데':'','챕터':'Chapters',
@@ -560,7 +571,7 @@ const EN = {
   '년 전':'y ago','주 전':'w ago','일 전':'d ago',
   '사라진 영상':'Source gone','구독 바꾸기':'Edit subscription','부터':'since','예정된 방송':'Scheduled','찾기':'Search','비밀번호':'Password',
   '없음 — 집 안 네트워크에서만 쓰세요 (.env 의 CHITUBE_PASSWORD 로 정함)':'none — use on your home network only (set CHITUBE_PASSWORD in .env)','끊긴 적 있음':'was cut','치지직 녹화':'Chzzk','유튜브':'YouTube',
-  '이 날은 방송이 없습니다':'No broadcasts on this day','올라온 영상':'Uploads','앞의':'first','이 브라우저에서 재생할 수 없는 영상입니다':'This browser cannot play this video','PC 의 크롬 · 엣지에서 열거나, 내 컴퓨터로 저장해서 VLC 같은 앱으로 보세요.':'Open it in Chrome or Edge on a computer, or save it and play it in an app such as VLC.','이 달은 방송이 없습니다':'No broadcasts this month','지난달':'Previous month','다음 달':'Next month',
+  '이 날은 방송이 없습니다':'No broadcasts on this day','올라온 영상':'Uploads','앞의':'first','섞어 재생':'Shuffle','노래 플리':'Song playlist','노래가 없습니다':'No songs','이전 곡':'Previous','다음 곡':'Next','섞기':'Shuffle','한 곡 반복':'Repeat one','이 브라우저에서 재생할 수 없는 영상입니다':'This browser cannot play this video','PC 의 크롬 · 엣지에서 열거나, 내 컴퓨터로 저장해서 VLC 같은 앱으로 보세요.':'Open it in Chrome or Edge on a computer, or save it and play it in an app such as VLC.','이 달은 방송이 없습니다':'No broadcasts this month','지난달':'Previous month','다음 달':'Next month',
   '다 본 것으로':'Mark as watched','시청 기록 지우기':'Clear watch history','다 봄':'Watched','다 본 것으로 표시했습니다':'Marked as watched','시청 기록을 지웠습니다':'Watch history cleared',
   '저장 폴더를 읽는 중 — 다 읽은 뒤에 받기 시작합니다':'Reading the download folder — downloads start when that is done',
   '책갈피':'Bookmark','책갈피 메모 (비워도 됩니다)':'Note for this bookmark (optional)','곡 목록':'Songs','댓글에 적힌 시각':'times from a comment','구간 저장':'Save a clip','여기부터':'From here','여기까지':'To here',
@@ -847,7 +858,9 @@ async function loadHits(same) {  // same = 정렬 · 걸러 보기만 바뀐 것
 function paintFilter() {
   S.fseq = (S.fseq || 0) + 1;
   for (const b of $('#plat').children) b.setAttribute('aria-pressed', b.dataset.v === S.plat);
+  $('#songbar').hidden = S.plat !== 'music';
 }
+$('#songbar').onclick = e => { const k = e.target.dataset.song; if (k) playSongs({ platform: 'music', sort: S.sort, ...(S.search && { search: S.search }) }, k === 'mix'); };  // 찾기 칸에 적은 가수 · 제목 그대로
 $('#plat').onclick = e => { if (e.target.dataset.v != null) { S.plat = e.target.dataset.v; paintFilter(); refilter(); } };
 $('#sort').onchange = e => { S.sort = e.target.value; refilter(); };
 let searchT; $('#search').oninput = e => { clearTimeout(searchT); searchT = setTimeout(() => { S.search = e.target.value.trim(); refilter(); }, 300); };
@@ -999,9 +1012,9 @@ function chatFollow(el, c, v) {  // 영상 위치까지의 채팅 마지막 80�
   el.onclick = e => { const b = e.target.closest('[data-seek]'); if (b && v && !v.error) { v.currentTime = +b.dataset.seek; v.play().catch(() => {}); } };
 }
 function keepPos(v, id, w = {}) {  // 이어보기: 보던 곳에서 시작하고, 보는 동안 10초마다 · 멈출 때 서버에 적어 둠
-  let at = -99;
+  let at = -99; v._id = id;
   const mine = () => S.wjob && S.wjob.id === id && $('#watch video') === v;  // 보는 화면의 그 영상일 때만 시청 기록 줄을 고침
-  const keep = force => { if (v._hold || !v.duration || (!force && Math.abs(v.currentTime - at) < 10)) return; const pos = at = v.currentTime;
+  const keep = force => { if (v._id !== id || v._hold || !v.duration || (!force && Math.abs(v.currentTime - at) < 10)) return; const pos = at = v.currentTime;
     const d = v.duration, seen = pos >= d - Math.max(d * .03, Math.min(30, d * .1)) ? 1 : 0;  // 서버(save_pos)와 같은 셈: 끝에 닿았으면 다 봄
     api(`/api/jobs/${id}/pos`, 'PUT', { pos, dur: d }).then(() => { if ((seen || pos >= 10) && !v._hold && mine() && (!S.wjob.watch || !S.wjob.watch.seen !== !seen)) { S.wjob.watch = { pos: seen ? 0 : pos, seen }; paintSeen(); } }).catch(() => {}); };
   for (const ev of ['play', 'seeking']) v.addEventListener(ev, () => { v._hold = false; });
@@ -1040,7 +1053,7 @@ async function openDupes() {
 const sameSubs = s => (S.subs || []).filter(x => x.name === s.name);  // 이름이 같은 구독은 한 스트리머로 (치지직 + 유튜브)
 const subIds = s => sameSubs(s).map(x => x.id).join(',');
 const avatar = s => s && s.avatar ? `<img class="av" alt="" src="${esc(s.avatar)}" onerror="this.outerHTML=this.dataset.f" data-f="${esc(letter(s.name))}">` : letter(s ? s.name : '?');
-function closeWatch() { const w = $('#watch'); for (const v of [w.querySelector('video'), $('#wmap')?._pv]) if (v) { v.pause(); v.removeAttribute('src'); v.load(); } w.innerHTML = ''; w.className = ''; delete w.dataset.id; w.hidden = S.page !== 'watch'; S.queue = null; S.watchTok = null; }  // 재생기를 닫으면 이어 재생도 끝 (나중에 그 영상을 다시 열었을 때 곡 끝에서 튀지 않게) · 늦게 도착한 채팅 · 다음 영상이 닫힌 화면에 그리려다 오류 나지 않게
+function closeWatch() { const w = $('#watch'); for (const v of [w.querySelector('video'), $('#wmap')?._pv]) if (v) { v.pause(); v.removeAttribute('src'); v.load(); } w.innerHTML = ''; w.className = ''; delete w.dataset.id; delete w.dataset.swap; w.hidden = S.page !== 'watch'; S.queue = null; S.watchTok = null; }  // 재생기를 닫으면 이어 재생도 끝 (나중에 그 영상을 다시 열었을 때 곡 끝에서 튀지 않게) · 늦게 도착한 채팅 · 다음 영상이 닫힌 화면에 그리려다 오류 나지 않게
 async function openWatch() {
   const [idS, atS] = S.arg.split('@'), id = +idS, el = $('#watch'), fromQ = S.qgo;  // watch/12@345 = 12번 영상의 345초부터
   let at = atS && isFinite(+atS) ? Math.max(0, +atS) : null;
@@ -1048,7 +1061,7 @@ async function openWatch() {
   if (S.queue && !fromQ && (at != null || S.queue.items[S.queue.i]?.id !== id)) S.queue = null;  // 재생목록 밖에서 영상 · 장면을 열면 이어 재생은 끝 (안 그러면 찾은 장면으로 가자마자 다음 곡으로 넘어감)
   S.qgo = false;
   if (fromQ && at == null) at = 0;  // 이어 재생의 '영상 전체' 항목은 처음부터 (같은 영상의 곡 다음에 오면 그 자리에서 이어져 버렸음)
-  if (el.dataset.id === String(id) && el.querySelector('video')) {  // 작은 창으로 보던 영상으로 돌아옴 · 같은 영상의 다른 장면
+  if (el.dataset.id === String(id) && el.querySelector('video') && !el.dataset.swap) {  // 작은 창으로 보던 영상으로 돌아옴 · 같은 영상의 다른 장면
     el.classList.remove('mini'); const v0 = el.querySelector('video'); if (at != null) { v0.currentTime = at; v0.play().catch(() => {}); } return queueWatch(v0);
   }
   const tok = S.watchTok = {};
@@ -1061,6 +1074,7 @@ async function openWatch() {
   const warn = [m.check_warn, m.unsaved, m.source_gone && t('원본 사라짐'), (j.cut || (j.parts || []).length > 1) && t('녹화가 끊긴 적이 있습니다')].filter(Boolean);
   const lost = r ? (r.holes || []).reduce((a, h) => a + h[1], 0) : 0;
   el.className = ''; el.dataset.id = id;
+  const songV = fromQ && S.queue?.songs && el.querySelector('video');
   el.innerHTML = `<div class="watch"><div class="wmain">
       <div class="player"><video controls playsinline preload="metadata" poster="/api/jobs/${id}/thumb" src="/api/jobs/${id}/file">${(m.subtitles || []).map(l => `<track kind="subtitles" srclang="${esc(l)}" label="${esc(l)}" src="/api/jobs/${id}/sub/${encodeURIComponent(l)}.vtt">`).join('')}${x.speech ? `<track kind="subtitles" srclang="ko" label="${t('받아쓰기')}" src="/api/jobs/${id}/speech.vtt">` : ''}</video>
         <div class="pmini"><button type="button" data-w="back">${t('돌아가기')}</button><button type="button" data-w="close" aria-label="${t('닫기')}">✕</button></div></div>
@@ -1082,10 +1096,12 @@ async function openWatch() {
     </div>
     <div class="side">${x.chat ? `<div class="stabs" role="tablist"><button type="button" role="tab" aria-selected="true" data-w="tchat">${t('채팅')}</button><button type="button" role="tab" aria-selected="false" data-w="tnext">${t('다음 영상')}</button></div><div class="chat" id="wchat">${t('불러오는 중…')}</div>`
       : `<div class="stabs"><b>${t('다음 영상')}</b></div>`}<div class="nexts" id="wq"></div><div class="nexts" id="wnext"></div></div></div>`;
-  const v = el.querySelector('video'), alive = () => S.watchTok === tok;
+  let v = el.querySelector('video'); const alive = () => S.watchTok === tok;
+  if (songV) { swapVideo(songV, v.getAttribute('src'), v.getAttribute('poster'), [...v.children]); v.removeAttribute('src'); v.load(); v.replaceWith(songV); v = songV; }
+  delete el.dataset.swap;
   if (S.wjob?.id !== j.id) S.clip = {};  // 다른 영상의 구간이 남아 있지 않게
   S.wjob = j;
-  keepPos(v, id, j.watch || {});
+  if (!S.queue?.songs) keepPos(v, id, j.watch || {});  // 플리로 듣는 노래는 '이어서 보기'에 쌓지 않음
   paintSeen();
   if (at != null) v.addEventListener('loadedmetadata', () => { v.currentTime = at; }, { once: true });  // 찾은 장면 · 책갈피 · 곡에서 왔으면 그 자리부터
   queueWatch(v);
@@ -1108,6 +1124,7 @@ async function openWatch() {
 $('#watch').addEventListener('click', e => {
   const a = e.target.closest('[data-w]')?.dataset.w, el = $('#watch'), v = el.querySelector('video');
   const q = e.target.closest('[data-q]'); if (q && S.queue) return playQueue(+q.dataset.q);
+  const sc = e.target.closest('[data-sc]')?.dataset.sc; if (sc && S.queue) return songCtl(sc, v);
   const sk = e.target.closest('#wsongs [data-seek], #wmarks [data-seek]'); if (sk && v) { v.currentTime = +sk.dataset.seek; return v.play().catch(() => {}); }
   if (!a) return;
   const id = +el.dataset.id;
@@ -1122,7 +1139,7 @@ $('#watch').addEventListener('click', e => {
   if (a === 'manage') openJob(+el.dataset.id, true);
   if (a === 'seen' || a === 'unseen') { const j = S.wjob; if (v && (a === 'seen' || v.paused)) v._hold = true;  // 다시 재생 · 이동하기 전까지는 보던 곳을 적지 않음 (적으면 방금 한 표시가 '보던 중'으로 되돌아감). 재생 중에 지운 것은 계속 보는 중이니 그대로 적음
     api(`/api/jobs/${id}/seen`, 'PUT', { seen: a === 'seen' }).then(r => { j.watch = r.watch; if (S.wjob === j) paintSeen(); toast(t(a === 'seen' ? '다 본 것으로 표시했습니다' : '시청 기록을 지웠습니다')); }).catch(fail); }
-  if (a === 'back') go('watch/' + el.dataset.id);
+  if (a === 'back') { const sw = el.dataset.swap && v; if (sw) S.qgo = true; go('watch/' + el.dataset.id + (sw ? '@' + Math.floor(v.currentTime) : '')); }
   if (a === 'close') closeWatch();
   if (a === 'mini' && v) { v.play().catch(() => {}); go(S.from && !/^(watch|together)/.test(S.from) ? S.from : 'home'); }
   if (a === 'speed' && v) { const sp = [1, 1.25, 1.5, 2, 0.75]; v.playbackRate = sp[(sp.indexOf(v.playbackRate) + 1) % sp.length]; e.target.textContent = v.playbackRate + '×'; }
@@ -1153,12 +1170,31 @@ async function pickList(item) {  // 담기: 재생목록 · 묶음을 골라 영
   dlg.querySelector('.dlg').onclick = e => { const b = e.target.closest('[data-pick]'); if (b) put(() => +b.dataset.pick); };
   $('#newlist').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); put(async () => (await api('/api/lists', 'POST', { name: f.get('name'), kind: f.get('kind') })).id); };
 }
+// 노래 플리: 받은 노래를 한 줄로 이어 들음 (끝까지 가면 처음부터). q.songs = 재생목록과 달리 작은 창에서도 다음 곡으로 넘어감
+async function playSongs(o, mix) {
+  let r; try { r = await hqAll(o, 5000); } catch (e) { return fail(e); }
+  if (!r.jobs.length) return toast(t('노래가 없습니다'));
+  S.queue = { name: t('노래 플리'), items: r.jobs.map((j, n) => ({ ...j, status: 'done', n })), i: 0, songs: true, mix };
+  if (mix) shuffle(S.queue.items); playQueue(0);
+}
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
+function songCtl(k, v) {
+  const q = S.queue, n = q.items.length, now = q.items[q.i];
+  if (k === 'prev') return playQueue((q.i + n - 1) % n);
+  if (k === 'next') return playQueue((q.i + 1) % n);
+  if (k === 'one') q.one = !q.one;
+  if (k === 'mix') { q.mix = !q.mix; q.items = q.mix ? [now, ...shuffle(q.items.filter(u => u !== now))] : [...q.items].sort((a, b) => a.n - b.n); q.i = q.items.indexOf(now); }  // 듣던 곡은 그대로
+  queueWatch(v);
+}
+// 같은 재생 칸에 다른 곡을 넣음: 칸을 새로 만들면 사파리가 소리 나는 자동 재생을 막아 곡마다 멈춤
+function swapVideo(v, src, poster, tracks = []) { $('#wmap')?._off?.(); v._id = null; v.replaceChildren(...tracks); v.poster = poster; v.src = src; }
 // 재생목록을 이어서: 끝나면(곡이면 그 곡이 끝나는 자리에서) 다음 것으로
 function playQueue(i, auto) {  // auto = 곡이 끝나 저절로 넘어감 (사용자가 고른 것이 아님)
   const q = S.queue, w = $('#watch'), v = w.querySelector('video'); if (!q) return;
   while (q.items[i] && q.items[i].status !== 'done') i++;  // 아직 못 받았거나 문제인 영상은 건너뜀
   const u = q.items[i]; if (!u) return v?.pause();
   if (auto && w.classList.contains('mini')) {  // 작은 창으로 듣는 중에 저절로 넘어갈 때: 보던 화면(설정 · 목록…)을 빼앗지 않음 — 같은 영상의 다음 곡이면 그 자리에서 넘기고, 다른 영상이면 멈춤
+    if (v && q.songs) { q.i = i; S.watchTok = {}; w.dataset.id = u.id; w.dataset.swap = 1; swapVideo(v, `/api/jobs/${u.id}/file`, `/api/jobs/${u.id}/thumb`); v.play().catch(() => {}); return queueWatch(v); }  // 제목 · 정보는 돌아갈 때 새로 그림
     if (!v || +w.dataset.id !== u.id) return v?.pause();
     q.i = i; v.currentTime = u.start || 0; v.play().catch(() => {}); return queueWatch(v);
   }
@@ -1167,10 +1203,16 @@ function playQueue(i, auto) {  // auto = 곡이 끝나 저절로 넘어감 (사�
 }
 function queueWatch(v) {
   const q = S.queue, box = $('#wq');  // 같은 영상의 다음 곡으로 넘어갈 때는 화면을 새로 그리지 않으므로, 목록 줄은 여기서 따로 그림
-  if (box) set(box, q ? `<div class="mute">${esc(q.name)} ${q.i + 1}/${q.items.length}</div>` + q.items.slice(q.i + 1, q.i + 6).map((u, k) => `<button class="nx" type="button" data-q="${q.i + 1 + k}"><span class="pic"><img alt="" loading="lazy" src="/api/jobs/${u.id}/thumb" onerror="thumbErr(this)"></span><span><b>${esc(u.label || u.title)}</b><span class="mute">${esc(u.label ? u.title : u.channel || '')}</span></span></button>`).join('') : '');
-  if (v) v.onended = v.ontimeupdate = null;
+  if (box) for (const x of document.querySelectorAll('#watch .side, #watch .watch')) x.classList.toggle('songs', !!q?.songs);
+  if (box && q?.songs) {
+    set(box, `<div class="songctl"><b>${esc(q.name)}</b><span class="mute">${q.i + 1} / ${q.items.length.toLocaleString()}</span></div><div class="songctl"><button class="btn sm" type="button" data-sc="prev">${t('이전 곡')}</button><button class="btn sm" type="button" data-sc="next">${t('다음 곡')}</button><button class="btn sm" type="button" data-sc="mix" aria-pressed="${!!q.mix}">${t('섞기')}</button><button class="btn sm" type="button" data-sc="one" aria-pressed="${!!q.one}">${t('한 곡 반복')}</button></div>
+      <div class="songlist">${q.items.map((u, k) => `<button type="button" data-q="${k}"${k === q.i ? ' aria-current="true"' : ''}><i>${k === q.i ? '▶' : k + 1}</i><span><b>${esc(u.title)}</b><span class="mute">${esc(u.channel || '')}</span></span><em>${u.duration ? clock(u.duration) : ''}</em></button>`).join('')}</div>`);
+    const l = box.querySelector('.songlist'), on = l.querySelector('[aria-current]'); if (on) l.scrollTop = on.offsetTop - l.clientHeight / 3;
+  } else if (box) set(box, q ? `<div class="mute">${esc(q.name)} ${q.i + 1}/${q.items.length}</div>` + q.items.slice(q.i + 1, q.i + 6).map((u, k) => `<button class="nx" type="button" data-q="${q.i + 1 + k}"><span class="pic"><img alt="" loading="lazy" src="/api/jobs/${u.id}/thumb" onerror="thumbErr(this)"></span><span><b>${esc(u.label || u.title)}</b><span class="mute">${esc(u.label ? u.title : u.channel || '')}</span></span></button>`).join('') : '');
+  if (v) v.onended = v.ontimeupdate = v.onerror = v.onplaying = null;
   if (!q || !v) return;
-  v.onended = () => playQueue(q.i + 1, true);
+  v.onended = () => { if (q.one) { v.currentTime = 0; return v.play().catch(() => {}); } playQueue(q.songs && !q.items[q.i + 1] ? 0 : q.i + 1, true); };
+  if (q.songs) { v.onplaying = () => { q.bad = 0; }; v.onerror = () => { if (v.error?.code >= 3 && (q.bad = (q.bad || 0) + 1) < 4 && q.items[q.i + 1]) playQueue(q.i + 1, true); }; }  // 이 브라우저가 못 여는 곡은 건너뜀 (잇달아 넷이면 멈춤 — 브라우저 문제)
   v.ontimeupdate = () => { const u = S.queue?.items[S.queue.i]; if (u && u.stop != null && v.currentTime >= u.stop) { v.ontimeupdate = null; S.queue.items[S.queue.i + 1] ? playQueue(S.queue.i + 1, true) : v.pause(); } };
 }
 async function loadList() {
@@ -1287,11 +1329,12 @@ async function loadStreamer(fresh) {
   el.innerHTML = `<div class="hero">${avatar(mine[0])}<div><h1>${esc(mine[0].name)}</h1>
       <div class="mute">${mine.map(s => `<span><i class="dot${isCz(s.url) ? ' cz' : ''}"></i>${pname(isCz(s.url) ? 'chzzk' : 'youtube')}</span>`).join(' · ')} · ${t('영상')} ${mine.reduce((n, s) => n + s.done, 0).toLocaleString()}${hrs ? ` · ${hrs.toLocaleString()}${t('시간')}` : ''}${since ? ` · ${ymd(since).slice(0, 7)} ${t('부터')}` : ''}</div></div><span class="sp"></span>
       ${mine.map(s => `<button class="btn" type="button" data-s="edit" data-id="${s.id}">${mine.length > 1 ? `<i class="dot${isCz(s.url) ? ' cz' : ''}"></i>` : ''}${t('구독 바꾸기')}</button>`).join('')}<button class="btn go" type="button" data-s="check">${t('지금 확인')}</button></div>
-    <div class="ptabs" role="tablist">${STABS.filter(([k]) => k === 'cal' || k === S.stab || tabs[k]).map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === S.stab}" data-tab="${k}">${t(l)}${k === 'cal' ? '' : ` <span>${tabs[k].toLocaleString()}</span>`}</button>`).join('')}</div><div id="st-body">${r ? `<div class="grid">${r.jobs.map(j => card(j)).join('') || empty('찾는 영상이 없습니다.', 'grid-column:1/-1')}</div>${r.total > r.jobs.length ? `<button class="btn more" type="button" data-tab="more">${t('더 보기')}</button>` : ''}` : old}</div>`;
+    <div class="ptabs" role="tablist">${STABS.filter(([k]) => k === 'cal' || k === S.stab || tabs[k]).map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === S.stab}" data-tab="${k}">${t(l)}${k === 'cal' ? '' : ` <span>${tabs[k].toLocaleString()}</span>`}</button>`).join('')}</div><div id="st-body">${r ? `${tab === 'music' && r.total ? `<div class="songbar"><button class="btn go" type="button" data-song="all">${t('전체 재생')}</button><button class="btn" type="button" data-song="mix">${t('섞어 재생')}</button></div>` : ''}<div class="grid">${r.jobs.map(j => card(j)).join('') || empty('찾는 영상이 없습니다.', 'grid-column:1/-1')}</div>${r.total > r.jobs.length ? `<button class="btn more" type="button" data-tab="more">${t('더 보기')}</button>` : ''}` : old}</div>`;
   if (tab === 'cal') drawCal($('#st-body'), ids);
 }
 $('#streamer').addEventListener('click', async e => {
-  const tab = e.target.closest('[data-tab]')?.dataset.tab, b = e.target.closest('[data-s]');
+  const tab = e.target.closest('[data-tab]')?.dataset.tab, b = e.target.closest('[data-s]'), song = e.target.closest('[data-song]')?.dataset.song;
+  if (song) return playSongs({ sub: S.arg, view: 'music', sort: 'upload' }, song === 'mix');
   if (tab) { if (tab === 'more') S.spages++; else { S.stab = tab; S.spages = 1; for (const x of $('#streamer').querySelectorAll('[role=tab]')) x.setAttribute('aria-selected', x.dataset.tab === tab); }  // 누른 탭은 바로 표시 (목록은 받아 온 뒤에 바뀜)
     return loadStreamer(); }
   if (!b) return;
@@ -1410,7 +1453,7 @@ function subDialog(s, url, height = '') {
       <label>${t('이보다 짧으면 빼기 (분)')}<input type="number" min="0" name="min_min" value="${esc(s?.min_min || '')}"></label>
       <label>${t('제목에 이 낱말이 있을 때만')}<input type="text" name="title_inc" value="${esc(s?.title_inc || '')}" placeholder="${t('쉼표로 여러 개')}"></label>
       <label>${t('제목에 이 낱말이 있으면 빼기')}<input type="text" name="title_exc" value="${esc(s?.title_exc || '')}" placeholder="${t('쉼표로 여러 개')}"></label>
-      ${p === 'youtube' && !list ? `<label style="grid-column:1/-1">${t('발표곡을 찾을 이름')}<input type="text" name="music_names" value="${esc(s?.music_names || '')}" placeholder="${t('비우면 채널 이름 · 쉼표로 여러 개')}"><span class="mute">${t('발표곡을 켜면 이 채널의 노래를 노래 폴더에 따로 받고, 다른 채널에 올라온 참여곡도 이 이름으로 찾습니다 (하루 한 번)')}</span></label>` : ''}
+      ${p === 'youtube' && !list ? `<label style="grid-column:1/-1">${t('발표곡을 찾을 이름')}<input type="text" name="music_names" value="${esc(s?.music_names || '')}" placeholder="${t('비우면 채널 이름 · 쉼표로 여러 개')}"><span class="mute">${t('발표곡을 켜면 이 채널의 노래를 옛것까지 모두 노래 폴더에 따로 받고, 다른 채널에 올라온 참여곡도 이 이름으로 찾습니다 (하루 한 번)')}</span></label>` : ''}
       <label style="grid-column:1/-1">${t('어디까지 받을까요')}<select name="whole"><option value="">${t('구독한 뒤 올라온 영상만')}</option><option value="1"${s?.whole ? ' selected' : ''}>${t('지금까지 올라온 영상도 전부 (최근 것부터)')}</option></select><span class="mute">${t('생방송은 어느 쪽이든 방송하는 대로 녹화합니다. 전부 받기는 유튜브 하루 한도만큼씩 나눠 받습니다.')}</span></label>
     </form>
     <div class="acts2"><button class="btn go" data-d="save">${t(s ? '저장' : '구독하기')}</button>

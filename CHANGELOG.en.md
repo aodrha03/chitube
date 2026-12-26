@@ -4,6 +4,16 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.3.2 — 2026-12-26
+Listen to your songs as a playlist, and get a channel's older songs too. Settings, videos and subscriptions carry over.
+### New
+- **Song playlist**: choose **Songs** on the Videos page, or open the Songs tab of a streamer, and use **Play all** or **Shuffle**. The list sits next to the player with previous, next, shuffle and repeat one. Type an artist in the search box first to play only that artist
+  - It keeps going to the next song in the mini player while you use other pages, starts over at the end, and skips songs the browser cannot open
+  - Songs played this way do not pile up under Continue watching
+- **Subscriptions with Songs turned on get older songs too**: song videos on the channel (covers, MVs…) are looked up once across the whole channel, whatever **What to download** says (other videos still follow it). Before, only official releases went back in time. They wait behind new uploads and follow the daily limit
+### Fixed
+- On phones the last button of the watch page fell onto a line of its own → the row is tighter and fills the width
+
 ## v2.3.1 — 2026-12-25
 Fixes subscriptions downloading older videos nobody asked for. Settings, videos and subscriptions carry over.
 ### Fixed

@@ -169,7 +169,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "2.3.1"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.3.2"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -2740,7 +2740,7 @@ def names_in(title, names):
 def music_check(sub, s):
     """구독한 유튜버의 발표곡을 찾아 대기열에 (노래 폴더에 따로 받음) → 새로 넣은 개수. 세 군데서 찾음:
     ① 채널의 '발표곡' 탭 전체 — 정식 발매 싱글 · 앨범 (앨범마다 한 번만 펼침, 한 번에 새 앨범 10개까지)
-    ② 채널에 올라온 노래 영상 — 제목으로 (영상 탭을 같이 구독하면 평소 확인이 가려 넣으므로 여기선 안 봄)
+    ② 채널에 올라온 노래 영상 — 제목으로. 처음 한 번은 채널의 영상 탭 전체에서 옛 노래까지 ('어디까지 받을까요'와 상관없이), 그 뒤로는 최신 것만
     ③ 다른 채널에 올라온 참여곡 — 이름으로 검색. 제목에 이름과 노래 낱말이 함께 있고, 인증 채널이거나 내가 구독한 채널이 올린 것만
        (팬이 다시 올린 영상 · 이름만 같은 다른 사람을 줄이려고). 받기 직전에 유튜브 분류가 '음악'인지도 확인 (run_job)
     유튜브에 묻는 요청이라 구독마다 하루 한 번만, 요청 사이엔 쉼"""
@@ -2770,7 +2770,12 @@ def music_check(sub, s):
         nap()
         sure += [t for t in listing(a["url"], 100) if (t.get("duration") or 60) <= 1800]
         opened.append(a["id"])
-    if "videos" not in (sub["kinds"] or "").split(","):
+    key, old = f"songs:{sub['id']}", []
+    if not q("SELECT 1 FROM seen WHERE key=?", (key,)):
+        nap()
+        old = [e for e in listing(base + "/videos", None) if is_song(e)]
+        opened.append(key)
+    elif "videos" not in (sub["kinds"] or "").split(","):  # 영상 탭도 구독하면 새 노래는 평소 확인이 가려 넣음
         nap()
         sure += [e for e in listing(base + "/videos", int(s["sub_fetch_limit"])) if is_song(e)]
     names, mine, maybe = music_names(sub), {r["name"] for r in q("SELECT name FROM subs")}, []
@@ -2779,9 +2784,9 @@ def music_check(sub, s):
             nap()
             maybe += [e for e in listing(f"ytsearch15:{name} {word}", 15)
                       if e.get("duration") and is_song(e) and names_in(e.get("title"), names) and (e.get("channel_is_verified") or e.get("channel") in mine)]
-    n = add_entries(sure, "music", sub["id"], filt=False) + add_entries(maybe, "music", sub["id"], {"check_music": 1}, filt=False)
+    n = add_entries(sure, "music", sub["id"], filt=False) + add_entries(old, "music", sub["id"], filt=False, pri=-1) + add_entries(maybe, "music", sub["id"], {"check_music": 1}, filt=False)
     for a in opened:  # 다 넣은 뒤에 '본 앨범'으로 (중간에 실패하면 다음에 다시)
-        q("INSERT OR REPLACE INTO seen(key, t) VALUES(?,?)", ("album:" + a, time.time()))
+        q("INSERT OR REPLACE INTO seen(key, t) VALUES(?,?)", (a if a == key else "album:" + a, time.time()))
     if n:
         log(f"발표곡 {n}개를 찾음: {sub['name']}")
     return n
@@ -5118,7 +5123,7 @@ def update_sub(sid: int, body: Opts):  # 이후 다운로드부터 적용 (대�
     if was and body.whole and not was[0]["whole"]:
         start_backfill(q("SELECT * FROM subs WHERE id=?", (sid,))[0])
     elif was and was[0]["whole"] and not body.whole:  # 전체 받기를 끔 → 아직 안 받은 밀린 영상은 대기에서 빼고 '구독 전 영상'으로 적음 (다음 확인이 다시 넣지 않게)
-        out = q("DELETE FROM jobs WHERE sub_id=? AND status='queued' AND pri<0 AND filepath IS NULL RETURNING video_id", (sid,))
+        out = q("DELETE FROM jobs WHERE sub_id=? AND status='queued' AND pri<0 AND filepath IS NULL AND kind!='music' RETURNING video_id", (sid,))
         for r in out:
             q("INSERT OR IGNORE INTO seen(key, t) VALUES(?,?)", (f"old:{sid}:{r['video_id']}", time.time()))
         if out:
@@ -5151,7 +5156,7 @@ def delete_sub(sid: int):
     # 영상으로 잡혀 그 채널 목록에 섞이고 · 그 채널의 저장 폴더 설정을 따르고 · 점검이 '원본 사라짐'으로 잘못 표시했음
     q("UPDATE jobs SET sub_id=NULL WHERE sub_id=?", (sid,))
     q("DELETE FROM subs WHERE id=?", (sid,))
-    q("DELETE FROM seen WHERE key LIKE ? OR key LIKE ?", (f"base:{sid}:%", f"old:{sid}:%"))  # 구독 번호는 다시 쓰임
+    q("DELETE FROM seen WHERE key LIKE ? OR key LIKE ? OR key=?", (f"base:{sid}:%", f"old:{sid}:%", f"songs:{sid}"))  # 구독 번호는 다시 쓰임
     q("DELETE FROM removed WHERE sub_id=?", (sid,))  # 그 채널의 '지운 영상' 기억도 (다시 구독하면 처음처럼)
     if n:
         log(f"구독 삭제 → 대기 중이던 영상 {n}개도 대기열에서 뺌")

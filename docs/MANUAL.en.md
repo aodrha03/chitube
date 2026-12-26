@@ -167,7 +167,7 @@ Paste a channel (or playlist) address and press **Subscribe**, then choose in th
 With **Songs** on, that artist's songs are downloaded **into the songs folder (default `Music/<artist>/`)**. They are found in three places:
 
 1. the channel's "Releases" tab — officially released singles and albums
-2. song videos on the channel — title contains a word such as cover / MV and the length is 1–15 minutes
+2. song videos on the channel — title contains a word such as cover / MV and the length is 1–15 minutes; the first time across the whole channel, whatever **What to download** says. Play them as a playlist with **Play all / Shuffle** under Videos → Songs
 3. songs the artist took part in on other channels — searched by name, and kept only when the title contains both the name and a song word **and the uploader is a verified channel or one you subscribe to**. Just before downloading, ChiTube also checks that YouTube's category is Music
 
 This adds requests to YouTube, so it runs once a day per subscription (**Check now** on the Subscribe page runs it at once). **Songs** above the downloaded videos shows only songs. Change the folder under Settings → Download → **Folder for songs**.

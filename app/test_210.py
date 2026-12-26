@@ -716,9 +716,9 @@ assert main.music_check(s301, main.settings()) == 5, [r["video_id"] for r in mai
 got = {r["video_id"]: json.loads(r["opts"]) for r in main.q("SELECT video_id, opts FROM jobs WHERE kind='music' AND sub_id=301")}
 assert set(got) == {"songvideo01", "single00001", "albumtrack1", "albumtrack2", "collab00001", "friendsong1"}, set(got)
 assert got["collab00001"] == {"check_music": 1} and got["albumtrack1"] == {} and main.q("SELECT 1 FROM seen WHERE key='album:OLAKalbum1'")
-assert yb + "/videos" not in asked  # 영상 탭도 구독하면 채널의 노래 영상은 평소 확인이 넣음
+assert yb + "/videos" in asked and main.q("SELECT 1 FROM seen WHERE key='songs:301'")  # 처음 한 번은 채널의 영상 전체에서 옛 노래까지 (2.3.2)
 asked.clear()
-assert main.music_check(s301, main.settings()) == 0 and not any("list=OLAKalbum1" in u for u in asked)  # 본 앨범은 다시 펼치지 않음
+assert main.music_check(s301, main.settings()) == 0 and yb + "/videos" not in asked and not any("list=OLAKalbum1" in u for u in asked)  # 본 앨범은 다시 펼치지 않음
 s303 = {"id": 303, "url": "https://www.youtube.com/@only", "name": "노래만", "kinds": "music"}
 main.q("INSERT INTO subs(id, url, name, kinds) VALUES(303, 'https://www.youtube.com/@only', '노래만', 'music')")
 asked.clear()
@@ -2101,4 +2101,19 @@ main.check_sub(main.q("SELECT * FROM subs WHERE id=964")[0], main.settings())
 assert [r["video_id"] for r in main.q("SELECT video_id FROM jobs WHERE sub_id=964")] == ["chzzk-live-5550001"]
 main.delete_sub(964)
 main.list_entries, main.time.sleep, main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent = keep
+
+# ── 2.3.2 ── 발표곡을 켠 구독: '구독한 뒤 올라온 것만'이어도 채널의 옛 노래는 모두 받음 (밀린 순서로 · 노래 아닌 영상은 안 받음), 전부 받기를 껐다고 노래가 빠지지 않음
+main.q("INSERT INTO subs(id,url,name,enabled,kinds,last_checked,whole) VALUES(970,'https://www.youtube.com/@oldsongs','옛 노래',1,'videos,music',1,1)")
+class SongDL:
+    def __init__(self, o): self.o = o
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+    def extract_info(self, url, download=False):
+        return {"entries": [{"id": f"oldsong{i:04}", "url": f"https://www.youtube.com/watch?v=oldsong{i:04}", "title": "밤 산책 (Cover)" if i % 2 else "여행 브이로그", "duration": 200} for i in range(60)][:self.o["playlistend"]] if url.endswith("/videos") else []}
+real_dl, real_sleep, main.yt_dlp.YoutubeDL, main.time.sleep = main.yt_dlp.YoutubeDL, main.time.sleep, SongDL, lambda x: None
+assert main.music_check(main.q("SELECT * FROM subs WHERE id=970")[0], main.settings()) == 30
+main.yt_dlp.YoutubeDL, main.time.sleep = real_dl, real_sleep
+main.update_sub(970, main.Opts(kinds="videos,music"))
+assert main.q("SELECT COUNT(*) n FROM jobs WHERE sub_id=970 AND kind='music' AND pri=-1 AND status='queued'")[0]["n"] == 30
+main.delete_sub(970)
 print("test_210 시험 통과")
