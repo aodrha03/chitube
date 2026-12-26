@@ -495,8 +495,8 @@ const EN = {
   '지금 확인':'Check now','영상 보기':'Show videos','바꾸기':'Edit','쉬는 중':'Paused','켜기':'Turn on','끄기':'Turn off','곧 확인합니다':'Checking shortly',
   '채널 구독':'Subscribe to channel','받을 것':'What to download','저장 폴더':'Save folder','비우면 설정 기본값':'Empty = default from Settings',
   '확인 주기':'Check every','제목에 이 낱말이 있을 때만':'Only when the title contains','제목에 이 낱말이 있으면 빼기':'Skip when the title contains','쉼표로 여러 개':'comma-separated',
-  '이보다 짧으면 빼기 (분)':'Skip if shorter than (min)','지금까지 올라온 영상도 전부 받기':'Also download everything already uploaded',
-  '지금 바로 오래된 영상부터 받습니다. 체크하지 않아도 하루 한 번 점검 때 채널 전체를 견줘 없는 영상을 받습니다 (유튜브는 하루 한도만큼씩).':'Starts now, oldest first. Even without this, the daily audit compares the whole channel and downloads what is missing (YouTube follows the daily limit).',
+  '이보다 짧으면 빼기 (분)':'Skip if shorter than (min)','어디까지 받을까요':'What to download','구독한 뒤 올라온 영상만':'Only videos uploaded after subscribing','지금까지 올라온 영상도 전부 (최근 것부터)':'Everything already uploaded too (newest first)',
+  '생방송은 어느 쪽이든 방송하는 대로 녹화합니다. 전부 받기는 유튜브 하루 한도만큼씩 나눠 받습니다.':'Live streams are recorded either way. YouTube downloads are spread over days by the daily limit.',
   '구독하기':'Subscribe','저장':'Save','구독 지우기':'Unsubscribe','기존 영상 전부 받기':'Download all existing videos',
   '구독을 지울까요? 받은 파일은 그대로 두고, 아직 안 받은 대기 영상은 뺍니다.':'Unsubscribe? Downloaded files stay; videos still waiting are removed.',
   '구독했습니다':'Subscribed','저장했습니다':'Saved','기존 영상을 가져오는 중입니다':'Fetching existing videos','분':'min','시간':'h','일':'d','초':'s','방금':'just now','전':'ago','뒤':'later',
@@ -521,7 +521,7 @@ const EN = {
   '상태':'Status','남은 공간':'Free space','새 받기 멈춤':'new downloads stopped','켜진 지':'Running for','프로그램':'Software','최신':'latest','재시작해서 업데이트':'Restart to update','새 버전 받기':'Get the new version',
   '업데이트 확인':'Check for updates','재시작합니다. 잠시 뒤 다시 열립니다.':'Restarting. The page will come back shortly.',
   '생방송을 녹화하고 있습니다. 녹화가 모두 끝나면 자동으로 업데이트할까요?':'Live recordings are running. Update automatically when they all finish?','녹화가 끝나면 업데이트합니다':'Will update when recordings finish',
-  '다운로드 점검':'Download audit','하루 두 번 놓친 영상 · 깨진 파일 · 실패한 영상을 스스로 확인합니다. 하루 한 번은 채널 전체를 견줘, 지워진 영상을 다시 받습니다.':'Twice a day ChiTube checks for missed videos, broken files and failures by itself. Once a day it compares whole channels and downloads deleted videos again.',
+  '다운로드 점검':'Download audit','하루 두 번 놓친 영상 · 깨진 파일 · 실패한 영상을 스스로 확인합니다. 하루 한 번은 채널 전체를 봅니다 (빠진 옛 영상은 전부 받기로 한 구독만 채움).':'Twice a day ChiTube checks for missed videos, broken files and failures by itself. Once a day it reads whole channels (older missing videos are filled in only for subscriptions set to download everything).',
   '없어진 파일 다시 받음':'Lost files re-downloaded','받은 영상의 절반 넘게 파일이 없습니다 — 받는 폴더(디스크 연결)를 확인해 주세요. 다시 받지 않았습니다.':'More than half of your files are missing — check the downloads folder (is the disk mounted?). Nothing was downloaded again.',
   '점검하는 중…':'Auditing…','아직 점검한 적 없음':'No audit yet','놓친 영상':'Missed','파일 문제':'File problems','다시 시도':'Retried','포기':'Gave up','지금 점검':'Audit now','다음 점검':'Next audit',
   '원본이 사라진 영상':'Source removed','점검을 시작했습니다':'Audit started','최근 기록':'Recent activity','관리':'Maintenance','설정 · 구독 백업 받기':'Download backup (settings + subscriptions)',
@@ -1405,24 +1405,24 @@ function subDialog(s, url, height = '') {
     <form class="form" id="subform">
       ${list ? '' : `<div class="field" style="grid-column:1/-1">${t('받을 것')}<div style="display:flex;gap:16px;flex-wrap:wrap">${KINDS[p].map(([k, l]) => `<label class="check"><input type="checkbox" name="kind" value="${k}"${kinds.includes(k) ? ' checked' : ''}>${t(l)}</label>`).join('')}</div>${p === 'chzzk' ? `<small class="mute" style="font-weight:400">${t('예비 녹화를 켜면 생방송을 따로 한 번 더 녹화합니다 — 꼭 남겨야 하는 방송용 (용량 · 인터넷 두 배 · 제목 끝에 (예비) · 지우는 것은 직접)')}</small>` : ''}</div>`}
       <label>${t('해상도')}<select name="max_height">${heightOpts(s ? s.max_height || '' : height, true)}</select></label>
-      <label>${t('확인 주기')}<select name="interval_min">${s?.interval_min && !iv.some(([v]) => v === s.interval_min) ? `<option value="${esc(s.interval_min)}" selected>${esc(s.interval_min)}${t('분')}</option>` : ''}${iv.map(([v, l]) => `<option value="${v}"${v === (s?.interval_min || '') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>${t('확인 주기')}<select name="interval_min">${s?.interval_min && !iv.some(([v]) => v === s.interval_min) ? `<option value="${esc(s.interval_min)}" selected>${span(+s.interval_min * 60)}</option>` : ''}${iv.map(([v, l]) => `<option value="${v}"${v === (s?.interval_min || '') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>${t('저장 폴더')}<input type="text" name="folder" value="${esc(s?.folder || '')}" placeholder="${t('비우면 설정 기본값')}"></label>
       <label>${t('이보다 짧으면 빼기 (분)')}<input type="number" min="0" name="min_min" value="${esc(s?.min_min || '')}"></label>
       <label>${t('제목에 이 낱말이 있을 때만')}<input type="text" name="title_inc" value="${esc(s?.title_inc || '')}" placeholder="${t('쉼표로 여러 개')}"></label>
       <label>${t('제목에 이 낱말이 있으면 빼기')}<input type="text" name="title_exc" value="${esc(s?.title_exc || '')}" placeholder="${t('쉼표로 여러 개')}"></label>
       ${p === 'youtube' && !list ? `<label style="grid-column:1/-1">${t('발표곡을 찾을 이름')}<input type="text" name="music_names" value="${esc(s?.music_names || '')}" placeholder="${t('비우면 채널 이름 · 쉼표로 여러 개')}"><span class="mute">${t('발표곡을 켜면 이 채널의 노래를 노래 폴더에 따로 받고, 다른 채널에 올라온 참여곡도 이 이름으로 찾습니다 (하루 한 번)')}</span></label>` : ''}
-      ${s ? '' : `<label class="check" style="grid-column:1/-1"><input type="checkbox" name="backfill"><span>${t('지금까지 올라온 영상도 전부 받기')}<br><span class="mute">${t('지금 바로 오래된 영상부터 받습니다. 체크하지 않아도 하루 한 번 점검 때 채널 전체를 견줘 없는 영상을 받습니다 (유튜브는 하루 한도만큼씩).')}</span></span></label>`}
+      <label style="grid-column:1/-1">${t('어디까지 받을까요')}<select name="whole"><option value="">${t('구독한 뒤 올라온 영상만')}</option><option value="1"${s?.whole ? ' selected' : ''}>${t('지금까지 올라온 영상도 전부 (최근 것부터)')}</option></select><span class="mute">${t('생방송은 어느 쪽이든 방송하는 대로 녹화합니다. 전부 받기는 유튜브 하루 한도만큼씩 나눠 받습니다.')}</span></label>
     </form>
     <div class="acts2"><button class="btn go" data-d="save">${t(s ? '저장' : '구독하기')}</button>
       ${s ? `<button class="btn" data-d="toggle">${t(s.enabled ? '끄기' : '켜기')}</button><button class="btn" data-d="backfill">${t('기존 영상 전부 받기')}</button><button class="btn danger" data-d="del">${t('구독 지우기')}</button>` : ''}</div>`);
   dlg.querySelector('.dlg').onclick = async e => {
     const a = e.target.dataset.d; if (!a) return;
     const form = $('#subform'), f = new FormData(form), body = Object.fromEntries(['max_height', 'interval_min', 'folder', 'min_min', 'title_inc', 'title_exc', 'music_names'].map(k => [k, f.get(k) || '']));
-    body.kinds = f.getAll('kind').join(',') || s?.kinds || 'videos';
+    body.kinds = f.getAll('kind').join(',') || s?.kinds || 'videos'; body.whole = !!f.get('whole');
     e.target.disabled = true;
     try {
       if (a === 'save' && s) { await api(`/api/subs/${s.id}`, 'PUT', body); toast(t('저장했습니다')); }
-      if (a === 'save' && !s) { const r = await api('/api/subs', 'POST', { ...body, url, backfill: !!f.get('backfill') }); toast(`${r.name} — ${t('구독했습니다')}`); urlIn.value = ''; addr.dataset.p = ''; }
+      if (a === 'save' && !s) { const r = await api('/api/subs', 'POST', { ...body, url, }); toast(`${r.name} — ${t('구독했습니다')}`); urlIn.value = ''; addr.dataset.p = ''; }
       if (a === 'toggle') await api(`/api/subs/${s.id}/toggle`, 'POST');
       if (a === 'backfill') { await api(`/api/subs/${s.id}/backfill`, 'POST'); toast(t('기존 영상을 가져오는 중입니다')); }
       if (a === 'del') { if (!confirm(t('구독을 지울까요? 받은 파일은 그대로 두고, 아직 안 받은 대기 영상은 뺍니다.'))) return; await api(`/api/subs/${s.id}`, 'DELETE'); }
@@ -1497,7 +1497,7 @@ const parts = s => {
     summary: `<h2 id="s-sum">${t('요약')}</h2><div class="panel" id="summary"><div class="mute">${t('불러오는 중…')}</div></div>`,
     stat: `<h2 id="s-stat">${t('상태')}</h2><div class="panel" id="stat"></div>`,
     stats: `<h2 id="s-stats">${t('통계')}<span class="n">${t('다 받은 영상만 셉니다.')}</span></h2><div class="panel" id="stats"><div class="mute">${t('불러오는 중…')}</div></div>`,
-    audit: `<h2 id="s-audit">${t('다운로드 점검')}<span class="n">${t('하루 두 번 놓친 영상 · 깨진 파일 · 실패한 영상을 스스로 확인합니다. 하루 한 번은 채널 전체를 견줘, 지워진 영상을 다시 받습니다.')}</span></h2><div class="panel" id="audit"></div>
+    audit: `<h2 id="s-audit">${t('다운로드 점검')}<span class="n">${t('하루 두 번 놓친 영상 · 깨진 파일 · 실패한 영상을 스스로 확인합니다. 하루 한 번은 채널 전체를 봅니다 (빠진 옛 영상은 전부 받기로 한 구독만 채움).')}</span></h2><div class="panel" id="audit"></div>
       <details class="fold"><summary><h2>${t('최근 기록')}</h2></summary><div class="panel"><pre class="log" id="log"></pre></div></details>`,
     manage: `<h2 id="s-manage">${t('관리')}</h2>
       ${grp('백업', `<div class="srow"><span class="lb">${t('설정 · 구독')}<small>${t('다른 서버로 옮기거나 다시 설치할 때')}</small></span><span class="bt"><a class="btn sm" href="/api/backup">${t('백업 받기')}</a><button type="button" class="btn sm" data-m="restore">${t('불러오기')}</button></span></div>

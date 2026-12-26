@@ -162,7 +162,7 @@ Paste a channel (or playlist) address and press **Subscribe**, then choose in th
 | Resolution · Save folder | Empty = default from Settings |
 | Check every | 30 min – 1 day (default 6 h). Chzzk live is checked every 10 s regardless |
 | Title words · minimum length | Only when the title contains / skip when it contains (comma-separated), skip if shorter than N minutes |
-| Also download everything already uploaded | Starts right away, oldest first. Even without it, the daily audit compares the whole channel and downloads what is missing (from the next day). YouTube downloads are spread over days by the daily limit |
+| What to download | **Only videos uploaded after subscribing** (default): videos already there are not downloaded / **Everything already uploaded too**: newest first, with gaps filled by the daily audit (YouTube spread over days by the daily limit). Live streams are recorded either way |
 
 With **Songs** on, that artist's songs are downloaded **into the songs folder (default `Music/<artist>/`)**. They are found in three places:
 
@@ -338,7 +338,7 @@ ChiTube checks and repairs by itself. See the result under Settings → Overview
 
 | Item | What it is |
 |---|---|
-| Missed | Once a day (the first audit of the day) and on **Audit now**, compares every video of each subscribed channel and queues everything your server does not have — videos deleted by mistake come back. This backlog is downloaded after newly uploaded videos. The other audits of the day look at the latest 30 only. Videos you removed in the UI and videos caught by the subscription's title filters are excluded |
+| Missed | Once a day (the first audit of the day) and on **Audit now**, compares every video of each channel **set to download everything** and queues what your server does not have — videos deleted by mistake come back. Subscriptions set to **Only videos uploaded after subscribing** get only what is missing since then. This backlog is downloaded after newly uploaded videos. The other audits of the day look at the latest 30 only. Videos you removed in the UI and videos caught by the subscription's title filters are excluded |
 | Lost files | The folder is read first, so files you only moved just get their path fixed; then videos and songs that are in the list but whose file is gone are downloaded again (finished live recordings can't be recorded again and are only reported). If more than half are missing, ChiTube assumes the disk is not mounted, downloads nothing and tells you. To delete on purpose, delete in ChiTube |
 | File problems | Files that disappeared, changed size, or can't be read (only files from the last 30 days are opened one by one) |
 | Program file check | At start-up the program files are compared with the release fingerprints (`app/manifest.json`). A missing or different file is named in the notice line and under Settings → Overview → Status → **Program files** → copy the release files over again and rebuild |

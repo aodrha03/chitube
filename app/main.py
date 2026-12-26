@@ -169,7 +169,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "2.3.0"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.3.1"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -217,6 +217,7 @@ def init_db():
                    ("subs", "max_height TEXT"), ("subs", "folder TEXT"), ("subs", "kinds TEXT"),
                    ("subs", "interval_min TEXT"), ("subs", "last_error TEXT"), ("subs", "last_found INTEGER"),
                    ("subs", "title_inc TEXT"), ("subs", "title_exc TEXT"), ("subs", "min_min TEXT"),
+                   ("subs", "whole INTEGER DEFAULT 0"),  # 채널 전체 받기: 켠 구독만 전체 점검에서 채널을 통째로 견줌 (끄면 구독한 뒤 올라온 영상만)
                    ("removed", "path TEXT"), ("removed", "size INTEGER"), ("removed", "kept INTEGER"),  # 지울 때 파일을 남겨 뒀는지 (kept=1) · 그 파일의 자리와 크기
                    ("subs", "music_names TEXT"), ("subs", "music_at REAL"), ("sums", "err TEXT"),  # 발표곡을 찾을 때 쓸 가수 이름(쉼표 · 비우면 채널 이름) · 마지막으로 찾은 때
                    ("jobs", "list_title TEXT")):  # list_title: 채널 목록에서 본 제목 (제목 바뀜 기록용)
@@ -528,9 +529,9 @@ def thumb_of(e):
     return url if isinstance(url, str) and url.startswith("http") else None
 
 
-def enqueue(url, sub_id=None, limit=None, opts=None, skip_removed=True):
+def enqueue(url, sub_id=None, limit=None, opts=None, skip_removed=True, pri=0):
     entries, name, kind = list_entries(url, limit)
-    return add_entries(entries, kind, sub_id, opts, skip_removed=skip_removed), name
+    return add_entries(entries, kind, sub_id, opts, skip_removed=skip_removed, pri=pri), name
 
 
 def load_jar(path):
@@ -2649,6 +2650,32 @@ def drop_recordings(opened, sub_id=None, vod=None):
         log(f"다시보기로 메웠으니 끊긴 녹화본 삭제: {r['title']}")
 
 
+def after_sub(sub, url, entries, kind, first=False):
+    """'구독한 뒤 올라온 것만' 받는 구독(whole=0): 목록에서 받을 것만 고름. 지금 방송 중 · 예정된 방송은 늘 남김.
+    구독 첫 확인(first=True 로 부름)에 이미 올라와 있던 영상은 seen 에 '구독 전 영상'(old:)으로 적어만 두고 받지 않음. 그 뒤로는 아는 영상 가운데 가장 오래된 것보다 새것만
+    (영상이 지워져 목록이 당겨지면 그 아래의 옛 영상이 올라오므로, '적어 둔 것이 아님'만으로는 새 영상인지 알 수 없음)"""
+    if CHZZK_CH_RE.match(url) and "/live" in url:
+        return entries
+    now = {e["id"] for e in entries if e.get("live_status") in ("is_live", "is_upcoming")}
+    ids, sid, key = [e["id"] for e in entries], sub["id"], f"base:{sub['id']}:{url}"
+    known = set()
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        m = ",".join("?" * len(part))
+        known |= {r["v"] for r in q(f"SELECT video_id v FROM jobs WHERE video_id IN ({m}) UNION SELECT video_id FROM removed WHERE video_id IN ({m})", part * 2)}
+        known |= {r["key"].split(":", 2)[2] for r in q(f"SELECT key FROM seen WHERE key IN ({m})", [f"old:{sid}:{v}" for v in part])}
+    if not q("SELECT 1 FROM seen WHERE key=?", (key,)):
+        # 처음 보는 탭: 새 구독이거나, 이 종류를 나중에 켰음. (2.3.0 까지 확인해 오던 구독은 받은 것이 있으므로 아래로 — 그 사이 올라온 영상을 놓치지 않게)
+        # 아는 영상이 목록에 하나라도 있거나 이 종류를 받은 적이 있으면 확인해 오던 것 (노래 영상은 종류가 music 이라 같이 봄)
+        if not sub["last_checked"] or not (known or q("SELECT 1 FROM jobs WHERE sub_id=? AND kind IN (?, ?) LIMIT 1", (sid, kind, "music" if kind == "videos" else kind))):
+            if first:
+                for v in [key] + [f"old:{sid}:{v}" for v in ids if v not in now]:
+                    q("INSERT OR IGNORE INTO seen(key, t) VALUES(?,?)", (v, time.time()))
+            return [e for e in entries if e["id"] in now]
+    new = set(ids) - known if "list=" in url else set(find_missing(ids, known, len(ids)))  # 재생목록은 새 영상이 끝에 붙기도 함
+    return [e for e in entries if e["id"] in new | now]
+
+
 def check_sub(sub, s):
     found, err = 0, None
     if s["gap_fill"] == "1" and CHZZK_CH_RE.match(sub["url"].strip()) and "streams" in (sub["kinds"] or "") and "videos" not in (sub["kinds"] or ""):
@@ -2660,7 +2687,12 @@ def check_sub(sub, s):
         try:
             # 재생목록은 보통 오래된 순이라 새 영상이 끝에 붙음 → 전체를 봄 (이미 있는 건 건너뜀). ponytail: 아주 긴 재생목록은 확인이 느림
             # 새 구독 첫 확인(last_checked=0)은 사용자가 직접 한 것 → 지운 영상도 받음. '지금 확인'은 1 이라 지운 영상은 그대로 건너뜀
-            found += enqueue(u, sub["id"], None if "list=" in u else int(s["sub_fetch_limit"]), skip_removed=bool(sub["last_checked"]))[0]
+            n = None if "list=" in u else int(s["sub_fetch_limit"])
+            if sub["whole"]:
+                found += enqueue(u, sub["id"], n, skip_removed=bool(sub["last_checked"]), pri=0 if sub["last_checked"] else -1)[0]  # 첫 확인의 것은 옛 영상 → 밀린 영상으로 (전부 받기를 끄면 같이 빠지게)
+            else:  # 구독 전 영상을 적을 때는 점검이 보는 깊이(AUDIT_DEPTH)만큼 — 얕게 적으면 점검이 그 아래를 '새 영상'으로 봄
+                entries, _, kind = list_entries(u, n and max(n, AUDIT_DEPTH))
+                found += add_entries(after_sub(sub, u, entries, kind, first=True), kind, sub["id"], skip_removed=bool(sub["last_checked"]))
         except Exception as e:
             if "does not have a" in str(e):  # 숏츠/라이브 탭이 없는 채널 → 정상
                 continue
@@ -2900,10 +2932,9 @@ def source_short(entries):
                 found += "short" not in meta
                 if "short" not in meta:
                     log(f"받은 영상이 원본보다 짧음 ({got:.0f}초 / 원본 {src:.0f}초): {r['title']}")
-                meta["short"] = [got, src]
-            else:
-                meta.pop("short")
-            q("UPDATE jobs SET meta=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), r["id"]))
+                q("UPDATE jobs SET meta=json_set(meta, '$.short', json(?)) WHERE id=?", (json.dumps([got, src]), r["id"]))
+            else:  # 이 칸만 고침 — 통째로 다시 적으면 그 사이 바뀐 다른 정보를 옛것으로 덮음
+                q("UPDATE jobs SET meta=json_remove(meta, '$.short') WHERE id=?", (r["id"],))
     return found
 
 
@@ -2979,6 +3010,7 @@ def run_audit(s):
                 res["aborted"] = "유튜브 차단 신호로 유튜브 비교는 건너뜀 (치지직은 계속)"
                 continue
             r = {"name": sub["name"], "platform": plat, "listed": 0, "missing": 0, "removed": 0, "error": None}
+            whole = full and bool(sub["whole"])  # 2.1.2~2.3.0 은 모든 구독을 통째로 견줘, 전부 받기를 고르지 않은 채널의 옛 영상까지 받았음
             tabs = []  # (종류, 그 탭에 나온 영상들) — '사라짐' 표시는 탭을 다 읽고 종류를 바로잡은 뒤에
             for u in sub_urls(sub):
                 try:
@@ -2995,12 +3027,13 @@ def run_audit(s):
                     break  # 점검하는 사이(전체 견주기는 20분쯤) 이 구독을 지우거나 껐음 → 그 채널을 대기에 넣지 않음 (예전엔 지운 구독의 영상이 계속 들어왔음)
                 ids = [e["id"] for e in entries]
                 res["short"] = res.get("short", 0) + source_short(entries)
-                miss = set(ids) - known if full else set(find_missing(ids, known, int(s["sub_fetch_limit"])))
+                miss = (set(ids) - known if whole else set(find_missing(ids, known, int(s["sub_fetch_limit"]))) if sub["whole"]
+                        else {e["id"] for e in after_sub(sub, u, entries if "list=" in u else entries[:AUDIT_DEPTH], kind)} - known)
                 r["listed"] += len(entries)
                 r["removed"] += sum(e["id"] in removed for e in entries)
                 # 밀린 영상(탭의 최신 AUDIT_DEPTH 개 밖)은 뒤 순서로 — 예전엔 전체 점검이 옛 영상 수백 개를 넣으면, 그 뒤에 올라온 새 영상이 그 줄 맨 끝에 섰음
                 # (하루 한도가 100개면 며칠 뒤에야 받음). 재생목록은 보통 오래된 순이라 가르지 않음
-                late = set(ids[AUDIT_DEPTH:]) if full and "list=" not in u else set()
+                late = set(ids[AUDIT_DEPTH:]) if whole and "list=" not in u else set()
                 r["missing"] += (add_entries([e for e in entries if e["id"] in miss - late], kind, sub["id"])
                                  + add_entries([e for e in entries if e["id"] in miss & late], kind, sub["id"], pri=-1))
                 if "list=" not in u:  # 재생목록은 보통 오래된 순이고 앞 N개만 본 것 → 그 뒤 영상을 '사라짐'으로 잘못 표시했음
@@ -3972,11 +4005,12 @@ class Opts(BaseModel):
     title_exc: str = ""
     min_min: str = ""    # 최소 길이(분)
     music_names: str = ""  # 발표곡을 찾을 때 쓸 가수 이름 (쉼표로 여러 개, 비우면 채널 이름)
+    whole: bool = False    # 채널 전체 받기 (False = 구독한 뒤 올라온 영상과 생방송만)
 
 
 class Url(Opts):
     url: str
-    backfill: bool = False  # 구독할 때 기존 영상 전부 (처음 영상부터)
+    backfill: bool = False  # whole 의 예전 이름
     force: bool = False     # 유튜브 봇 감지로 쉬는 중이어도 불이익을 확인하고 받기 (일시정지도 풀림)
 
 
@@ -5033,18 +5067,18 @@ def add_sub(body: Url):
             url, name = f"https://www.youtube.com/playlist?list={pl.group(1)}", f"{info.get('title')} (재생목록)"
         else:  # 같은 채널을 '…/@이름' · '…/@이름/videos' · '…/@이름/' 로 넣어도 구독 하나로 (예전엔 따로따로 생겨 같은 채널을 여러 번 확인했음)
             url = channel_base(url) or url
-    if not q("INSERT OR IGNORE INTO subs(url,name,avatar,max_height,folder,kinds,interval_min,title_inc,title_exc,min_min,music_names) VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING id",
-             (url, name, avatar, o["max_height"], o["folder"], kinds, iv, *flt, body.music_names.strip()[:200])):  # 스케줄러가 1분 내 확인
+    if not q("INSERT OR IGNORE INTO subs(url,name,avatar,max_height,folder,kinds,interval_min,title_inc,title_exc,min_min,music_names,whole) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id",
+             (url, name, avatar, o["max_height"], o["folder"], kinds, iv, *flt, body.music_names.strip()[:200], int(body.whole or body.backfill))):  # 스케줄러가 1분 내 확인
         raise HTTPException(409, f"이미 구독 중입니다: {name}")  # 예전엔 아무 일도 안 하고 '구독했습니다'라고 했음
     log(f"구독 추가: {name}")
     link_subs()  # 이 채널의 영상을 이미 받아 뒀으면 바로 이음
-    if body.backfill:
+    if body.whole or body.backfill:
         start_backfill(q("SELECT * FROM subs WHERE url=?", (url,))[0])
     return {"name": name}
 
 
 def backfill(sub):
-    """구독 채널의 기존 영상 전부를 오래된 것부터 대기열에 추가 (평소 확인은 최신 몇 개만 봄).
+    """구독 채널의 기존 영상 전부를 최근 것부터 대기열에 추가 (평소 확인은 최신 몇 개만 봄).
     유튜브는 하루 최대 개수 한도대로 며칠에 걸쳐 받음. 치지직 생방송 주소는 목록이 아니라 제외"""
     total = 0
     for u in sub_urls(sub):
@@ -5052,11 +5086,13 @@ def backfill(sub):
             continue
         try:
             entries, _, kind = list_entries(u)
-            total += add_entries(entries[::-1], kind, sub["id"], skip_removed=False, pri=-1)  # 오래된 영상부터 · 사용자가 누른 것이라 지운 영상도 · 새로 올라오는 영상보다는 뒤에
+            if not q("SELECT 1 FROM subs WHERE id=? AND whole=1", (sub["id"],)):
+                return log(f"기존 영상 가져오기 멈춤 (전부 받기를 껐거나 구독을 지움): {sub['name']}")  # 목록을 읽는 사이(몇 분) 바뀜
+            total += add_entries(entries, kind, sub["id"], skip_removed=False, pri=-1)  # 목록이 최신순이라 최근 영상부터 · 사용자가 누른 것이라 지운 영상도 · 새로 올라오는 영상보다는 뒤에
         except Exception as e:
             if "does not have a" not in str(e):  # 숏츠/라이브 탭이 없는 채널은 정상
                 log(f"기존 영상 가져오기 실패: {sub['name']} — {str(e)[:120]}")
-    log(f"기존 영상 가져오기: {sub['name']} — {total}개 추가 (오래된 영상부터)")
+    log(f"기존 영상 가져오기: {sub['name']} — {total}개 추가 (최근 영상부터)")
 
 
 def start_backfill(sub):
@@ -5068,6 +5104,7 @@ def backfill_sub(sid: int):
     sub = q("SELECT * FROM subs WHERE id=?", (sid,))
     if not sub:
         raise HTTPException(404)
+    q("UPDATE subs SET whole=1 WHERE id=?", (sid,))  # 전부 받기로 한 채널 → 그 뒤로도 전체 점검이 빠진 영상을 채움
     start_backfill(sub[0])
     log(f"기존 영상 가져오는 중: {sub[0]['name']}")
 
@@ -5075,8 +5112,17 @@ def backfill_sub(sid: int):
 @app.put("/api/subs/{sid}")
 def update_sub(sid: int, body: Opts):  # 이후 다운로드부터 적용 (대기 중인 영상 포함)
     o, (kinds, iv, flt) = clean_opts(body), clean_sub(body)
-    q("UPDATE subs SET max_height=?, folder=?, kinds=?, interval_min=?, title_inc=?, title_exc=?, min_min=?, music_names=? WHERE id=?",
-      (o["max_height"], o["folder"], kinds, iv, *flt, body.music_names.strip()[:200], sid))
+    was = q("SELECT * FROM subs WHERE id=?", (sid,))
+    q("UPDATE subs SET max_height=?, folder=?, kinds=?, interval_min=?, title_inc=?, title_exc=?, min_min=?, music_names=?, whole=? WHERE id=?",
+      (o["max_height"], o["folder"], kinds, iv, *flt, body.music_names.strip()[:200], int(body.whole), sid))
+    if was and body.whole and not was[0]["whole"]:
+        start_backfill(q("SELECT * FROM subs WHERE id=?", (sid,))[0])
+    elif was and was[0]["whole"] and not body.whole:  # 전체 받기를 끔 → 아직 안 받은 밀린 영상은 대기에서 빼고 '구독 전 영상'으로 적음 (다음 확인이 다시 넣지 않게)
+        out = q("DELETE FROM jobs WHERE sub_id=? AND status='queued' AND pri<0 AND filepath IS NULL RETURNING video_id", (sid,))
+        for r in out:
+            q("INSERT OR IGNORE INTO seen(key, t) VALUES(?,?)", (f"old:{sid}:{r['video_id']}", time.time()))
+        if out:
+            log(f"채널 전체 받기를 끔 → 대기 중이던 옛 영상 {len(out)}개를 뺌: {was[0]['name']}")
 
 
 @app.post("/api/subs/{sid}/check")
@@ -5105,6 +5151,7 @@ def delete_sub(sid: int):
     # 영상으로 잡혀 그 채널 목록에 섞이고 · 그 채널의 저장 폴더 설정을 따르고 · 점검이 '원본 사라짐'으로 잘못 표시했음
     q("UPDATE jobs SET sub_id=NULL WHERE sub_id=?", (sid,))
     q("DELETE FROM subs WHERE id=?", (sid,))
+    q("DELETE FROM seen WHERE key LIKE ? OR key LIKE ?", (f"base:{sid}:%", f"old:{sid}:%"))  # 구독 번호는 다시 쓰임
     q("DELETE FROM removed WHERE sub_id=?", (sid,))  # 그 채널의 '지운 영상' 기억도 (다시 구독하면 처음처럼)
     if n:
         log(f"구독 삭제 → 대기 중이던 영상 {n}개도 대기열에서 뺌")
@@ -5707,7 +5754,7 @@ def bad_setting(k, v):
     return None
 
 
-SUB_COLS = ("url", "name", "avatar", "enabled", "max_height", "folder", "kinds", "interval_min", "title_inc", "title_exc", "min_min", "music_names")
+SUB_COLS = ("url", "name", "avatar", "enabled", "max_height", "folder", "kinds", "interval_min", "title_inc", "title_exc", "min_min", "whole", "music_names")
 
 
 @app.post("/api/library/scan")
@@ -5779,7 +5826,7 @@ def restore_sub(sub):
             o["max_height"], o["folder"], ",".join(k for k in KINDS if k in txt(sub.get("kinds")).split(",")) or "videos",
             iv if digits(iv) and int(iv) >= MIN_INTERVAL else None,
             txt(sub.get("title_inc")), txt(sub.get("title_exc")), txt(sub.get("min_min")) if digits(txt(sub.get("min_min"))) else "",
-            txt(sub.get("music_names"))[:200])
+            int(sub.get("whole") in (1, "1", True)), txt(sub.get("music_names"))[:200])
 
 
 @app.post("/api/restore")

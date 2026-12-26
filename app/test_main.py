@@ -149,10 +149,12 @@ assert main.paused() and "not a bot" in main.q("SELECT last_error FROM subs")[0]
 yt_dlp.YoutubeDL = real
 print("bot ok")
 
-# 기존 영상 전부 받기: 목록(최신순)을 뒤집어 넣어 오래된 영상이 먼저 받아짐
+# 기존 영상 전부 받기: 목록(최신순) 그대로 넣어 최근 영상이 먼저 받아짐
 real_list, main.list_entries = main.list_entries, lambda u, limit=None: ([{"id": "new"}, {"id": "old"}], "x", "videos")
+main.q("UPDATE subs SET whole=1")
 main.backfill(main.q("SELECT * FROM subs")[0])
-assert [r["video_id"] for r in main.q("SELECT video_id FROM jobs WHERE video_id IN ('new','old') ORDER BY id")] == ["old", "new"]
+main.q("UPDATE subs SET whole=0")
+assert [r["video_id"] for r in main.q("SELECT video_id FROM jobs WHERE video_id IN ('new','old') ORDER BY id")] == ["new", "old"]
 main.list_entries = real_list
 print("backfill ok")
 
@@ -1134,11 +1136,11 @@ assert not main.paused() and main.q("SELECT status FROM jobs WHERE id=?", (cz9["
 main.q("DELETE FROM jobs WHERE id=?", (cz9["id"],))
 main.q("INSERT INTO subs(url, name, kinds, last_checked) VALUES(?, 'cz429', 'videos', 5)", ("https://chzzk.naver.com/" + "c" * 32,))
 cs = main.q("SELECT * FROM subs WHERE name='cz429'")[0]
-real_enq, real_sleep = main.enqueue, main.time.sleep
-main.enqueue, main.time.sleep = (lambda *a, **k: (_ for _ in ()).throw(OSError("HTTP Error 429: Too Many Requests"))), (lambda x: None)
+real_enq, real_sleep = main.list_entries, main.time.sleep
+main.list_entries, main.time.sleep = (lambda *a, **k: (_ for _ in ()).throw(OSError("HTTP Error 429: Too Many Requests"))), (lambda x: None)
 main.check_sub(cs, main.settings())
 assert not main.paused() and "429" in main.q("SELECT last_error FROM subs WHERE id=?", (cs["id"],))[0]["last_error"]
-main.enqueue = real_enq
+main.list_entries = real_enq
 main.delete_sub(cs["id"])
 # 영상 사이 쉬기: 쉬는 시간이 안 끝났으면 어느 스레드도 유튜브를 가져오지 않음 (치지직 · 생방송 녹화는 그대로)
 asked = []
@@ -1236,7 +1238,7 @@ main.PASSWORD = ""
 assert main.digits("30") and not main.digits("²") and not main.digits("") and not main.digits(None) and not main.digits("٣")
 assert main.bad_setting("daily_limit", "²") and not main.bad_setting("daily_limit", "50")
 assert _raises(400, main.clean_sub, main.Opts(min_min="²")) and main.audit_hours({"audit_hours": "4,²,16"}) == [4, 16]
-assert main.restore_sub({"url": "https://www.youtube.com/@a", "min_min": "²", "interval_min": "٣٠"})[7:] == (None, "", "", "", "")  # 끝 칸 = 발표곡 찾을 이름 (2.1.0)
+assert main.restore_sub({"url": "https://www.youtube.com/@a", "min_min": "²", "interval_min": "٣٠"})[7:] == (None, "", "", "", 0, "")  # 끝 칸 = 발표곡 찾을 이름 (2.1.0)
 # 받은 파일 보기: 영상 · 소리가 아니면 내려받기로만, 열려도 스크립트는 못 돌게
 hd2 = tempfile.mkdtemp()
 for n in ("a [filetest001].mp4", "b [filetest002].html"):

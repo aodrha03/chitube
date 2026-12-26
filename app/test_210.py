@@ -1578,6 +1578,7 @@ keep = (main.list_entries, main.time.sleep, main.file_issue, main.mark_source_go
 main.list_entries, main.time.sleep, main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent = fake_le, (lambda x: None), (lambda j: None), (lambda *a: []), (lambda j: False), (lambda s, done: {})
 st = lambda v: (main.q("SELECT status FROM jobs WHERE video_id=?", (v,)) or [{"status": None}])[0]["status"]
 last_audit = lambda: json.loads(main.q("SELECT result FROM audits ORDER BY id DESC LIMIT 1")[0]["result"])
+main.q("UPDATE subs SET whole=1")  # 2.3.1: 전체 견주기는 '채널 전체 받기'를 켠 구독만
 main.run_audit(main.settings())  # 그날 첫 점검 → 전체
 r1 = last_audit()
 assert r1["full"] and r1["missing_added"] == 3, r1
@@ -1806,6 +1807,7 @@ main.q("DELETE FROM subs WHERE id=961")
 # (예전엔 옛 영상 수백 개가 줄 앞에 서서, 그 뒤에 올라온 새 영상은 하루 한도가 100개면 며칠 뒤에야 받았음)
 main.q("DELETE FROM audits")
 main.q("INSERT INTO subs(id, url, name, kinds) VALUES(963, 'https://www.youtube.com/@backlog', '밀린 채널', 'videos')")
+main.q("UPDATE subs SET whole=1 WHERE name='밀린 채널'")
 ids40 = [f"bl{i:09}" for i in range(40)]  # 최신순
 main.q("INSERT INTO jobs(video_id,url,title,opts,status,kind,sub_id,meta,filepath) VALUES('lostpri0001','https://www.youtube.com/watch?v=lostpri0001','없어진 파일','{}','done','videos',963,'{}','/없는/곳/x.mp4')")
 main.list_entries, main.time.sleep, main.fix_thumb, main.recheck_recent = (lambda u, limit=None: (ent(*ids40), "x", "videos")), (lambda x: None), (lambda j: False), (lambda s, done: {})
@@ -2017,4 +2019,86 @@ main.q("UPDATE jobs SET filepath='/tmp/shortchk/a.mp4' WHERE video_id='shortaaaa
 assert "원본보다 짧음 (600초 / 원본 1800초)" in main.file_issue_(jrow("shortaaaaa1"))
 main.q("UPDATE jobs SET meta=? WHERE video_id='shortaaaaa1'", (json.dumps({"duration": 1800, "short": [600, 1800]}),))  # 다시 받아 길이가 맞음
 assert main.source_short(ent) == 0 and not short("shortaaaaa1")
+
+# ── 2.3.1 ───────────────────────────────────────────────────────────────────
+# 전체 점검도 '채널 전체 받기'를 켠 구독만 통째로 견줌. 끈 구독은 구독한 뒤 올라온 영상(가진 것보다 새것)만 — 옛 영상은 받지 않음
+main.q("DELETE FROM subs"); main.q("DELETE FROM audits")
+for sid, url, whole in ((961, "https://www.youtube.com/@wholeoff", 0), (962, "https://www.youtube.com/@wholeon", 1)):
+    main.q("INSERT INTO subs(id,url,name,enabled,kinds,last_checked,whole) VALUES(?,?,?,1,'videos',1,?)", (sid, url, url[-8:], whole))
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,sub_id,kind,meta) VALUES(?,?,'가진 것','{}','done',?,'videos','{}')", (f"wh{sid}00003", "https://www.youtube.com/watch?v=x", sid))
+lim = []
+def fake_whole(u, limit=None):
+    lim.append((u.split("@")[1].split("/")[0], limit))
+    sid = 961 if "wholeoff" in u else 962
+    return [{"id": f"wh{sid}0000{i}", "url": f"https://www.youtube.com/watch?v=wh{sid}0000{i}", "title": f"영상 {i}"} for i in range(1, 6)], "x", "videos"  # 최신순: 1 · 2 는 새것, 4 · 5 는 옛것
+keep = (main.list_entries, main.time.sleep, main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent)
+main.list_entries, main.time.sleep, main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent = fake_whole, (lambda x: None), (lambda j: None), (lambda *a: []), (lambda j: False), (lambda s, done: {})
+main.STATE["audit_full"] = True
+main.run_audit(main.settings())
+main.list_entries, main.time.sleep, main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent = keep
+got = lambda sid: [bool(jrow(f"wh{sid}0000{i}")) for i in range(1, 6)]
+assert ("wholeoff", None) in lim and ("wholeon", None) in lim, lim  # 목록은 둘 다 통째로 읽음 (원본 사라짐 · 길이 견주기) — 받는 것만 다름
+assert got(961) == [True, True, True, False, False] and got(962) == [True] * 5, (got(961), got(962))
+# 새 구독의 첫 확인: 이미 올라온 영상은 적어만 두고 받지 않음 · 지금 방송 중인 것은 받음 → 그 뒤 새로 올라온 것만
+main.delete_sub(961); main.delete_sub(962)
+feed, asked = [], []
+def fake_feed(u, limit=None):
+    asked.append(limit)
+    return [{"url": "https://www.youtube.com/watch?v=" + e["id"], "title": e["id"]} | e for e in feed[:limit]], "x", "videos"
+main.list_entries, main.time.sleep = fake_feed, (lambda x: None)
+have = lambda: sorted(r["video_id"] for r in main.q("SELECT video_id FROM jobs WHERE sub_id=963"))
+row = lambda: main.q("SELECT * FROM subs WHERE id=963")[0]
+old = [{"id": f"nsold{i:06}"} for i in range(40)]
+main.q("INSERT INTO subs(id,url,name,enabled,kinds,last_checked) VALUES(963,'https://www.youtube.com/@newsub','새 구독',1,'videos',0)")
+feed[:] = [{"id": "nslive00001", "live_status": "is_live"}] + old
+main.check_sub(row(), main.settings())
+assert have() == ["nslive00001"] and asked == [main.AUDIT_DEPTH], (have(), asked)
+main.check_sub(row(), main.settings())
+assert have() == ["nslive00001"]  # 다시 확인해도 옛 영상은 안 들어옴
+feed[:] = [{"id": "nsnew000001"}] + old[5:]  # 새 영상 하나 + 채널이 최근 영상 다섯을 지워 옛 영상이 목록으로 당겨짐
+main.check_sub(row(), main.settings())
+assert have() == ["nslive00001", "nsnew000001"], have()
+main.STATE["audit_full"] = True
+main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent = (lambda j: None), (lambda *a: []), (lambda j: False), (lambda s, done: {})
+main.run_audit(main.settings())  # 전체 점검도 옛 영상을 넣지 않음
+assert have() == ["nslive00001", "nsnew000001"], have()
+# 한 번에 스무 개 넘게 올라와 아는 영상이 하나도 안 보여도, 예전부터 확인해 오던 구독은 놓치지 않음 (적어 둔 기준이 없는 2.3.0 의 구독)
+main.q("DELETE FROM seen WHERE key LIKE '%:963:%'")
+feed[:] = [{"id": f"nsmany{i:05}"} for i in range(15)]
+main.check_sub(row(), main.settings())
+assert len(have()) == 17, have()
+# 전체 받기를 켜면 최근 것부터 · 끄면 아직 안 받은 옛 영상은 대기에서 빠지고 다음 확인에도 안 들어옴
+real_start, main.start_backfill = main.start_backfill, main.backfill
+feed[:] = old
+main.update_sub(963, main.Opts(kinds="videos", whole=True))
+assert row()["whole"] == 1 and [r["video_id"] for r in main.q("SELECT video_id FROM jobs WHERE sub_id=963 AND pri<0 ORDER BY id")] == [e["id"] for e in old]
+main.update_sub(963, main.Opts(kinds="videos"))
+main.check_sub(row(), main.settings())
+assert row()["whole"] == 0 and len(have()) == 17, have()
+# 새 구독을 전부 받기로 했다가 끄면 첫 확인이 넣은 최근 영상도 같이 빠짐 · 목록을 읽는 사이 끄면 옛 영상을 넣지 않음
+main.q("UPDATE subs SET last_checked=0, whole=1 WHERE id=963")
+main.check_sub(row(), main.settings())
+assert len(have()) == 32, have()
+stale = row()
+main.update_sub(963, main.Opts(kinds="videos"))
+main.backfill(stale)
+assert len(have()) == 17, have()
+# 받은 것이 모두 노래인 예전 구독: 첫 확인을 '새 구독'으로 착각하지 않고 그 사이 올라온 영상을 받음
+main.q("DELETE FROM seen WHERE key LIKE '%:963:%'")
+main.q("UPDATE jobs SET kind='music' WHERE sub_id=963")
+feed[:] = [{"id": "nssong00001"}, {"id": "nssong00002"}]
+main.check_sub(row(), main.settings())
+assert len(have()) == 19, have()
+main.start_backfill = real_start
+main.delete_sub(963)
+assert not main.q("SELECT 1 FROM seen WHERE key LIKE '%:963:%'")
+# 치지직: 구독할 때 이미 있던 다시보기는 안 받고, 지금 하는 방송은 받음
+CW = "a1" * 16
+main.q("INSERT INTO subs(id,url,name,enabled,kinds,last_checked) VALUES(964,?,'새 치지직',1,'videos,streams',0)", (f"https://chzzk.naver.com/{CW}",))
+main.list_entries = lambda u, limit=None: (([{"id": "chzzk-live-5550001", "url": f"https://chzzk.naver.com/live/{CW}", "title": "방송", "live_status": "is_live"}], "x", "streams") if "/live" in u
+                                           else ([{"id": str(8800000 + i), "url": f"https://chzzk.naver.com/video/{8800000 + i}", "title": "다시보기"} for i in range(20, 0, -1)], "x", "videos"))
+main.check_sub(main.q("SELECT * FROM subs WHERE id=964")[0], main.settings())
+assert [r["video_id"] for r in main.q("SELECT video_id FROM jobs WHERE sub_id=964")] == ["chzzk-live-5550001"]
+main.delete_sub(964)
+main.list_entries, main.time.sleep, main.file_issue, main.mark_source_gone, main.fix_thumb, main.recheck_recent = keep
 print("test_210 시험 통과")

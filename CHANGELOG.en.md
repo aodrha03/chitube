@@ -4,6 +4,21 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.3.1 — 2026-12-25
+Fixes subscriptions downloading older videos nobody asked for. Settings, videos and subscriptions carry over.
+### Fixed
+- **Subscriptions not set to download everything still fetched older videos** (YouTube and Chzzk): the first check took the latest 15 per tab, and since 2.1.2 the daily audit filled in the whole channel → **What to download** in the subscription dialog now decides
+  - **Only videos uploaded after subscribing** (default): videos already there when you subscribe are not downloaded. Live streams are recorded as they happen
+  - **Everything already uploaded too (newest first)**: all videos, newest first (it used to be oldest first), with gaps filled by the daily audit. Live streams are recorded as well
+  - It can be changed later with **Edit**; switching back removes older videos still waiting
+- **After updating, every existing subscription is set to "Only videos uploaded after subscribing".** To let the audit refill old videos you deleted by mistake, switch that subscription to everything (listed videos whose file is missing are downloaded again either way, as before)
+- **Switching "everything" on and off again**: a channel listing still being read no longer queues older videos after you switched back
+- **"Shorter than the original" mark** (2.3.0): writing it rewrote all of the video's details and could undo a change made at the same moment → only that field is written
+- A check interval outside the list showed as "10080min" → "7d"
+### Other
+- The settings backup includes this choice per subscription
+- New test: the backup recording running alongside the main one (stopping one leaves the other running)
+
 ## v2.3.0 — 2026-12-25
 Wider integrity checks: program files and downloaded videos are compared with their originals and differences are reported. Nothing is changed automatically. Settings, videos and subscriptions carry over.
 ### New

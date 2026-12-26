@@ -4,7 +4,7 @@ test_main.py · test_210.py 는 받기 도구를 가짜로 바꿔 빠르게 보�
   ② 중간에 조각이 사라지는 생방송: 빠진 만큼이 빈 곳으로 적히고 나머지는 끝까지 담기는지
   ③ 일반 영상 받기  ④ 녹화가 밀리는 동안은 천천히 받기
   ⑤ 다시 받기: 새 파일이 기존 것보다 짧으면 기존 파일을 남김  ⑥ 파일이 없어진 영상을 점검이 다시 받음
-  ⑦ 저장하다 멈춘 녹화를 나중에 다시 정리  ⑧ 진단 파일에서 쿠키 값 가리기  ⑨ 한국 새벽에 올라온 영상의 날짜"""
+  ⑦ 저장하다 멈춘 녹화를 나중에 다시 정리  ⑧ 진단 파일에서 쿠키 값 가리기  ⑨ 한국 새벽에 올라온 영상의 날짜  ⑩ 예비 녹화를 본 녹화와 동시에"""
 import calendar, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
 import yt_dlp
 import main
@@ -195,5 +195,30 @@ shutil.copy(f"{web}/b.mp4", f"{web}/noon.mp4")  # 올린 날이 두 시간대에
 os.utime(f"{web}/noon.mp4", (up - 15.5 * 3600, up - 15.5 * 3600))
 row, meta, _ = run("plain000010", "http://127.0.0.1:8111/noon.mp4", 0)
 assert row["status"] == "done" and meta["upload_date"] == "20310102" and "day" not in meta and main.job(row["id"])["date"] == "20310102", meta
+# ⑩ 예비 녹화: 같은 방송을 본 녹화 · 예비 녹화가 동시에. 한쪽을 중지해도 다른 쪽은 끝까지, 파일도 따로
+hls = tempfile.mkdtemp()
+gen = ff("-re", *SRC, "-t", "40", *ENC, "-f", "hls", "-hls_time", str(SEG), "-hls_list_size", "5", "-hls_flags", "delete_segments", f"{hls}/live.m3u8")
+tw = serve(hls, 8103)
+while not os.path.exists(f"{hls}/live.m3u8"):
+    time.sleep(0.2)
+real, main.yt_dlp.YoutubeDL = main.yt_dlp.YoutubeDL, LiveDL
+pair, ths = {}, []
+for vid, url in (("chzzk-live-7001", "http://127.0.0.1:8103/live.m3u8"), ("chzzk-live-7001-b", "http://127.0.0.1:8103/live.m3u8" + main.TWIN)):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,live,kind) VALUES(?,?,'같은 방송','{}','downloading',1,'streams')", (vid, url))
+    pair[vid] = j = main.q("SELECT * FROM jobs WHERE video_id=?", (vid,))[0]
+    ths.append(threading.Thread(target=main.run_job, args=(j, main.job_settings(j), threading.Event())))
+    ths[-1].start()
+time.sleep(16)
+main.cancel(pair["chzzk-live-7001"]["id"])  # 본 녹화만 중지
+for t in ths:
+    t.join(120)
+main.yt_dlp.YoutubeDL = real
+gen.wait()
+tw.kill()
+a, b = (main.q("SELECT * FROM jobs WHERE video_id=?", (v,))[0] for v in pair)
+la, lb = (main.probe_duration(x["filepath"]) for x in (a, b))
+print(f"\n== 예비 녹화: 본 {a['status']} {la:.0f}초 (중간에 중지) · 예비 {b['status']} {lb:.0f}초 «{b['title']}»\n", flush=True)
+assert a["status"] == b["status"] == "done" and a["filepath"] != b["filepath"] and b["title"].endswith("(예비)") and not a["title"].endswith("(예비)"), (a, b)
+assert 6 < la < 26 and lb > la + 8, (la, lb)
 srv.kill()
 print("진짜 도구로 밟아 보는 시험 통과")
