@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.4.1-ff0033" alt="v2.4.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.5.0-ff0033" alt="v2.5.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -151,7 +151,9 @@ YouTube/채널명/Season 2026/채널명 - s2026e101801 - 2026-10-18 - 제목 [�
 - 제목 · 채널 **찾기**, 5가지 **정렬**, 실패한 영상 한 번에 다시 받기
 - 대기 줄에 **왜 기다리는지 · 얼마나 걸릴지**, 새 받기만 잠깐 세우는 **받기 멈춤**
 - **통계** — 받은 개수 · 용량을 날짜별 · 채널별로, **요약** — 어제 · 오늘 한 일과 스스로 고친 일
-- **노래 메뉴** — 받은 노래만 모아 듣고, 원하는 노래만 골라 **플리**로. 영상을 보며 듣거나 소리만, 다른 메뉴로 가도 이어짐
+- **노래 메뉴** — 받은 노래만 모아 듣고, 가수별로 보고, 원하는 노래만 골라 **플리**로. 영상을 보며 듣거나 소리만, 다른 메뉴로 가도 이어짐
+- **구독 그룹** — 채널 여럿을 묶어 영상 · 생방송 · 노래 · 게시글 · 달력을 한 화면에
+- **게시글 저장** — 구독한 유튜브 채널의 게시글(글 · 사진 · 투표)을 옛것까지, 원본이 지워져도 그대로
 - **발표곡 받기** — 구독한 유튜버의 노래(발표곡 탭 · 노래 영상)를 채널 폴더와 Music 폴더 두 곳에, 참여곡은 Music 폴더에
 - **남이 받은 영상도 목록에** — 폴더에 넣으면 알아보고 이어 줌 (다시 받지 않음)
 - 유튜브 **인기 댓글 저장**(선택), **같은 영상 찾기**(지울 것은 직접 고름)

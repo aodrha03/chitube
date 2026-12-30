@@ -4,6 +4,31 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.5.0 — 2026-12-30
+Save posts of the channels you subscribe to, gather subscriptions into groups, and a tidier Songs page. Settings, videos and subscriptions carry over.
+### New
+- **Saved posts** (YouTube): turn on **Posts** under Edit subscription to save text, photos (original size), polls and attached videos, including old posts. New posts are checked twice a day. Off by default
+  - Read them in the **Posts** tab of the streamer page; pick a month, search, or show only **Source gone**. Attached videos you already have play right away
+  - Saved text and photos stay when the original is deleted. When a post is edited, the earlier text is kept too
+  - YouTube does not give exact dates for posts ("2 months ago"): posts made after you turn it on show the day, older ones show "around October 2026" or "around 2025"
+  - Photos go to the `게시글` folder inside the channel folder. Comments and Chzzk posts are not saved
+- **Subscription groups**: pick channels on the Subscribe page to make a group and see their videos, Shorts, live streams, songs, posts and calendar in one place. A channel can be in several groups; deleting a group keeps the subscriptions and videos. Groups are part of the settings backup
+- **Songs by artist**: an artist row on the Songs page. Open one to hear only their songs, or add them all to a playlist
+- **Most played · Recently played**: two automatic playlists on the Songs page. Counts plays in the Songs player from 2.5.0 on (one play after 30 seconds or half the song)
+- **New posts** on Home (from the last seven days), and search now finds posts too
+### Improved (watch page)
+- **Save a clip**: the chosen part shows as an orange band on the timeline, with its length. Until you pick the end, the band follows the playhead. If the order is wrong or the clip is over an hour, it says so
+- Clips had no sound in KakaoTalk and on iPhones → the audio is now stored as AAC, which plays everywhere. The picture is copied as is
+### Improved (Songs)
+- **New look for the Songs pages**: the newest songs appear large at the top (picture and title take turns), with buttons to play or shuffle everything. Playlist covers show one large picture and three small ones instead of a diagonal cut
+- **Opened player**: the song's picture glows softly in the background and the video grows with the window. On desktop the player bar stays in the same place at the bottom, opened or not (title left, buttons centre, time and volume right)
+- The large picture on playlists, All songs and artist pages now slowly cycles through the thumbnails of the songs in it (a single picture when your device is set to reduce motion)
+- Song lengths are shown, and lists can be sorted by recently added, upload date, title or artist
+- Play straight from a playlist cover; press the current song again to pause
+- Three repeat modes: all, one, off (stop after the last song)
+- Time, shuffle and repeat in the bottom bar on desktop; title and buttons on two lines in the phone player
+- Remove songs from the queue, and jump to an artist's songs from ⋯
+
 ## v2.4.1 — 2026-12-30
 Saved chat now survives replacing the whole folder during an update. Settings, videos and subscriptions carry over.
 ### Fixed

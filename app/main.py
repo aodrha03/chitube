@@ -109,7 +109,7 @@ DEFAULTS = {
 }
 PLATFORMS = ("youtube", "chzzk")
 OVERRIDES = ("max_height", "folder")  # 채널별/영상별로 덮어쓸 수 있는 항목
-KINDS = ("videos", "shorts", "streams", "music", "twin")  # 동영상 / 숏츠 / 라이브 탭 / 발표곡 (탭이 아니라 따로 찾음 — music_check) / 예비 녹화 (치지직 생방송을 한 번 더)
+KINDS = ("videos", "shorts", "streams", "music", "posts", "twin")  # posts = 게시글 (posts_check) · 동영상 / 숏츠 / 라이브 탭 / 발표곡 (탭이 아니라 따로 찾음 — music_check) / 예비 녹화 (치지직 생방송을 한 번 더)
 TWIN = "?b"  # 예비 녹화 작업의 주소 끝 (치지직 · yt-dlp 는 주소 뒤에 붙은 것을 무시함). 영상 ID 는 '…-b'
 NOT_TWIN = "url NOT LIKE '%?b'"
 # 플랫폼별 동시 다운로드·생방송 녹화 상한 (유튜브는 2개 이상부터 봇 차단 위험 → 화면에서 경고)
@@ -134,7 +134,7 @@ TRANSIENT_RE = re.compile(r"timed? ?out|Connection (reset|refused|aborted)|Remot
 RETRY_DELAY = (60, 300, 900)
 LOG_DAYS = 7  # 로그 파일 보관 일수
 CHANNEL_RE = re.compile(r"^(https?://(?:www\.|m\.)?youtube\.com/(?:@[^/?#]+|channel/[^/?#]+|c/[^/?#]+))"
-                        r"(?:/(?:videos|shorts|streams|featured|live|releases))?/?$")
+                        r"(?:/(?:videos|shorts|streams|featured|live|releases|posts|community))?/?$")
 
 # Plex TV 쇼 규칙: 채널/Season 2024/[영상이름/]채널 - s2024e031501 - 2024-03-15 - 제목 [id].ext (+ .jpg .srt .nfo)
 # 날짜만 쓰면 같은 날 올라온 영상들을 Plex 가 한 에피소드로 합쳐버려서 시즌=연도, 에피소드=월일+순번 사용
@@ -169,7 +169,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "2.4.1"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.5.0"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -209,6 +209,11 @@ def init_db():
     CREATE TABLE IF NOT EXISTS list_items(id INTEGER PRIMARY KEY, list_id INTEGER, video_id TEXT, start REAL, stop REAL, label TEXT);  -- start~stop = 그 구간만 (곡 하나) · pos = 차례
     CREATE TABLE IF NOT EXISTS sums(path TEXT PRIMARY KEY, size INTEGER, mtime REAL, sum TEXT, t REAL, bad REAL, err TEXT);  -- 파일 지문 (bad = 문제를 알아챈 시각 · err = 읽지 못한 까닭, 없으면 내용이 바뀐 것)
     CREATE TABLE IF NOT EXISTS upcoming(video_id TEXT PRIMARY KEY, sub_id INTEGER, url TEXT, title TEXT, thumb TEXT, start REAL);  -- 다가오는 방송 (유튜브 예약 방송 · 공개 예정 영상)
+    CREATE TABLE IF NOT EXISTS posts(id TEXT PRIMARY KEY, ch TEXT, ord REAL, t REAL, prec INTEGER, text TEXT, data TEXT, seen REAL, gone REAL);
+        -- 게시글: ch = 구독 주소(구독을 지웠다 다시 해도 이어짐) · ord = 채널에 나온 차례(클수록 새 글) · t = 올린 때(어림) · prec = 0 날까지 앎 / 1 달쯤 / 2 해쯤 · gone = 원본이 사라진 것을 안 때
+    CREATE INDEX IF NOT EXISTS posts_ch ON posts(ch, ord);
+    CREATE TABLE IF NOT EXISTS plays(video_id TEXT, start REAL, n INTEGER, t REAL, PRIMARY KEY(video_id, start));  -- 노래를 들은 횟수 · 마지막으로 들은 때 (start = 방송 속 곡의 시작, 노래 하나짜리 영상은 -1)
+    CREATE TABLE IF NOT EXISTS sub_groups(id INTEGER PRIMARY KEY, name TEXT, urls TEXT);  -- 구독 그룹: urls = 채널 주소들(JSON) — 구독 번호는 다시 쓰이므로 주소로 (구독을 지웠다 다시 해도 그룹에 남음)
     """)
     for t, col in (("jobs", "thumb TEXT"), ("jobs", "retries INTEGER DEFAULT 0"), ("jobs", "meta TEXT"), ("jobs", "opts TEXT"), ("jobs", "kind TEXT"), ("jobs", "live INTEGER DEFAULT 0"), ("jobs", "pri INTEGER DEFAULT 0"),
                    ("jobs", "started REAL"), ("jobs", "cut REAL"),  # 받기(녹화) 시작 시각, 생방송 녹화가 끊긴 시각
@@ -219,7 +224,7 @@ def init_db():
                    ("subs", "title_inc TEXT"), ("subs", "title_exc TEXT"), ("subs", "min_min TEXT"),
                    ("subs", "whole INTEGER DEFAULT 0"),  # 채널 전체 받기: 켠 구독만 전체 점검에서 채널을 통째로 견줌 (끄면 구독한 뒤 올라온 영상만)
                    ("removed", "path TEXT"), ("removed", "size INTEGER"), ("removed", "kept INTEGER"),  # 지울 때 파일을 남겨 뒀는지 (kept=1) · 그 파일의 자리와 크기
-                   ("subs", "music_names TEXT"), ("subs", "music_at REAL"), ("sums", "err TEXT"),  # 발표곡을 찾을 때 쓸 가수 이름(쉼표 · 비우면 채널 이름) · 마지막으로 찾은 때
+                   ("subs", "music_names TEXT"), ("subs", "music_at REAL"), ("sums", "err TEXT"), ("subs", "posts_at REAL"), ("subs", "posts_all INTEGER DEFAULT 0"),  # 게시글을 마지막으로 읽은 때 · 옛 글까지 다 읽었는지 // 발표곡을 찾을 때 쓸 가수 이름(쉼표 · 비우면 채널 이름) · 마지막으로 찾은 때
                    ("list_items", "pos REAL"),  # 목록 안의 차례 (플리 고치기에서 바꿈)
                    ("jobs", "song TEXT"),  # 노래 폴더에 하나 더 둔 파일의 자리 ('' = 아직 두 곳에 있지 않음 · 없으면 노래가 아니거나 노래 폴더에만 두는 곡)
                    ("jobs", "list_title TEXT")):  # list_title: 채널 목록에서 본 제목 (제목 바뀜 기록용)
@@ -460,7 +465,7 @@ def sub_urls(sub):
         return [f"https://chzzk.naver.com/{m.group(1)}" + ("/live" if k == "streams" else "")
                 for k in (sub["kinds"] or "videos").split(",") if k in ("videos", "streams")]
     b = channel_base(sub["url"])
-    return [f"{b}/{k}" for k in (sub["kinds"] or "videos").split(",") if k not in ("music", "twin")] if b else [sub["url"]]
+    return [f"{b}/{k}" for k in (sub["kinds"] or "videos").split(",") if k not in ("music", "posts", "twin")] if b else [sub["url"]]
 
 
 def next_check(sub, s):
@@ -2222,7 +2227,7 @@ def drop_extra(vid):
     """목록에서 지운 영상의 덤 파일 · 바뀐 기록 지우기"""
     for f in glob.glob(glob.escape(extra(vid, "")) + "*") + glob.glob(glob.escape(os.path.join(extra_side(), os.path.basename(extra(vid, "")))) + "*"):
         rm(f)
-    for tb in ("history", "watched", "marks", "list_items"):
+    for tb in ("history", "watched", "marks", "list_items", "plays"):
         q(f"DELETE FROM {tb} WHERE video_id=?", (vid,))
 
 
@@ -3000,7 +3005,7 @@ def adopt(entries, kind, sub_id):
             continue
         if q("SELECT 1 FROM jobs WHERE id=? AND video_id=?", (r["id"], old)):
             continue  # 이미 목록에 있는 영상
-        for tb in ("history", "watched", "marks", "list_items"):
+        for tb in ("history", "watched", "marks", "list_items", "plays"):
             q(f"UPDATE OR IGNORE {tb} SET video_id=? WHERE video_id=?", (e["id"], old))
         for f in glob.glob(glob.escape(extra(old, "")) + "*"):
             os.replace(f, extra(e["id"], os.path.basename(f).split(".", 1)[1]))
@@ -3913,9 +3918,240 @@ def music_due():
     return n
 
 
+def walk_key(x, key):
+    """겹겹이 싸인 유튜브 자료에서 그 이름의 값을 모두 (나온 차례대로)"""
+    if isinstance(x, dict):
+        if key in x:
+            yield x[key]
+        for v in x.values():
+            yield from walk_key(v, key)
+    elif isinstance(x, list):
+        for v in x:
+            yield from walk_key(v, key)
+
+
+def yt_text(x):
+    """유튜브의 글({simpleText} · {runs}) → 글자. 줄여 보이는 링크('https://exam…')는 진짜 주소로"""
+    out = ""
+    for u in (x or {}).get("runs") or [{"text": (x or {}).get("simpleText")}]:
+        link = (((u.get("navigationEndpoint") or {}).get("urlEndpoint")) or {}).get("url") or ""
+        if "/redirect?" in link:
+            link = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query).get("q", [""])[0]
+        out += link if link.startswith("http") and re.match(r"https?://|www\.", u.get("text") or "") else u.get("text") or ""
+    return out.replace("\r\n", "\n").replace("\u200b", "").strip()
+
+
+AGO_RE = re.compile(r"(\d+)\s*(초|분|시간|일|주|개월|년|second|minute|hour|day|week|month|year)")
+
+
+def post_when(text, now):
+    """'3일 전' · '2 months ago (edited)' → (올린 때(어림), prec). 유튜브는 정확한 날짜를 주지 않음 → 모르는 만큼 prec 로 적어 화면이 '쯤'으로 보여 줌"""
+    m = AGO_RE.search(text or "")
+    if not m:
+        return now, 0
+    n, u = int(m.group(1)), m.group(2)
+    if u in ("개월", "month", "년", "year"):
+        d = datetime.fromtimestamp(now)
+        k = d.year * 12 + d.month - 1 - n * (12 if u in ("년", "year") else 1)
+        return datetime(k // 12, k % 12 + 1, 15).timestamp(), 2 if u in ("년", "year") else 1
+    sec = {"초": 1, "second": 1, "분": 60, "minute": 60, "시간": 3600, "hour": 3600, "일": 86400, "day": 86400, "주": 604800, "week": 604800}[u]
+    return now - n * sec, int(sec == 604800)
+
+
+def parse_post(th, now):
+    """게시글 하나 → {id, t, prec, text, data}. 게시글이 아니면 None. data = {imgs: [주소], poll, video, share, member}"""
+    post = th.get("post") or {}
+    p, share = post.get("backstagePostRenderer"), post.get("sharedPostRenderer")
+    src = p or ((share or {}).get("originalPost") or {}).get("backstagePostRenderer") or {}
+    top = p or share or {}
+    if not re.fullmatch(r"[\w-]{10,80}", top.get("postId") or ""):
+        return None
+    att, data = src.get("backstageAttachment") or {}, {}
+    if share:
+        data["share"] = {"a": yt_text(src.get("authorText")), "x": yt_text(src.get("contentText"))}
+    if "sponsorsOnlyBadge" in top:
+        data["member"] = 1
+    imgs = []
+    for im in walk_key(att, "backstageImageRenderer"):
+        th_ = ((im.get("image") or {}).get("thumbnails") or [{}])[-1].get("url") or ""
+        th_ = "https:" + th_ if th_.startswith("//") else th_
+        if re.match(r"https://[\w.-]+\.(ggpht|googleusercontent)\.com/", th_):
+            imgs.append(th_.split("=")[0] + "=s0")  # s0 = 올린 크기 그대로 (화면용 주소는 네모로 잘리고 작음)
+    if imgs:
+        data["imgs"] = imgs
+    if poll := next(walk_key(att, "pollRenderer"), None):
+        data["poll"] = {"n": yt_text(poll.get("totalVotes")), "c": [[yt_text(c.get("text")), yt_text(c.get("votePercentage"))] for c in poll.get("choices") or []]}
+    if quiz := next(walk_key(att, "quizRenderer"), None):
+        data["poll"] = {"n": yt_text(quiz.get("totalVotes")), "c": [[yt_text(c.get("text")), "정답" if c.get("isCorrect") else ""] for c in quiz.get("choices") or []]}
+    if v := next(walk_key(att, "videoRenderer"), None):
+        if re.fullmatch(r"[\w-]{11}", v.get("videoId") or ""):
+            data["video"] = {"id": v["videoId"], "title": yt_text(v.get("title"))}
+    t, prec = post_when(yt_text(top.get("publishedTimeText")), now)
+    return {"id": top["postId"], "t": t, "prec": prec, "text": yt_text(top.get("content") if share else top.get("contentText")), "data": data}
+
+
+def post_page(d, now):
+    """받은 자료 한 장 → (게시글들, 다음 장을 부르는 것 또는 None)"""
+    def lists(x):
+        if isinstance(x, list) and any(isinstance(i, dict) and "backstagePostThreadRenderer" in i for i in x):
+            yield x
+        else:
+            for v in x.values() if isinstance(x, dict) else x if isinstance(x, list) else ():
+                yield from lists(v)
+    rows = next(lists(d), [])
+    return ([p for i in rows if (p := parse_post(i.get("backstagePostThreadRenderer") or {}, now))],
+            next((i["continuationItemRenderer"] for i in rows if "continuationItemRenderer" in i), None))
+
+
+def post_pages(base, s):
+    """채널의 게시글을 새것부터 한 장(10개)씩. 게시글이 없는 채널은 빈 장 하나. yt-dlp 는 글에 붙은 영상만 꺼내 줘서, 읽는 길만 빌려 글 · 사진을 직접 꺼냄"""
+    with yt_dlp.YoutubeDL(base_opts(s, base) | {"extractor_args": {"youtube": {"lang": ["ko"]}}}) as y:
+        ie = y.get_info_extractor("YoutubeTab")
+        ie.initialize()  # 한국어로 달라는 설정이 첫 장에도 붙게
+        page = ie._download_webpage(base + "/posts", "posts")
+        d, cfg = ie.extract_yt_initial_data("posts", page), ie.extract_ytcfg("posts", page)
+        tab = next((t for t in walk_key(d, "tabRenderer") if t.get("selected")), None)
+        if not tab:  # 채널 쪽이 아님 (확인 화면 등) → 글이 모두 사라진 것으로 보면 안 됨
+            raise yt_dlp.utils.DownloadError("게시글 쪽을 읽지 못함 (유튜브가 다른 화면을 줌)")
+        if not re.search(r"/(posts|community)$", next(walk_key(tab.get("endpoint"), "url"), "")):
+            yield [], True  # 게시글 탭이 없는 채널은 홈으로 보내짐
+            return
+        visitor = ie._extract_visitor_data(d, cfg)
+        rows, more = post_page(d, time.time())
+        yield rows, not more
+        while more:
+            time.sleep(random.uniform(2, 5))
+            d = ie._extract_response("posts", query=ie._extract_continuation({"contents": [{"continuationItemRenderer": more}]}), ep="browse", ytcfg=cfg,
+                                     headers=ie.generate_api_headers(ytcfg=cfg, visitor_data=visitor), check_get_keys="onResponseReceivedEndpoints")
+            rows, more = post_page(d, time.time())
+            yield rows, not more
+
+
+def post_dir(sub):
+    """게시글 사진을 둘 곳: 그 채널 폴더 아래 '게시글' """
+    j = q("SELECT filepath FROM jobs WHERE sub_id=? AND status='done' AND filepath IS NOT NULL AND kind!='music' ORDER BY id DESC LIMIT 1", (sub["id"],))
+    root = safe_dir(job_settings({"url": sub["url"], "sub_id": sub["id"], "opts": None})["folder"])
+    if j and os.path.commonpath([root, j[0]["filepath"]]) == root:
+        return os.path.join(chan_dir(j[0]["filepath"]), "게시글")
+    name = yt_dlp.utils.sanitize_filename(plain_name(sub["name"])).encode()[:60].decode("utf-8", "ignore").strip()
+    return os.path.join(root, name, "게시글")
+
+
+IMG_EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
+
+
+def post_images(sub, limit=300):
+    """아직 없는 게시글 사진 받기 (실패한 것 · 지워진 것은 다음 확인 때 다시) → 받은 장수"""
+    n, bad, home = 0, 0, None
+    for p in q("SELECT id, t, prec, data FROM posts WHERE ch=? AND data LIKE '%\"imgs\"%' ORDER BY ord DESC", (channel_base(sub["url"]),)):
+        d = json.loads(p["data"])
+        files = (d.get("files") or []) + [None] * len(d["imgs"])
+        for i, u in enumerate(d["imgs"]):
+            if n + bad >= limit or bad >= 10:  # 열 장을 못 받으면 그만 (인터넷 · 막힘) — 다음 확인에 이어서
+                return n
+            if files[i] and os.path.isfile(files[i]):
+                continue
+            try:
+                home = home or post_dir(sub)
+                os.makedirs(home, exist_ok=True)
+                with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r_:
+                    ext = IMG_EXT.get(r_.headers.get_content_type())
+                    body = r_.read((40 << 20) + 1)
+                if not ext or not body or len(body) > 40 << 20:
+                    raise ValueError("그림이 아니거나 너무 큼")
+                out = os.path.join(home, time.strftime(("%Y-%m-%d", "%Y-%m", "%Y")[p["prec"]], time.localtime(p["t"])) + f" [{p['id']}]-{i + 1}{ext}")
+                with open(out + ".tmp", "wb") as f:
+                    f.write(body)
+                os.replace(out + ".tmp", out)
+                files[i], n = out, n + 1
+                q("UPDATE posts SET data=json_set(data, '$.files', json(?)) WHERE id=?", (json.dumps(files[:len(d["imgs"])], ensure_ascii=False), p["id"]))
+            except (OSError, ValueError) as e:
+                bad += getattr(e, "code", 0) not in (404, 410)  # 원본이 지워진 사진은 세지 않음 (열 장이 쌓이면 그 아래 사진을 영영 못 받음)
+                note(f"게시글 사진 받기 실패: {p['id']} — {str(e)[:100]}")
+            time.sleep(random.uniform(0.3, 1))
+    return n
+
+
+def save_posts(ch, rows, end):
+    """새것부터 이어서 읽은 게시글들 → DB. 읽은 범위 안에 있어야 할 글이 없으면 '원본 사라짐'. end = 맨 끝까지 읽음 → (새 글 수, 사라진 글 수)"""
+    now, old = time.time(), {r["id"]: r for r in q("SELECT * FROM posts WHERE ch=?", (ch,))}
+    rows = list({p["id"]: p for p in rows}.values())
+    ords, new = [old[p["id"]]["ord"] if p["id"] in old else None for p in rows], 0
+    for i in range(len(rows) - 1, -1, -1):  # 아래(옛 글)부터: 새 글의 차례는 바로 아래 글과 위 글 사이
+        if ords[i] is None:
+            lo = ords[i + 1] if i + 1 < len(rows) else None
+            hi = next((o for o in reversed(ords[:i]) if o is not None), None)
+            ords[i] = ((lo + hi) / 2 if hi > lo else lo + 1e-6) if lo is not None and hi is not None else lo + 1 if lo is not None else hi - 1 if hi is not None else 0.0
+    for p, o in zip(rows, ords):
+        was = old.get(p["id"])
+        if not was:
+            new += 1
+            q("INSERT INTO posts(id, ch, ord, t, prec, text, data, seen) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET ch=excluded.ch, ord=excluded.ord, gone=NULL",  # 같은 채널을 다른 꼴의 주소로 다시 구독함 → 받아 둔 글을 이 주소로
+              (p["id"], ch, o, p["t"], p["prec"], p["text"], json.dumps(p["data"], ensure_ascii=False), now))
+            continue
+        d = json.loads(was["data"])
+        keep = {k: d[k] for k in ("files", "edits", "imgs") if k in d}  # 사진은 처음 것 그대로 (받아 둔 파일과 짝)
+        if p["text"] != was["text"]:  # 올린 사람이 고침 → 고치기 전 글도 남김
+            keep["edits"] = (d.get("edits") or []) + [{"t": now, "x": was["text"]}]
+        q("UPDATE posts SET text=?, data=?, gone=NULL WHERE id=?", (p["text"], json.dumps(p["data"] | keep, ensure_ascii=False), p["id"]))
+    got = {p["id"] for p in rows}
+    span_ = [r for r in old.values() if rows and (end or r["ord"] > min(ords))]
+    lost = [r["id"] for r in span_ if r["id"] not in got and not r["gone"] and not json.loads(r["data"]).get("member")]  # 멤버십 글은 로그인이 풀려도 안 보임
+    if len(lost) > max(5, len(span_) / 2):  # 한꺼번에 많이 없어짐 = 잘못 읽은 것일 수 있음 → 표시하지 않음
+        note(f"게시글 {len(lost)}개가 한꺼번에 안 보임 → '원본 사라짐'으로 표시하지 않음: {ch}")
+        lost = []
+    for i in lost:
+        q("UPDATE posts SET gone=? WHERE id=?", (now, i))
+    return new, len(lost)
+
+
+def posts_check(sub, s):
+    """구독 하나의 게시글: 아는 글이 나올 때까지 새것부터 읽음. 처음에는 옛 글까지 끝까지"""
+    ch, rows, end = channel_base(sub["url"]), [], False
+    known = {r["id"] for r in q("SELECT id FROM posts WHERE ch=?", (ch,))} if sub["posts_all"] else set()
+    err = None
+    try:
+        for page, end in post_pages(ch, s):
+            rows += page
+            if any(p["id"] in known for p in page) or len(rows) >= 5000:
+                break
+    except Exception as e:  # 읽다 끊겨도 읽은 데까지는 담음 (다음 확인에 다시)
+        err, end = e, False
+    if err and known and not any(p["id"] in known for p in rows):
+        rows = []  # 아는 글까지 이어 읽지 못함 → 담지 않고 다음 확인에 처음부터 (윗부분만 담으면 다음엔 거기서 멈춰 그 아래 글이 영영 빠짐)
+    new, lost = save_posts(ch, rows, end)
+    if end:
+        q("UPDATE subs SET posts_all=1 WHERE id=?", (sub["id"],))
+    pics = post_images(sub)
+    log(f"게시글 확인: {sub['name']} — 새 글 {new}개 · 사진 {pics}장" + (f" · 원본 사라짐 {lost}개" if lost else ""))
+    if err:
+        raise err
+
+
+def posts_due():
+    """게시글을 켠 유튜브 구독 가운데 읽은 지 12시간이 넘은 것을 차례로 → 읽은 구독 수. 유튜브가 막는 중이면 쉼"""
+    n, s = 0, settings()
+    for sub in q("SELECT * FROM subs WHERE enabled=1 AND kinds LIKE '%posts%' ORDER BY COALESCE(posts_at, 0)"):
+        if paused() or s["hold"] == "1" or STATE.get("disk_low"):  # 유튜브 쉬는 중 · 받기 멈춤 · 공간 부족
+            break
+        if not channel_base(sub["url"]) or time.time() - (sub["posts_at"] or 0) <= 43200:
+            continue
+        try:
+            posts_check(sub, s)
+        except Exception as e:
+            log(f"게시글 확인 실패: {sub['name']} — {str(e)[:150]}")
+            if BOT_RE.search(str(e)):
+                cooldown(str(e))
+        q("UPDATE subs SET posts_at=? WHERE id=?", (time.time(), sub["id"]))
+        n += 1
+        time.sleep(random.uniform(5, 15))  # 채널 사이 대기
+    return n
+
+
 def music_step():
     place_songs()
     music_due()
+    posts_due()  # 맨 뒤에: 처음 켠 날은 옛 글이 많아 오래 걸림
     MUSIC_WAKE.wait(600)
     MUSIC_WAKE.clear()
 
@@ -4441,7 +4677,9 @@ VIEWS = {"watching": "video_id IN (SELECT video_id FROM watched WHERE seen=0 AND
 
 
 def sub_ids(sub):
-    """'3' · '3,7' → [3, 7] (이름이 같은 구독을 한 스트리머로 묶어 볼 때 여러 개). 숫자가 아닌 것은 버림 — 하나도 없으면 아무 구독과도 안 맞는 [-1]"""
+    """'3' · '3,7' → [3, 7] (이름이 같은 구독을 한 스트리머로 묶어 볼 때 여러 개) · 'g2' → 그룹 2 의 구독들. 숫자가 아닌 것은 버림 — 하나도 없으면 아무 구독과도 안 맞는 [-1]"""
+    if re.fullmatch(r"g[0-9]{1,9}", str(sub)):
+        return next((g["subs"] for g in groups() if g["id"] == int(sub[1:])), []) or [-1]
     return [int(x) for x in str(sub).split(",") if x.strip().isdigit()] or [-1]
 
 
@@ -4618,7 +4856,7 @@ def marks(limit: int = 50):
 
 @app.get("/api/jobs/{jid}/clip")
 def job_clip(jid: int, start: float, end: float):
-    """구간 잘라 저장: 원본은 그대로 두고 그 구간만 내 컴퓨터로 (다시 압축하지 않아 금방 끝나고 화질 그대로).
+    """구간 잘라 저장: 원본은 그대로 두고 그 구간만 내 컴퓨터로 (화면은 다시 압축하지 않아 금방 끝나고 화질 그대로 · 소리는 카톡 · 아이폰에서도 나게 AAC 로).
     shortcut: 다시 압축하지 않아 시작이 앞쪽 가장 가까운 장면 전환 지점으로 몇 초 당겨질 수 있음 — 정확히 자르려면 다시 압축해야 함"""
     p = done_file(jid)
     if not (0 <= start < end <= start + 3600):
@@ -4628,7 +4866,7 @@ def job_clip(jid: int, start: float, end: float):
         raise HTTPException(400, "구간이 영상 길이를 벗어났습니다")
     os.makedirs(EXTRA, exist_ok=True)
     # 설정 폴더에는 목록(DB)도 있음 → 큰 구간이 공간을 다 쓰면 목록 저장이 실패함. 구간 크기를 어림해(길이 비율) 모자라면 시작하지 않음
-    if free_space(EXTRA)[1] < (os.path.getsize(p) * min((end - start) / dur, 1) * 1.1 if dur else 0) + 300e6:
+    if free_space(EXTRA)[1] < (os.path.getsize(p) * min((end - start) / dur, 1) * 2.2 if dur else 0) + 300e6:
         raise HTTPException(507, "설정 폴더의 남은 공간이 모자라 구간을 만들지 못했습니다")
     if not PREVIEWS.acquire(blocking=False):
         raise HTTPException(429, "다른 구간을 만드는 중입니다. 잠시 뒤 다시 눌러 주세요")
@@ -4640,6 +4878,14 @@ def job_clip(jid: int, start: float, end: float):
                             "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", out], capture_output=True, text=True, timeout=600)
         if r.returncode or not os.path.exists(out) or os.path.getsize(out) < 1000:
             raise HTTPException(500, "구간을 만들지 못했습니다: " + (r.stderr.strip().splitlines() or ["?"])[-1][:150])
+        # 유튜브의 소리(Opus)는 mp4 에 담으면 카톡 · 아이폰에서 안 남 → 소리만 AAC 로. 자르면서 한 번에 바꾸면 앞당겨진 몇 초만큼 끝의 소리가 잘려 따로 함
+        a = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", out], capture_output=True, text=True, timeout=60).stdout.strip()
+        if a and a != "aac":
+            aac = os.path.join(d, "aac.mp4")
+            r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", out, "-map", "0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", aac], capture_output=True, text=True, timeout=600)
+            if r.returncode or not os.path.exists(aac):
+                raise HTTPException(500, "구간의 소리를 바꾸지 못했습니다: " + (r.stderr.strip().splitlines() or ["?"])[-1][:150])
+            os.replace(aac, out)
     except BaseException:
         shutil.rmtree(d, ignore_errors=True)
         raise
@@ -4686,13 +4932,13 @@ def put_items(lid, items):
 
 @app.get("/api/lists")
 def lists():
-    """재생목록 · 묶음 · 플리 [{id, name, kind, n: 담긴 수, jid: 첫 영상(썸네일용), jids: 앞의 서로 다른 영상 둘(플리 표지용)}]"""
+    """재생목록 · 묶음 · 플리 [{id, name, kind, n: 담긴 수, jid: 첫 영상(썸네일용), jids: 앞의 서로 다른 영상 넷(플리 표지용)}]"""
     out = {l["id"]: l | {"n": 0, "jid": None, "jids": []} for l in q("SELECT id, name, kind FROM lists ORDER BY t DESC")}
     for r in q("SELECT i.list_id, j.id FROM list_items i JOIN jobs j ON j.video_id=i.video_id AND j.status='done' ORDER BY i.pos, i.id"):
         if l := out.get(r["list_id"]):
             l["n"] += 1
             l["jid"] = l["jid"] or r["id"]
-            if len(l["jids"]) < 2 and r["id"] not in l["jids"]:
+            if len(l["jids"]) < 4 and r["id"] not in l["jids"]:
                 l["jids"].append(r["id"])
     return list(out.values())
 
@@ -4788,8 +5034,17 @@ def sung_songs():
 @app.get("/api/songs")
 def songs():
     """노래 화면에 쓸 것을 한 번에: 받은 노래(최근 받은 순 · gone = 원본이 사라짐) · 방송에서 부른 노래"""
-    return {"songs": q("""SELECT id, title, json_extract(meta, '$.channel') AS channel, json_extract(meta, '$.duration') AS duration, json_extract(meta, '$.source_gone') IS NOT NULL AS gone
-                          FROM jobs WHERE status='done' AND (kind='music' OR song IS NOT NULL) ORDER BY COALESCE(finished, created) DESC, id DESC"""), "sung": sung_songs()}
+    return {"songs": q("""SELECT id, title, json_extract(meta, '$.channel') AS channel, json_extract(meta, '$.duration') AS duration, json_extract(meta, '$.source_gone') IS NOT NULL AS gone, """ + DAY + """ AS date
+                          FROM jobs WHERE status='done' AND (kind='music' OR song IS NOT NULL) ORDER BY COALESCE(finished, created) DESC, id DESC"""), "sung": sung_songs(),
+            "plays": q("SELECT j.id, NULLIF(p.start, -1) AS start, p.n, p.t FROM plays p JOIN jobs j ON j.video_id=p.video_id AND j.status='done'")}
+
+
+@app.post("/api/plays")
+def add_play(body: ItemIn):
+    """노래를 들음 (화면이 30초 또는 곡의 절반을 들었을 때 한 번 알림) → 많이 들은 노래 · 최근 들은 노래"""
+    if body.start is not None and not 0 <= body.start < 10 ** 7:
+        raise HTTPException(400, "잘못된 위치입니다")
+    q("INSERT INTO plays VALUES(?,?,1,?) ON CONFLICT(video_id, start) DO UPDATE SET n=n+1, t=excluded.t", (job_row(body.jid)["video_id"], -1 if body.start is None else body.start, time.time()))
 
 
 @app.delete("/api/list_items/{iid}")
@@ -4799,16 +5054,16 @@ def del_item(iid: int):
 
 @app.get("/api/search")
 def search(word: str = "", limit: int = 30):
-    """통합 찾기의 '장면' 쪽: 챕터 · 책갈피 · 댓글 · 채팅에서 찾아 그 장면(영상 + 위치)으로 → {chapters, marks, comments, chat}. 제목 · 채널은 목록 API 가 찾음.
+    """통합 찾기의 '장면' 쪽: 챕터 · 책갈피 · 댓글 · 채팅에서 찾아 그 장면(영상 + 위치)으로, 게시글은 그 글로 → {chapters, marks, posts, comments, chat, speech}. 제목 · 채널은 목록 API 가 찾음.
     shortcut: 채팅 · 댓글은 저장해 둔 파일을 그때그때 훑음(6초까지) — 채팅이 아주 많아져 느려지면 색인을 만들어야 함"""
     w = word.strip()
     if len(w) < 2 or "\0" in w:  # NUL 문자는 프로그램에 넘길 수 없음 (예전엔 서버 오류)
-        return {"chapters": [], "marks": [], "comments": [], "chat": [], "speech": []}
+        return {"chapters": [], "marks": [], "posts": [], "comments": [], "chat": [], "speech": []}
     like, n = f"%{w}%", max(1, min(limit, 100))
     out = {"chapters": q("""SELECT j.id, j.title, json_extract(c.value, '$.t') AS pos, json_extract(c.value, '$.title') AS text FROM jobs j, json_each(j.meta, '$.chapters') c
                             WHERE j.status='done' AND json_extract(c.value, '$.title') LIKE ? LIMIT ?""", (like, n)),
            "marks": q("SELECT j.id, j.title, m.pos, m.note AS text FROM marks m JOIN jobs j ON j.video_id=m.video_id WHERE j.status='done' AND m.note LIKE ? LIMIT ?", (like, n)),
-           "comments": [], "chat": [], "speech": []}
+           "posts": post_hits("instr(lower(text || COALESCE(json_extract(data, '$.share.x'), '')), lower(?))", (w,), n), "comments": [], "chat": [], "speech": []}
     by = {re.sub(r"[^\w-]", "_", r["video_id"] or ""): r for r in q("SELECT id, video_id, title, started FROM jobs WHERE status='done'")}
     end = time.time() + 6
 
@@ -5058,6 +5313,7 @@ def merge_parts(jid: int):
             ahead = sum(keep[:rows.index(r)])
             q("UPDATE marks SET video_id=?, pos=pos+? WHERE video_id=?", (rows[0]["video_id"], ahead, r["video_id"]))
             q("UPDATE list_items SET video_id=?, start=start+?, stop=stop+? WHERE video_id=?", (rows[0]["video_id"], ahead, ahead, r["video_id"]))
+            q("UPDATE OR IGNORE plays SET video_id=?, start=start+? WHERE video_id=? AND start>=0", (rows[0]["video_id"], ahead, r["video_id"]))
             drop_extra(r["video_id"])
         for k in ("speech.jsonl", "speech.jsonl.part"):  # 받아쓴 것은 1번째 조각만의 것 → 지우고 합친 파일로 다시 받아씀
             if os.path.exists(extra(rows[0]["video_id"], k)):
@@ -5521,13 +5777,134 @@ def subs(platform: str | None = None):
     return rows
 
 
+class GroupIn(BaseModel):
+    name: str
+    subs: list[int] = []
+
+
+def group_row(body):
+    """화면에서 온 그룹 → (이름, 채널 주소들)"""
+    if not body.name.strip():
+        raise HTTPException(400, "이름을 적어 주세요")
+    urls = [r["url"] for r in q("SELECT url FROM subs WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name", (json.dumps(body.subs),))]
+    if not urls:
+        raise HTTPException(400, "채널을 하나 이상 골라 주세요")
+    return body.name.strip()[:80], json.dumps(urls, ensure_ascii=False)
+
+
+@app.get("/api/groups")
+def groups():
+    """구독 그룹 [{id, name, subs: 구독 번호들}]. 한 채널이 여러 그룹에 들어갈 수 있음"""
+    out = q("SELECT id, name, urls FROM sub_groups ORDER BY name COLLATE NOCASE, id")
+    ids = {r["url"]: r["id"] for r in q("SELECT id, url FROM subs")}
+    return [{"id": g["id"], "name": g["name"], "subs": [ids[u] for u in json.loads(g["urls"]) if u in ids]} for g in out]
+
+
+@app.post("/api/groups")
+def add_group(body: GroupIn):
+    return q("INSERT INTO sub_groups(name, urls) VALUES(?,?) RETURNING id, name", group_row(body))[0]
+
+
+@app.put("/api/groups/{gid}")
+def edit_group(gid: int, body: GroupIn):
+    was = q("SELECT urls FROM sub_groups WHERE id=?", (gid,))
+    if not was:
+        raise HTTPException(404)
+    name, urls = group_row(body)
+    have = {r["url"] for r in q("SELECT url FROM subs")}  # 지금 구독에 없는 채널은 화면에 안 보임 → 고칠 때 빠지지 않게 (다시 구독하면 그 자리로)
+    q("UPDATE sub_groups SET name=?, urls=? WHERE id=?", (name, json.dumps(json.loads(urls) + [u for u in json.loads(was[0]["urls"]) if u not in have], ensure_ascii=False), gid))
+
+
+@app.delete("/api/groups/{gid}")
+def del_group(gid: int):
+    """그룹만 지움 (구독 · 영상은 그대로)"""
+    q("DELETE FROM sub_groups WHERE id=?", (gid,))
+
+
+def post_chs(sub):
+    """'3,7' → 그 구독들의 게시글이 달린 채널 주소"""
+    ids = sub_ids(sub)
+    return [b for r in q(f"SELECT url FROM subs WHERE id IN ({','.join('?' * len(ids))})", ids) if (b := channel_base(r["url"]))] or [""]
+
+
+@app.get("/api/posts")
+def posts(sub: str, when: str = "", search: str = "", gone: bool = False, page: int = 1):
+    """스트리머 페이지의 게시글 (새것부터 30개씩) → {posts, total, all, gone, months: [[묶음, 개수]]}. when = '2026-10' · 해만 아는 옛 글은 '2025'"""
+    chs = post_chs(sub)
+    by = "ord" if len(chs) == 1 else "t"  # 차례(ord)는 채널마다 따로 → 여러 채널을 모아 볼 때는 올린 때로
+    ym = "strftime(CASE prec WHEN 2 THEN '%Y' ELSE '%Y-%m' END, t, 'unixepoch', 'localtime')"
+    base, args = f"FROM posts WHERE ch IN ({','.join('?' * len(chs))})", list(chs)
+    months = [[r["m"], r["n"]] for r in q(f"SELECT {ym} m, COUNT(*) n {base} GROUP BY m ORDER BY MAX({by}) DESC", args)]
+    n_gone = q(f"SELECT COUNT(*) n {base} AND gone IS NOT NULL", args)[0]["n"]
+    if when:
+        base, args = base + f" AND {ym}=?", args + [when]
+    if search.strip():
+        base, args = base + " AND instr(lower(text || COALESCE(json_extract(data, '$.share.x'), '')), lower(?))", args + [search.strip()]
+    if gone:
+        base += " AND gone IS NOT NULL"
+    who = {channel_base(r["url"]): r["name"] for r in q("SELECT url, name FROM subs")} if len(chs) > 1 else {}  # 모아 볼 때만 누구 글인지
+    rows = q(f"SELECT id, ch, t, prec, text, data, gone {base} ORDER BY {by} DESC, ord DESC LIMIT 30 OFFSET ?", args + [(max(page, 1) - 1) * 30])
+    for r in rows:
+        d = json.loads(r.pop("data"))
+        r["who"] = who.get(r.pop("ch"))
+        r |= {k: d[k] for k in ("poll", "video", "share", "member", "edits") if d.get(k)}
+        r["imgs"] = [bool(f) for f in ((d.get("files") or []) + [None] * len(d.get("imgs") or []))[:len(d.get("imgs") or [])]]
+        if r.get("video"):
+            j = q("SELECT id, title, json_extract(meta, '$.duration') duration FROM jobs WHERE video_id=? AND status='done'", (r["video"]["id"],))
+            r["video"] |= {"jid": j[0]["id"], "title": j[0]["title"], "duration": j[0]["duration"]} if j else {}
+    return {"posts": rows, "total": q(f"SELECT COUNT(*) n {base}", args)[0]["n"], "all": sum(n for _, n in months), "gone": n_gone, "months": months}
+
+
+def post_hits(where, args, n):
+    """여러 채널의 게시글에서 고르기 (홈의 새 게시글 · 통합 찾기) → [{id, t, prec, text, who, sub: 그 사람의 구독 번호들, pic}] 새것부터. 지금 구독한 채널만"""
+    by = {}
+    for s in q("SELECT id, url, name FROM subs ORDER BY name"):
+        by.setdefault(channel_base(s["url"]), s)
+    rows = q(f"SELECT id, ch, t, prec, substr(text, 1, 300) AS text, json_extract(data, '$.files[0]') AS pic FROM posts WHERE ch IN (SELECT value FROM json_each(?)) AND {where} ORDER BY t DESC, ord DESC LIMIT ?",
+             (json.dumps([u for u in by if u]), *args, n))
+    for r in rows:
+        s = by[r.pop("ch")]
+        r |= {"who": s["name"], "pic": bool(r["pic"]), "sub": ",".join(str(x["id"]) for x in q("SELECT id FROM subs WHERE name=? ORDER BY name, id", (s["name"],)))}
+    return rows
+
+
+@app.get("/api/posts/new")
+def new_posts():
+    """홈의 '새 게시글': 이레 안에 올라온 글 4개까지. 날까지 아는 글만 (켤 때 한꺼번에 들어온 옛 글은 새 글이 아님)"""
+    return post_hits("prec=0 AND t>?", (time.time() - 7 * 86400,), 4)
+
+
+@app.get("/api/posts/{pid}/img/{n}")
+def post_img(pid: str, n: int, small: bool = False):
+    """게시글 사진. small = 화면용으로 줄인 것 (원본은 한 장에 10MB 가 넘기도 해 휴대폰이 버거움) — 처음 볼 때 만들어 설정 폴더에 둠. 지워도 다시 만듦"""
+    r = q("SELECT json_extract(data, '$.files') f FROM posts WHERE id=?", (pid,))
+    files = json.loads(r[0]["f"] or "[]") if r else []
+    if not (1 <= n <= len(files)) or not files[n - 1] or not os.path.isfile(files[n - 1]):
+        raise HTTPException(404, "게시글 사진 없음")
+    p = files[n - 1]
+    if small and not p.endswith(".gif"):  # 움직이는 그림은 그대로
+        out = os.path.join(CONFIG, "post-small", f"{pid}-{n}.jpg")
+        if not os.path.isfile(out) or os.path.getmtime(out) < os.path.getmtime(p):
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            tmp = f"{out}.{threading.get_ident()}.jpg"
+            try:
+                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", p, "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", tmp], timeout=60, capture_output=True)
+                if os.path.isfile(tmp) and os.path.getsize(tmp):
+                    os.replace(tmp, out)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        p = out if os.path.isfile(out) else p
+    return FileResponse(p, headers={"Cache-Control": "private, max-age=86400", "Content-Security-Policy": "sandbox"})
+
+
 @app.get("/api/tabs")
 def tabs(sub: str):
     """스트리머 페이지: 탭마다 영상 수 {videos, shorts, streams, music, gone} + 길이 합(secs) · 가장 오래된 날(since) — 받아 둔 것만.
     (구독 목록에 실으면 구독 화면이 5초마다 모든 영상 정보를 풀어 읽게 됨)"""
     ids = sub_ids(sub)
     keys = ("videos", "shorts", "streams", "music", "gone")
-    return q(f"SELECT {', '.join(f'COALESCE(SUM({VIEWS[k]}), 0) AS {k}' for k in keys)}, "
+    chs = post_chs(sub)
+    return {"posts": q(f"SELECT COUNT(*) n FROM posts WHERE ch IN ({','.join('?' * len(chs))})", chs)[0]["n"]} | q(f"SELECT {', '.join(f'COALESCE(SUM({VIEWS[k]}), 0) AS {k}' for k in keys)}, "
              f"COALESCE(SUM(json_extract(meta, '$.duration')), 0) AS secs, MIN({DAY}) AS since FROM jobs "
              f"WHERE status='done' AND sub_id IN ({','.join('?' * len(ids))})", ids)[0]
 
@@ -5619,7 +5996,7 @@ def update_sub(sid: int, body: Opts):  # 이후 다운로드부터 적용 (대�
 
 @app.post("/api/subs/{sid}/check")
 def check_now(sid: int):
-    q("UPDATE subs SET music_at=0 WHERE id=?", (sid,))  # 발표곡도 지금 다시 찾음 (따로 도는 스레드를 깨움)
+    q("UPDATE subs SET music_at=0, posts_at=0 WHERE id=?", (sid,))  # 게시글도 · 발표곡도 지금 다시 찾음 (따로 도는 스레드를 깨움)
     MUSIC_WAKE.set()
     q("UPDATE subs SET last_checked=1 WHERE id=? AND last_checked > 0", (sid,))  # 1 = 바로 확인할 차례 (0 = 새 구독 첫 확인 — 지운 영상도 받음)
     WAKE.set()
@@ -6299,7 +6676,8 @@ def summary():
 def backup():
     """설정·구독 목록을 파일로 (로그인 정보는 비밀번호와 같아서 넣지 않음, 받은 영상 목록도 제외)"""
     data = {"app": "chitube", "version": APP_VERSION, "settings": settings(),
-            "subs": q(f"SELECT {','.join(SUB_COLS)} FROM subs ORDER BY id")}
+            "subs": q(f"SELECT {','.join(SUB_COLS)} FROM subs ORDER BY id"),
+            "groups": [{"name": g["name"], "urls": json.loads(g["urls"])} for g in q("SELECT name, urls FROM sub_groups ORDER BY id")]}
     return Response(json.dumps(data, ensure_ascii=False, indent=1), media_type="application/json",
                     headers={"Content-Disposition": f"attachment; filename=chitube-backup-{time.strftime('%Y%m%d')}.json"})
 
@@ -6325,7 +6703,7 @@ def restore_sub(sub):
 
 @app.post("/api/restore")
 def restore(body: dict):
-    """백업 파일 불러오기: 설정은 덮어쓰고(잘못된 값은 건너뜀), 구독은 없는 채널만 추가"""
+    """백업 파일 불러오기: 설정은 덮어쓰고(잘못된 값은 건너뜀), 구독 · 그룹은 없는 것만 추가"""
     if body.get("app") not in ("chitube", "docker_youtube"):  # docker_youtube = 예전 이름일 때의 백업
         raise HTTPException(400, "이 프로그램의 백업 파일이 아닙니다")
     raw = body.get("settings")
@@ -6337,6 +6715,10 @@ def restore(body: dict):
     for sub in body.get("subs") if isinstance(body.get("subs"), list) else []:
         if row := restore_sub(sub):
             added += len(q(f"INSERT OR IGNORE INTO subs({','.join(SUB_COLS)}) VALUES({','.join('?' * len(SUB_COLS))}) RETURNING id", row))
+    for g in body.get("groups") if isinstance(body.get("groups"), list) else []:  # 이름이 같은 그룹이 이미 있으면 그대로 둠
+        if isinstance(g, dict) and isinstance(n := g.get("name"), str) and n.strip() and isinstance(g.get("urls"), list):
+            if urls := [u for u in g["urls"] if isinstance(u, str)]:
+                q("INSERT INTO sub_groups(name, urls) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM sub_groups WHERE name=?1)", (n.strip()[:80], json.dumps(urls, ensure_ascii=False)))
     log(f"백업 불러옴: 설정 {len(sets)}개, 구독 {added}개 추가")
     link_subs()
     return {"settings": len(sets), "subs": added}

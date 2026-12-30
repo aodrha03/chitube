@@ -1200,6 +1200,13 @@ assert len(main.list_detail(l1["id"])["items"]) == 1
 clip = main.job_clip(c1, 5, 12)
 assert abs(main.probe_duration(clip.path) - 7) < 2.5 and os.path.getsize(cf) > 0 and fails(lambda: main.job_clip(c1, 5, 5), "구간") and fails(lambda: main.job_clip(c1, 0, 4000), "한 시간") and fails(lambda: main.job_clip(c1, 3000, 3010), "길이") and os.path.basename(os.path.dirname(clip.path)).startswith("clip-")
 shutil.rmtree(os.path.dirname(clip.path))
+# 유튜브 소리(Opus)는 카톡 · 아이폰에서 안 남 → 자른 구간은 AAC 로, 화면은 그대로, 소리가 끝까지
+subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=320x180:r=30:d=40", "-f", "lavfi", "-i", "sine=1000:d=40", "-c:v", "libx264", "-g", "150", "-keyint_min", "150", "-c:a", "libopus", cf + ".opus.mp4"], check=True)
+_done = main.done_file; main.done_file = lambda jid: cf + ".opus.mp4"
+clip = main.job_clip(c1, 8, 18); main.done_file = _done
+_st = {x["codec_type"]: x for x in json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,duration", "-of", "json", clip.path], capture_output=True, text=True).stdout)["streams"]}
+assert _st["audio"]["codec_name"] == "aac" and _st["video"]["codec_name"] == "h264" and abs(float(_st["audio"]["duration"]) - float(_st["video"]["duration"])) < .3 and os.listdir(os.path.dirname(clip.path)) == ["clip.mp4"], _st
+shutil.rmtree(os.path.dirname(clip.path)); os.remove(cf + ".opus.mp4")
 # 통합 찾기: 챕터 · 책갈피 · 댓글 · 채팅 → 영상과 위치
 open(main.extra("collect0001", "chat.jsonl"), "w", encoding="utf-8").write('{"o": 700.5, "a": "눈사람", "m": "신청곡 받아요?"}\n{"o": 800, "a": "겨울밤", "m": "ㅋㅋ"}\n')
 real_run2 = main.subprocess.run
@@ -1214,7 +1221,7 @@ assert sp.get("partial") and [(x["id"], x["pos"]) for x in sp["chat"]] == [(c1, 
 sr = main.search("신청곡")
 assert "partial" not in sr
 assert [(x["id"], x["pos"]) for x in sr["chapters"]] == [(c1, 600)] and [(x["id"], x["pos"], x["text"]) for x in sr["chat"]] == [(c1, 700.5, "눈사람: 신청곡 받아요?")], sr
-assert [x["text"] for x in main.search("앵콜")["marks"]] == ["앵콜 시작"] and main.search("메들리")["comments"][0]["id"] == c1 and main.search("x") == {"chapters": [], "marks": [], "comments": [], "chat": [], "speech": []} and main.search("앵\0콜") == main.search("x")
+assert [x["text"] for x in main.search("앵콜")["marks"]] == ["앵콜 시작"] and main.search("메들리")["comments"][0]["id"] == c1 and main.search("x") == {"chapters": [], "marks": [], "posts": [], "comments": [], "chat": [], "speech": []} and main.search("앵\0콜") == main.search("x")
 # 영상을 목록에서 지우면 책갈피 · 담아 둔 것도 같이
 main.delete_job(c1)
 assert not main.q("SELECT 1 FROM marks") and not main.q("SELECT 1 FROM list_items WHERE video_id='collect0001'") and main.list_detail(s1["id"])["items"][0]["id"] == c2
@@ -1975,6 +1982,63 @@ assert main.q("SELECT COUNT(*) n FROM jobs")[0]["n"] == 0 and not main.events()
 assert main.backup_db(force=True)
 main.DB, main.BACKUP_DIR, main.OUT, main.EVENTS = keep_env
 
+# 게시글 (2.5.0): 읽기 · 날짜 어림 · 차례 · 고친 글 · 원본 사라짐 · 사진 · 화면에 주는 것
+import datetime, io, types
+now_ = datetime.datetime(2026, 12, 30, 12).timestamp()
+assert [main.post_when(x, now_)[1] for x in ("3시간 전", "2 days ago", "3주 전", "2개월 전(수정됨)", "1 year ago (edited)", "")] == [0, 0, 1, 1, 2, 0]
+assert time.strftime("%Y-%m", time.localtime(main.post_when("2 months ago", now_)[0])) == "2026-10" and time.strftime("%Y", time.localtime(main.post_when("13개월 전", now_)[0])) == "2025"
+pth = lambda i, ago="1일 전", att=None, **k: {"backstagePostThreadRenderer": {"post": {"backstagePostRenderer": {"postId": f"Ugkxtest{i:04d}", "publishedTimeText": {"runs": [{"text": ago}]},
+      "contentText": {"runs": [{"text": f"글 {i} "}, {"text": "https://exam…", "navigationEndpoint": {"urlEndpoint": {"url": "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.com%2Fa"}}}]}, **({"backstageAttachment": att} if att else {}), **k}}}}
+pim = lambda u: {"backstageImageRenderer": {"image": {"thumbnails": [{"url": u + "=s288-c-fcrop64=1,0-rw"}, {"url": u + "=s1024-c-fcrop64=1,00000000ffffffff-rw-nd-v1"}]}}}
+one = {"contents": [{"x": [pth(3, att={"postMultiImageRenderer": {"images": [pim("https://yt3.ggpht.com/a"), pim("https://yt3.ggpht.com/b"), pim("https://evil.example/c")]}}),
+       pth(2, att={"pollRenderer": {"choices": [{"text": {"runs": [{"text": "바다"}]}, "votePercentage": {"simpleText": "60%"}}], "totalVotes": {"simpleText": "10명 투표"}}}), pth(1), {"continuationItemRenderer": {"n": 1}}]}]}
+rows_, more_ = main.post_page(one, now_)
+assert more_ == {"n": 1} and [p["id"][-1] for p in rows_] == ["3", "2", "1"] and rows_[0]["text"] == "글 3 https://example.com/a" and rows_[0]["data"]["imgs"] == ["https://yt3.ggpht.com/a=s0", "https://yt3.ggpht.com/b=s0"], rows_
+assert rows_[1]["data"]["poll"] == {"n": "10명 투표", "c": [["바다", "60%"]]} and main.post_page({"contents": []}, now_) == ([], None)
+sid_ = main.q("INSERT INTO subs(url,name,kinds) VALUES('https://www.youtube.com/@posttest','글 쓰는 사람','posts') RETURNING id")[0]["id"]
+sub_ = lambda: main.q("SELECT * FROM subs WHERE id=?", (sid_,))[0]
+assert main.sub_urls(sub_()) == []  # 게시글은 영상 탭이 아님
+mk = lambda *n: [main.parse_post(pth(i)["backstagePostThreadRenderer"], now_) for i in n]
+keep_p, keep_open, keep_sleep = main.post_pages, main.urllib.request.urlopen, main.time.sleep
+main.time.sleep = lambda x: None
+class Img(io.BytesIO):
+    headers = types.SimpleNamespace(get_content_type=lambda: "image/png")
+main.urllib.request.urlopen = lambda rq, timeout=0: Img(b"png")
+main.post_pages = lambda ch, s_: iter([(rows_, False), (mk(0), True)])
+main.posts_check(sub_(), main.settings())
+got_ = lambda **k: main.posts(str(sid_), **k)
+assert [p["id"][-1] for p in got_()["posts"]] == ["3", "2", "1", "0"] and sub_()["posts_all"] == 1 and main.tabs(str(sid_))["posts"] == 4
+assert got_()["posts"][0]["imgs"] == [True, True] and main.post_img("Ugkxtest0003", 1).path.endswith("[Ugkxtest0003]-1.png") and os.path.basename(os.path.dirname(main.post_img("Ugkxtest0003", 2).path)) == "게시글"
+ff("-f", "lavfi", "-i", "color=red:s=3000x2000", "-frames:v", "1", main.post_img("Ugkxtest0003", 2).path)
+sm_ = main.post_img("Ugkxtest0003", 2, small=True).path
+assert sm_.endswith("0003-2.jpg") and main.probe_info(sm_)["streams"][0][2:4] == (1280, 854) and main.post_img("Ugkxtest0003", 1, small=True).path == main.post_img("Ugkxtest0003", 1).path, main.probe_info(sm_)  # 줄이지 못하면 원본
+os.remove(main.post_img("Ugkxtest0003", 1).path)  # 지워진 사진은 다음 확인 때 다시 받음
+new_ = mk(5, 4, 3, 1)
+new_[2]["text"] = "고친 글"
+main.post_pages = lambda ch, s_: iter([(new_, False), (1 / 0, True)] if False else [(new_, False)])
+main.posts_check(sub_(), main.settings())
+r_ = got_()
+assert [p["id"][-1] for p in r_["posts"]] == ["5", "4", "3", "2", "1", "0"] and [p["id"][-1] for p in r_["posts"] if p["gone"]] == ["2"] and r_["gone"] == 1, r_  # 읽은 범위 밖(0)은 사라진 게 아님
+assert r_["posts"][2]["text"] == "고친 글" and r_["posts"][2]["edits"][0]["x"].startswith("글 3") and r_["posts"][2]["imgs"] == [True, True]
+assert [p["id"][-1] for p in got_(gone=True)["posts"]] == ["2"] and got_(search="고친")["total"] == 1 and got_(when=r_["months"][0][0])["total"] == r_["months"][0][1]
+def broken(ch, s_):
+    yield mk(6, 5), False
+    raise OSError("끊김")
+main.post_pages = broken  # 읽다 끊겨도 읽은 데까지는 담고, 확인한 때를 적어 바로 되풀이하지 않음
+main.q("UPDATE subs SET posts_at=0, posts_all=0 WHERE id=?", (sid_,))
+assert main.posts_due() == 1 and main.posts_due() == 0 and got_()["posts"][0]["id"][-1] == "6" and got_()["gone"] == 1
+main.post_pages = lambda ch, s_: iter([([], True)])  # 갑자기 하나도 안 보임 → 사라졌다고 하지 않음
+main.posts_check(sub_(), main.settings())
+assert got_()["gone"] == 1
+try:
+    main.post_img("없는글", 1)
+    raise SystemExit("없는 사진이 404 가 아님")
+except main.HTTPException as e:
+    assert e.status_code == 404
+main.post_pages, main.urllib.request.urlopen, main.time.sleep = keep_p, keep_open, keep_sleep
+main.q("DELETE FROM subs WHERE id=?", (sid_,))
+main.q("DELETE FROM posts")
+
 # 채팅 · 댓글 · 받아쓰기도 받는 폴더에 사본: 설정 폴더가 통째로 없어져도 켤 때 되살림 (2.4.1)
 keep_env = (main.EXTRA, main.OUT, main.EVENTS)
 main.EXTRA, main.OUT, main.EVENTS = tempfile.mkdtemp(), tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "events.jsonl")
@@ -2224,6 +2288,65 @@ o4 = [i["item"] for i in its()]
 main.edit_list(lid, main.ListEdit(name="새 이름", order=o4[::-1], remove=[o4[1]]))
 assert [i["title"] for i in its()] == ["플리 곡 2", "플리 곡 0"] and main.list_detail(lid)["name"] == "새 이름" and R("plsong00001")
 main.q("DELETE FROM jobs WHERE video_id LIKE 'plsong%'")
+# 게시글을 읽다 끊김: 아는 글까지 못 이어 읽었으면 담지 않음 → 다음 확인에 빠짐없이 · 순서대로 · '사라짐' 없이
+main.q("INSERT INTO subs(id,url,name,posts_all) VALUES(984,'https://www.youtube.com/@gapdemo','틈',1)")
+P9 = lambda i: {"id": f"gap{i:03}", "t": i, "prec": 0, "text": str(i), "data": {}}
+gch, real_pp, real_pi, cut = main.channel_base("https://www.youtube.com/@gapdemo"), main.post_pages, main.post_images, [True]
+main.save_posts(gch, [P9(i) for i in range(9, -1, -1)], True)
+def fake_pp(b, s):
+    for a in (39, 29, 19, 9):
+        if cut[0] and a < 39:
+            raise OSError("끊김")
+        yield [P9(i) for i in range(a, a - 10, -1)], a == 9
+main.post_pages, main.post_images = fake_pp, lambda s: 0
+sub9 = lambda: main.q("SELECT * FROM subs WHERE id=984")[0]
+assert fails(lambda: main.posts_check(sub9(), main.settings()), "끊김") and main.q("SELECT COUNT(*) n FROM posts WHERE ch=?", (gch,))[0]["n"] == 10
+cut[0] = False
+main.posts_check(sub9(), main.settings())
+gr = main.q("SELECT id, gone FROM posts WHERE ch=? ORDER BY ord DESC", (gch,))
+assert [x["id"] for x in gr] == [f"gap{i:03}" for i in range(39, -1, -1)] and not any(x["gone"] for x in gr), gr
+# 같은 채널을 다른 꼴의 주소로 다시 구독해도 저장해 둔 글이 보임 · 게시글 탭 주소로도 채널을 알아봄
+main.save_posts("https://www.youtube.com/channel/UCgapdemo", [P9(i) for i in range(39, -1, -1)], True)
+assert main.q("SELECT COUNT(*) n FROM posts WHERE ch LIKE '%UCgapdemo'")[0]["n"] == 40 and main.channel_base("https://www.youtube.com/@gapdemo/posts") == gch
+main.post_pages, main.post_images = real_pp, real_pi
+main.q("DELETE FROM posts WHERE id LIKE 'gap%'"); main.q("DELETE FROM subs WHERE id=984")
+# 구독 그룹: 여러 채널을 모아 봄 · 구독을 지워도 그룹은 남고, 다시 구독하면 그 자리로 · 백업에도
+for i, n in ((985, "가"), (986, "나"), (987, "다")):
+    main.q("INSERT INTO subs(id,url,name) VALUES(?,?,?)", (i, f"https://www.youtube.com/@group{i}", n))
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,kind,meta,sub_id) VALUES(?,?,?,'{}','done','videos','{}',?)", (f"grp{i:08}", "u", n, i))
+    main.q("INSERT INTO posts(id,ch,ord,t,prec,text,data,seen) VALUES(?,?,?,?,0,?,'{}',1)", (f"gp{i}", main.channel_base(f"https://www.youtube.com/@group{i}"), 990 - i, i, n))
+# 새 게시글(홈) · 통합 찾기: 날까지 아는 이레 안의 글만 새 글, 찾기는 모든 글에서
+assert main.new_posts() == []
+main.q("UPDATE posts SET t=?, text='새 우산 소식', data=? WHERE id='gp985'", (time.time() - 86400, json.dumps({"files": ["/x.jpg"]})))
+main.q("UPDATE posts SET t=?, prec=1 WHERE id='gp986'", (time.time() - 86400,))
+assert [(x["id"], x["who"], x["sub"], x["pic"]) for x in main.new_posts()] == [("gp985", "가", "985", True)]
+assert [x["id"] for x in main.search("우산")["posts"]] == ["gp985"] and main.search("없는말이다")["posts"] == [] and main.search("%_")["posts"] == [] and main.search("우")["posts"] == []
+main.q("UPDATE posts SET t=985, text='가', data='{}' WHERE id='gp985'"); main.q("UPDATE posts SET t=986, prec=0 WHERE id='gp986'")
+# 들은 노래: 같은 곡은 횟수만 늘고, 방송 속 곡은 시작한 곳마다 따로
+gj = R("grp00000985")["id"]
+for st in (None, None, 12.5):
+    main.add_play(main.ItemIn(jid=gj, start=st))
+assert sorted((x["start"] or 0, x["n"]) for x in main.songs()["plays"] if x["id"] == gj) == [(0, 2), (12.5, 1)] and fails(lambda: main.add_play(main.ItemIn(jid=gj, start=-3)), "위치")
+main.drop_extra("grp00000985")
+assert not main.songs()["plays"]
+gid = main.add_group(main.GroupIn(name=" 친구들 ", subs=[986, 985]))["id"]
+G = lambda: next(g for g in main.groups() if g["id"] == gid)
+assert G() == {"id": gid, "name": "친구들", "subs": [985, 986]} and main.sub_ids(f"g{gid}") == [985, 986] and main.sub_ids("g99999") == [-1]
+assert main.tabs(f"g{gid}")["videos"] == 2 and {j["title"] for j in main.jobs(sub=f"g{gid}")["jobs"]} == {"가", "나"}
+assert [(x["id"], x["who"]) for x in main.posts(f"g{gid}")["posts"]] == [("gp986", "나"), ("gp985", "가")] and main.posts("985")["posts"][0]["who"] is None
+main.edit_group(gid, main.GroupIn(name="둘", subs=[986, 987]))
+assert G()["subs"] == [986, 987] and fails(lambda: main.add_group(main.GroupIn(name=" ", subs=[985])), "이름") and fails(lambda: main.add_group(main.GroupIn(name="빈", subs=[1234567])), "채널")
+bk = json.loads(main.backup().body)
+main.delete_sub(987)
+assert G()["subs"] == [986]
+main.edit_group(gid, main.GroupIn(name="둘", subs=[986]))  # 구독을 지운 채널은 이름을 고쳐도 그룹에 남음
+main.q("INSERT INTO subs(id,url,name) VALUES(988,'https://www.youtube.com/@group987','다')")
+assert G()["subs"] == [986, 988]
+main.del_group(gid)
+assert not main.groups() and main.q("SELECT 1 FROM subs WHERE id=986")
+main.restore({"app": "chitube", "groups": bk["groups"] + [{"name": 3}, "x", {"name": "빈", "urls": [1]}]}); main.restore({"app": "chitube", "groups": bk["groups"]})
+assert [(g["name"], g["subs"]) for g in main.groups()] == [("둘", [986, 988])]
+main.q("DELETE FROM sub_groups"); main.q("DELETE FROM subs WHERE id BETWEEN 985 AND 988"); main.q("DELETE FROM jobs WHERE video_id LIKE 'grp%'"); main.q("DELETE FROM posts WHERE id LIKE 'gp9%'")
 # 도커 로그: 주소의 비밀 값은 남기지 않음 (유튜브 영상 · 재생목록 번호만)
 import io, contextlib
 with contextlib.redirect_stdout(io.StringIO()) as so:

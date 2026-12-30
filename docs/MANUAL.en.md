@@ -165,6 +165,12 @@ Paste a channel (or playlist) address and press **Subscribe**, then choose in th
 | Title words · minimum length | Only when the title contains / skip when it contains (comma-separated), skip if shorter than N minutes |
 | What to download | **Only videos uploaded after subscribing** (default): videos already there are not downloaded / **Everything already uploaded too**: newest first, with gaps filled by the daily audit (YouTube spread over days by the daily limit). Live streams are recorded either way |
 
+With **Posts** on, the channel's posts (text, photos, polls, attached videos) are saved, including old ones, and checked twice a day. Read them in the **Posts** tab of the streamer page. Photos are in the `게시글` folder inside the channel folder. YouTube does not give exact dates, so old posts show e.g. "around 2025". Comments and Chzzk posts are not saved.
+
+Posts from the last seven days also show under **New posts** on Home, and the search box finds posts too.
+
+**Groups**: choose **New group** at the top of the Subscribe page, give it a name and pick channels to see their videos, live streams, songs, posts and calendar in one place. A channel can be in several groups, and deleting a group keeps the subscriptions and videos.
+
 With **Songs** on, all of that artist's songs are downloaded and kept **in both the channel folder and the songs folder (default `Music/<artist>/`)**. They are found in three places:
 
 1. the channel's "Releases" tab — officially released singles and albums
@@ -211,10 +217,14 @@ The **Songs** menu holds only your downloaded songs. Tap one and a **player bar*
 
 | To do this | Do this |
 | --- | --- |
+| Start right away | **Play** on the large song at the top, or **Shuffle all songs** |
 | Collect only the songs you want | **New playlist** → type a name, tick songs → **Create**. The **+** next to a song works too |
 | Change a playlist | Open it → **Edit** → drag the handle to reorder, **×** to remove, change the name → **Done**. Song files are never deleted |
 | Watch while listening | Tap the player bar to open it, and choose **video / audio only** at the top right (remembered). Use audio only to listen with the phone screen off |
 | Choose what comes next | **···** next to a song → **Play next** |
+| Songs you play most | They gather in the **Most played** and **Recently played** playlists (one play = 30 seconds or half the song) |
+| Hear one artist | Pick them in the **Artists** row. **Add to playlist** adds all their songs, and the list on the right sets the order (recently added, upload date, title) |
+| Change repeat | The repeat button in the player bar: all, one, off (on phones, in the opened player) |
 | Songs sung on stream | The **Sung on stream** playlist lists each song on its own line: only videos whose title looks like a singing stream and whose saved comments hold a song timeline. Add missing ones from the song list on the watch page with **Add to list** |
 
 Keyboard: Space = play / pause, ← → = 5 seconds in the opened player, Esc = collapse.

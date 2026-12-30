@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.4.1-ff0033" alt="v2.4.1"></a>
+  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.5.0-ff0033" alt="v2.5.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -119,7 +119,9 @@ YouTube/Channel/Season 2026/Channel - s2026e101801 - 2026-10-18 - Title [videoID
 - Search, 5 sort orders, retry all failed videos at once
 - The queue tells you **why it is waiting and how long**; **Hold** stops new downloads for a while
 - **Statistics** — count and size by day and by channel; **Summary** — what happened yesterday and today, and what was fixed automatically
-- **Songs menu** — only your songs, with **playlists** made from the ones you pick; watch the video or listen to audio only while using other pages
+- **Songs menu** — only your songs, by artist, with **playlists** made from the ones you pick; watch the video or listen to audio only while using other pages
+- **Subscription groups** — gather several channels and see their videos, live streams, songs, posts and calendar in one place
+- **Saved posts** — text, photos and polls from the YouTube channels you subscribe to, kept even if the original is deleted
 - **Songs in both places** — a subscribed artist's releases and song videos go to the channel folder and `Music/`, collaborations to `Music/`
 - **Videos downloaded by others** — put them in the folders and they are recognised and linked, not downloaded again
 - Optional **YouTube top comments**, and **Find duplicates** (you choose what to delete)
