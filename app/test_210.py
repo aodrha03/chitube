@@ -302,7 +302,7 @@ open(broken, "wb").write(b"not a video")
 os.utime(broken, (old, old))
 before = main.done_today()
 res = main.scan_library()
-assert (res["added"], res["revived"], res["relinked"]) == (3, 1, 0), res
+assert (res["added"], res["revived"], res["relinked"]) == (4, 1, 0), res  # 2.4.0: 치튜브가 지은 이름이 아닌 '날짜 없음'도 채널 폴더 안이라 넣음
 j = row("abcdefghijk")
 m = json.loads(j["meta"])
 assert (j["status"], j["title"], j["filepath"], j["url"], j["kind"], j["live"]) == ("done", "nfo 제목", yt, "https://www.youtube.com/watch?v=abcdefghijk", "videos", 0), j
@@ -679,9 +679,11 @@ main.q("INSERT INTO subs(id, url, name, kinds) VALUES(302, 'https://www.youtube.
 vids = [{"id": "songvideo01", "url": "u1", "title": "【cover】 어떤 곡", "duration": 200}, {"id": "talkvideo01", "url": "u2", "title": "오늘의 잡담", "duration": 200}]
 assert main.add_entries([dict(v) for v in vids], "videos", 301) == 2 and main.add_entries([dict(vids[0]) | {"id": "songvideo02"}], "videos", 302) == 1
 kind = lambda vid: main.q("SELECT kind FROM jobs WHERE video_id=?", (vid,))[0]["kind"]
-assert (kind("songvideo01"), kind("talkvideo01"), kind("songvideo02")) == ("music", "videos", "videos")
+assert (kind("songvideo01"), kind("talkvideo01"), kind("songvideo02")) == ("videos", "videos", "videos")
+songcol = lambda vid: main.q("SELECT song FROM jobs WHERE video_id=?", (vid,))[0]["song"]
+assert (songcol("songvideo01"), songcol("talkvideo01"), songcol("songvideo02")) == ("", None, None)  # 2.4.0: 노래는 채널 폴더에 + 노래 폴더에 하나 더
 js = lambda vid: main.job_settings(main.q("SELECT * FROM jobs WHERE video_id=?", (vid,))[0])["folder"]
-assert js("songvideo01") == "Music" and js("talkvideo01") == "가수 폴더"
+assert js("songvideo01") == "가수 폴더" and js("talkvideo01") == "가수 폴더"
 with main.yt_dlp.YoutubeDL({"outtmpl": {"default": main.outtmpl("", False, True)}, "quiet": True}) as y:  # 노래 파일 이름: 가수/날짜 - 곡 [ID]
     mname = y.prepare_filename({"id": "abcdefghijk", "ext": "mp4", "upload_date": "20261201", "fname_channel": "가수", "fname_title": "곡"})
 assert mname == "가수/2026-12-01 - 곡 [abcdefghijk].mp4" and main.LIB_RE.search(os.path.basename(mname))
@@ -713,10 +715,10 @@ class MusicDL:
 real_dl, real_sleep, main.yt_dlp.YoutubeDL, main.time.sleep = main.yt_dlp.YoutubeDL, main.time.sleep, MusicDL, lambda x: None
 s301 = main.q("SELECT * FROM subs WHERE id=301")[0]
 assert main.music_check(s301, main.settings()) == 5, [r["video_id"] for r in main.q("SELECT video_id FROM jobs WHERE kind='music'")]
-got = {r["video_id"]: json.loads(r["opts"]) for r in main.q("SELECT video_id, opts FROM jobs WHERE kind='music' AND sub_id=301")}
+got = {r["video_id"]: json.loads(r["opts"]) for r in main.q("SELECT video_id, opts FROM jobs WHERE (kind='music' OR song IS NOT NULL) AND sub_id=301")}
 assert set(got) == {"songvideo01", "single00001", "albumtrack1", "albumtrack2", "collab00001", "friendsong1"}, set(got)
 assert got["collab00001"] == {"check_music": 1} and got["albumtrack1"] == {} and main.q("SELECT 1 FROM seen WHERE key='album:OLAKalbum1'")
-assert yb + "/videos" in asked and main.q("SELECT 1 FROM seen WHERE key='songs:301'")  # 처음 한 번은 채널의 영상 전체에서 옛 노래까지 (2.3.2)
+assert yb + "/videos" in asked and main.q("SELECT 1 FROM seen WHERE key='songs2:301'")  # 처음 한 번은 채널의 영상 전체에서 옛 노래까지 (2.3.2)
 asked.clear()
 assert main.music_check(s301, main.settings()) == 0 and yb + "/videos" not in asked and not any("list=OLAKalbum1" in u for u in asked)  # 본 앨범은 다시 펼치지 않음
 s303 = {"id": 303, "url": "https://www.youtube.com/@only", "name": "노래만", "kinds": "music"}
@@ -1865,7 +1867,7 @@ main.q("INSERT INTO jobs(video_id,url,title,opts,status,error,filepath,meta) VAL
 # 읽는 사이(이번 읽기를 시작한 뒤) 구독 확인이 대기에 넣은 영상도 그 파일로 완료 (예전엔 지나쳐서, 다 읽은 뒤 있는 영상을 또 받으러 갔음)
 real_fm = main.file_meta
 def late(p_, m, near):
-    main.q("INSERT OR IGNORE INTO jobs(video_id,url,title,opts,status) VALUES(?,?,'읽는 사이 대기에 들어온 영상','{}','queued')", (m.group(5), "https://www.youtube.com/watch?v=" + m.group(5)))
+    main.q("INSERT OR IGNORE INTO jobs(video_id,url,title,opts,status) VALUES(?,?,'읽는 사이 대기에 들어온 영상','{}','queued')", (m[4], "https://www.youtube.com/watch?v=" + m[4]))
     return real_fm(p_, m, near)
 main.file_meta = late
 main.scan_library()
@@ -2114,6 +2116,99 @@ real_dl, real_sleep, main.yt_dlp.YoutubeDL, main.time.sleep = main.yt_dlp.Youtub
 assert main.music_check(main.q("SELECT * FROM subs WHERE id=970")[0], main.settings()) == 30
 main.yt_dlp.YoutubeDL, main.time.sleep = real_dl, real_sleep
 main.update_sub(970, main.Opts(kinds="videos,music"))
-assert main.q("SELECT COUNT(*) n FROM jobs WHERE sub_id=970 AND kind='music' AND pri=-1 AND status='queued'")[0]["n"] == 30
+assert main.q("SELECT COUNT(*) n FROM jobs WHERE sub_id=970 AND kind='videos' AND song='' AND pri=-1 AND status='queued'")[0]["n"] == 30
 main.delete_sub(970)
+
+# ── 2.4.0 ── 노래를 채널 폴더와 노래 폴더 두 곳에
+real_out4, main.OUT = main.OUT, tempfile.mkdtemp()
+O = main.OUT
+real_poster, main.ensure_poster = main.ensure_poster, lambda *a: None
+main.q("INSERT INTO subs(id,url,name,enabled,kinds,last_checked,whole,title_exc) VALUES(980,'https://www.youtube.com/@two','두 곳 가수',1,'videos,music',1,1,'쇼츠모음')")
+E = lambda i, title, d=200, **k: {"id": i, "url": "https://www.youtube.com/watch?v=" + i, "title": title, "duration": d} | k
+R = lambda vid: (main.q("SELECT * FROM jobs WHERE video_id=?", (vid,)) or [None])[0]
+def put(rel, sec=2, old=True, *more):
+    p = os.path.join(O, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    ff(*SRC, "-t", str(sec), *ENC, *more, p)
+    if old:
+        os.utime(p, (time.time() - 3600,) * 2)
+    return p
+def done(vid, path, **m):
+    main.q("UPDATE jobs SET status='done', filepath=?, meta=?, finished=1 WHERE video_id=?", (path, json.dumps({"channel": "두 곳 가수", "upload_date": "20260305", "duration": 2, "size": os.path.getsize(path)} | m), vid))
+# 거르기에 걸린 노래는 노래 폴더에만 · 노래 아닌 영상은 빠짐
+assert main.add_entries([E("twosong0001", "새벽 (Cover)"), E("twosong0002", "쇼츠모음 cover"), E("twotalk0001", "쇼츠모음 잡담")], "videos", 980) == 2
+assert (R("twosong0001")["kind"], R("twosong0001")["song"]) == ("videos", "") and (R("twosong0002")["kind"], R("twosong0002")["song"]) == ("music", None) and not R("twotalk0001")
+a1 = put("YouTube/두 곳 가수/Season 2026/두 곳 가수 - s2026e030501 - 2026-03-05 - 새벽 (Cover) [twosong0001].mp4")
+open(a1[:-4] + ".ko.srt", "w").write("1"); open(a1[:-4] + ".nfo", "w").write("n")
+done("twosong0001", a1)
+assert main.place_songs() == 1 and main.place_songs() == 0
+b1 = f"{O}/Music/두 곳 가수/2026-03-05 - 새벽 (Cover) [twosong0001].mp4"
+assert R("twosong0001")["song"] == b1 and os.path.samefile(a1, b1) and os.path.exists(b1[:-4] + ".ko.srt") and not os.path.exists(b1[:-4] + ".nfo")
+assert main.scan_library()["added"] == 0 and R("twosong0001")["filepath"] == a1  # 노래 폴더의 것을 새 영상 · 옮긴 파일로 보지 않음
+assert [x["id"] for x in main.songs()["songs"] if x["id"] == R("twosong0001")["id"]] and main.tabs("980")["videos"] == 1 == main.tabs("980")["music"]
+# 예전 버전에서 노래 폴더에만 받은 곡 → 다시 받지 않고 채널 폴더에 채움 · 아직 안 받은 곡은 채널 폴더로 받게
+for v in ("twosong0003", "twosong0004"):
+    main.q("INSERT INTO jobs(video_id,url,title,sub_id,opts,status,kind) VALUES(?,?,?,980,'{}','queued','music')", (v, "https://www.youtube.com/watch?v=" + v, "밤 (Cover)"))
+b3 = put("Music/두 곳 가수/2026-03-05 - 밤 (Cover) [twosong0003].mp4")
+done("twosong0003", b3)
+assert main.add_entries([E("twosong0003", "밤 (Cover)"), E("twosong0004", "밤 (Cover)")], "videos", 980) == 0
+assert (R("twosong0003")["kind"], R("twosong0004")["kind"], R("twosong0004")["song"], R("twosong0004")["status"]) == ("music", "videos", "", "queued")
+assert main.place_songs() == 1
+r3, n3 = R("twosong0003"), "두 곳 가수 - s2026e030502 - 2026-03-05 - 밤 (Cover) [twosong0003]"
+assert r3["kind"] == "videos" and r3["song"] == b3 and os.path.samefile(r3["filepath"], b3) and r3["filepath"] == f"{O}/YouTube/두 곳 가수/Season 2026/{n3}/{n3}.mp4", r3["filepath"]
+assert os.path.exists(r3["filepath"][:-4] + ".nfo")
+# 하드 링크가 안 되는 폴더면 복사 · 공간이 모자라면 반쪽 파일을 남기지 않고 다음에 다시
+real_link, os.link, real_free = os.link, lambda *a: (_ for _ in ()).throw(OSError("EXDEV")), main.free_space
+os.remove(b1); main.q("UPDATE jobs SET song='' WHERE video_id='twosong0001'")
+main.free_space = lambda p: (p, 0)
+assert main.place_songs() == 0 and R("twosong0001")["song"] == "" and not _g.glob(b1 + "*")
+main.free_space = real_free
+assert main.place_songs() == 1 and os.path.getsize(b1) == os.path.getsize(a1) and not os.path.samefile(a1, b1)
+os.link = real_link
+# 점검: 한쪽이 없어지면 남은 쪽으로 채움 (다시 받지 않음)
+rows4 = lambda: main.q("SELECT id, title, filepath, song FROM jobs WHERE status='done' AND sub_id=980")
+os.remove(a1); os.remove(b3)
+assert main.mend_songs(rows4(), {R("twosong0001")["id"]}) == {R("twosong0001")["id"]} and os.path.isfile(a1) and R("twosong0003")["song"] == ""
+assert main.place_songs() == 1 and os.path.isfile(b3)
+main.delete_job(R("twosong0003")["id"], files=True)  # 파일까지 지우면 두 곳 다
+assert not os.path.exists(b3) and not os.path.exists(r3["filepath"]) and not R("twosong0003")
+# ── 2.4.0 ── 다른 사람이 받아 넣은 파일: 이름의 [ID] 는 어디에 있든 · 태그의 주소 · ID 가 없으면 채널 폴더 안의 것만
+put("아무 폴더/Some Upload [aB3dEfGhIj0].mp4")
+put("YouTube/두 곳 가수/tagged.mp4", 2, True, "-metadata", "comment=https://www.youtube.com/watch?v=tagvideo000", "-metadata", "title=태그 제목")
+nf = put("YouTube/두 곳 가수/20260102 - 이름만 있는 영상.mp4")
+put("영화/어떤 영화.mp4"); put("YouTube/두 곳 가수/조각.f137.mp4"); put("YouTube/두 곳 가수/복사 중.mp4", 2, False)
+assert main.add_entries([E("queued00001", "대기 중이던 영상", None)], "videos", 980) == 1
+put("YouTube/두 곳 가수/대기 중이던 영상.mp4")
+sc = main.scan_library()
+assert sc["added"] == 4, (sc, [r["title"] for r in main.q("SELECT title FROM jobs ORDER BY id DESC LIMIT 8")])
+assert R("aB3dEfGhIj0")["title"] == "Some Upload" and R("tagvideo000")["title"] == "태그 제목" and R("tagvideo000")["sub_id"] == 980 and R("queued00001")["status"] == "done"
+fr = main.q("SELECT * FROM jobs WHERE video_id LIKE 'file-%' AND sub_id=980")
+assert len(fr) == 1 and fr[0]["filepath"] == nf and fr[0]["sub_id"] == 980 and json.loads(fr[0]["meta"])["upload_date"] == "20260102" and fr[0]["title"] == "이름만 있는 영상", fr
+assert main.scan_library()["added"] == 0
+assert fails(lambda: main.redownload(fr[0]["id"]), "원본 주소를 몰라")
+main.mark_source_gone(980, "videos", {"twosong0001"}, True)
+assert not json.loads(R(fr[0]["video_id"])["meta"]).get("source_gone")
+# 채널 목록에 제목 · 길이가 같은 영상이 나오면 그 영상으로 이어지고 다시 받지 않음 (길이가 다르면 아님)
+assert main.add_entries([E("realvid0001", "이름만 있는 영상!", 900)], "videos", 980) == 1 and R(fr[0]["video_id"])
+assert main.add_entries([E("realvid0002", "[4K] 이름만 있는 영상", 2)], "videos", 980) == 0 and R("realvid0002")["filepath"] == nf and not R(fr[0]["video_id"])
+assert main.same_video("노래방송 (1부)", None, "노래방송 (2부)", None) is False and main.same_video("곡 (Inst.)", 200, "곡", 200) is False
+main.delete_sub(980)
+main.q("DELETE FROM jobs WHERE video_id LIKE 'two%' OR video_id IN ('aB3dEfGhIj0','tagvideo000','queued00001','realvid0001','realvid0002')")
+main.ensure_poster, main.OUT = real_poster, real_out4
+# 플리: 고른 노래로 만들기 · 같은 노래는 한 번만 · 차례 바꾸기 · 빼기 (노래 파일은 그대로)
+for i in range(3):
+    main.q("INSERT INTO jobs(video_id,url,title,opts,status,kind,meta,finished) VALUES(?,?,?,'{}','done','music','{}',?)", (f"plsong{i:05}", "u", f"플리 곡 {i}", i))
+ps = [R(f"plsong{i:05}")["id"] for i in range(3)]
+lid = main.add_list(main.ListIn(name="밤 플리", kind="song", items=[main.ItemIn(jid=x) for x in (ps[0], ps[1], ps[0])]))["id"]
+its = lambda: main.list_detail(lid)["items"]
+assert [i["title"] for i in its()] == ["플리 곡 0", "플리 곡 1"] and main.add_items(lid, [main.ItemIn(jid=ps[2]), main.ItemIn(jid=ps[1])]) == {"added": 1}
+o4 = [i["item"] for i in its()]
+main.edit_list(lid, main.ListEdit(name="새 이름", order=o4[::-1], remove=[o4[1]]))
+assert [i["title"] for i in its()] == ["플리 곡 2", "플리 곡 0"] and main.list_detail(lid)["name"] == "새 이름" and R("plsong00001")
+main.q("DELETE FROM jobs WHERE video_id LIKE 'plsong%'")
+# 도커 로그: 주소의 비밀 값은 남기지 않음 (유튜브 영상 · 재생목록 번호만)
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()) as so:
+    main.note("받음 https://rr1.example.com/videoplayback?sig=SECRET&ip=1 · https://www.youtube.com/watch?v=abcdefghijk")
+assert "SECRET" not in so.getvalue() and "watch?v=abcdefghijk" in so.getvalue(), so.getvalue()
 print("test_210 시험 통과")

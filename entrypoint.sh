@@ -75,4 +75,5 @@ done
 
 # 5) 멈춤 지킴이를 같이 띄우고 (치튜브가 통째로 멈추면 다시 켬 · $$ = 아래 exec 뒤 치튜브의 PID), PUID/PGID 권한으로 실행
 setpriv --reuid="$PUID" --regid="$PGID" --clear-groups python /app/guard.py $$ &
-exec setpriv --reuid="$PUID" --regid="$PGID" --clear-groups uvicorn main:app --host 0.0.0.0 --port 8000
+# --no-access-log: 화면이 2초마다 묻는 줄이 로그를 뒤덮지 않게. 누른 것 · 실패 · 느린 답은 치튜브가 직접 남김 (main.py 의 Guard)
+exec setpriv --reuid="$PUID" --regid="$PGID" --clear-groups uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.3.2-ff0033" alt="v2.3.2"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v2.4.0-ff0033" alt="v2.4.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -81,6 +81,8 @@ docker compose up -d --build
 | <img src="docs/images/home.png" alt="홈 화면"> | <img src="docs/images/watch.png" alt="보는 화면"> |
 | **영상 — 진행 중 · 받은 영상** | **달력 — 방송한 날 · 올라온 영상 · 예정된 방송** |
 | <img src="docs/images/videos.png" alt="영상 화면"> | <img src="docs/images/calendar.png" alt="달력 화면"> |
+| **노래 — 내 플리 · 새로 받은 노래** | **플리 — 전체 재생 · 섞어 재생** |
+| <img src="docs/images/songs.png" alt="노래 화면"> | <img src="docs/images/playlist.png" alt="플리 화면"> |
 | **구독 — 채널마다 해상도 · 폴더 · 주기** | **설정 — 로그인 · 해상도 · 저장 폴더** |
 | <img src="docs/images/subscriptions.png" alt="구독 화면"> | <img src="docs/images/settings.png" alt="설정 화면"> |
 
@@ -149,14 +151,16 @@ YouTube/채널명/Season 2026/채널명 - s2026e101801 - 2026-10-18 - 제목 [�
 - 제목 · 채널 **찾기**, 5가지 **정렬**, 실패한 영상 한 번에 다시 받기
 - 대기 줄에 **왜 기다리는지 · 얼마나 걸릴지**, 새 받기만 잠깐 세우는 **받기 멈춤**
 - **통계** — 받은 개수 · 용량을 날짜별 · 채널별로, **요약** — 어제 · 오늘 한 일과 스스로 고친 일
-- **발표곡 따로 받기** — 구독한 유튜버의 노래(발표곡 탭 · 노래 영상 · 참여곡)를 Music 폴더에
+- **노래 메뉴** — 받은 노래만 모아 듣고, 원하는 노래만 골라 **플리**로. 영상을 보며 듣거나 소리만, 다른 메뉴로 가도 이어짐
+- **발표곡 받기** — 구독한 유튜버의 노래(발표곡 탭 · 노래 영상)를 채널 폴더와 Music 폴더 두 곳에, 참여곡은 Music 폴더에
+- **남이 받은 영상도 목록에** — 폴더에 넣으면 알아보고 이어 줌 (다시 받지 않음)
 - 유튜브 **인기 댓글 저장**(선택), **같은 영상 찾기**(지울 것은 직접 고름)
 - **홈** — 지금 녹화 중 · 다음 방송 · 이어서 보기 · 새로 들어온 영상 · 몇 년 전 오늘
 - **보는 화면** — 유튜브처럼 큰 영상 + 채팅 + 다음 영상, 긴 방송용 **방송 지도**(채팅 몰린 곳 · 빈 곳 · 챕터 · 장면 미리보기), **작은 창**으로 계속 보기
 - **스트리머 페이지 · 달력** — 그 사람의 영상 · 숏츠 · 생방송 · 노래 · 사라진 영상, 방송한 날 · 그날 올라온 영상과 유튜브 예약 방송
 - **찾고 모으기** — 챕터 · 채팅 · 댓글 · 책갈피까지 찾아 그 장면으로, 노래 방송 **곡 목록**, **책갈피**, **구간 저장**, **재생목록 · 묶음**, 합방 **같이 보기**
 - **말한 내용으로 찾기** — 받아쓰기를 켜면 방송에서 한 말로 장면을 찾고 자막으로도 봄 (기본은 끔 · 켤 때 400~750MB 내려받음)
-- 메뉴 5개(홈 · 영상 · 구독 · 달력 · 설정), 밝게 / 어둡게 자동
+- 메뉴 6개(홈 · 영상 · 노래 · 구독 · 달력 · 설정), 밝게 / 어둡게 자동
 - **설정 · 구독 백업 / 복원** — 서버를 옮길 때 파일 하나로
 - 화면 언어 **한국어 / English**
 - 프로그램(yt-dlp) 업데이트를 웹 화면에서 버튼 하나로

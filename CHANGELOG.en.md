@@ -4,6 +4,23 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.4.0 — 2026-12-30
+A place just for songs. Make playlists from the songs you pick, and find every song in both the channel folder and the songs folder. Settings, videos and subscriptions carry over.
+### New
+- **Songs menu**: a page only for your downloaded songs, with new songs, your playlists and search in one place
+  - **Playlists**: type a name, tick the songs you want, done. Add more later, drag to reorder, remove or rename; deleting a playlist keeps the song files
+  - **Player bar**: stays at the bottom while you use other pages. Open it to watch the **video** or listen to **audio only**, and switch in the middle without a break. Shuffle, repeat one, play next, full screen, media keys and the phone's lock-screen buttons work. Reopening the page picks up the same song at the same spot
+  - **Automatic playlists**: **Sung on stream** (from the song timelines in comments) and **Only left here** (the original is gone), shown only when there is something in them
+  - The song buttons on the Videos page are gone; use the Songs menu. Your playlists and collections stay on Home
+- **Songs in both places**: with Songs turned on, a channel's songs go to the **channel folder** like any other video, and once more to the **songs folder**. They are downloaded once, and on the same disk they take space only once. Collaborations found on other channels go to the songs folder only
+  - Songs you already have only in the songs folder are filled into the channel folder at the next daily song check, without downloading again
+  - If one of the two files disappears, the audit restores it from the other. **Delete with file** removes both
+- **Videos downloaded by others are listed**: videos that another person or program saved into your folders are recognised, added to the list and not downloaded again, so they can fill in missing ones
+  - With `[videoID]` in the name they are found anywhere in the save folders, otherwise inside a channel folder. Files are not moved or renamed
+- **Detailed Docker log** (`docker compose logs -f`, in Korean): versions, settings, logins and folders at start-up; quality, speed, time and path of each download; progress; subscription checks; what was done in the web UI; failed requests; yt-dlp warnings. Cookies and URL tokens are masked
+### Fixed
+- New songs caught by a subscription filter (title words, minimum length) were not downloaded → they now go to the songs folder
+
 ## v2.3.2 — 2026-12-26
 Listen to your songs as a playlist, and get a channel's older songs too. Settings, videos and subscriptions carry over.
 ### New

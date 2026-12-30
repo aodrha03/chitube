@@ -124,12 +124,13 @@ services:
 
 <p align="center"><img src="images/english.png" alt="Home page" width="90%"></p>
 
-There are five menus. The **address bar** at the top stays on every page; type words instead of an address to search your videos.
+There are six menus. The **address bar** at the top stays on every page; type words instead of an address to search your videos.
 
 | Menu | What it does |
 |---|---|
 | **Home** | Recording now (real time or not, how much is captured), next broadcast, continue watching, new videos (last 7 days), on this day |
 | **Videos** | In progress → Waiting → Problems → Downloaded, all on one page. Downloaded videos can be filtered by YouTube / Chzzk, searched and sorted |
+| **Songs** | Only your downloaded songs: your playlists, new songs, search ([Listening to songs](#listening-to-songs)) |
 | **Subscribe** | Your subscribed channels: show videos (→ streamer page), check now, edit |
 | **Calendar** | Recordings and past live streams on the day they aired, plus "Videos N" for the videos, Shorts and songs uploaded that day; click a day for its list (streams first, then videos). Scheduled YouTube streams are dashed. Days follow the server time zone (`TZ` in `.env`), for videos downloaded with 2.2.0 or later |
 | **Settings** | Login, resolution and save folder, more settings (folded), status, statistics (count, size, per channel), download audit, maintenance (backup, logs, find duplicates) — split into three tabs: **Settings** (download, login, more settings in five groups) / **Overview** (status, statistics, audit, recent activity) / **Maintenance** (backup, clean up, files for problem reports). When you change a value, a **Save · Undo** bar appears at the bottom |
@@ -164,13 +165,17 @@ Paste a channel (or playlist) address and press **Subscribe**, then choose in th
 | Title words · minimum length | Only when the title contains / skip when it contains (comma-separated), skip if shorter than N minutes |
 | What to download | **Only videos uploaded after subscribing** (default): videos already there are not downloaded / **Everything already uploaded too**: newest first, with gaps filled by the daily audit (YouTube spread over days by the daily limit). Live streams are recorded either way |
 
-With **Songs** on, that artist's songs are downloaded **into the songs folder (default `Music/<artist>/`)**. They are found in three places:
+With **Songs** on, all of that artist's songs are downloaded and kept **in both the channel folder and the songs folder (default `Music/<artist>/`)**. They are found in three places:
 
 1. the channel's "Releases" tab — officially released singles and albums
-2. song videos on the channel — title contains a word such as cover / MV and the length is 1–15 minutes; the first time across the whole channel, whatever **What to download** says. Play them as a playlist with **Play all / Shuffle** under Videos → Songs
+2. song videos on the channel — title contains a word such as cover / MV and the length is 1–15 minutes; the first time across the whole channel, whatever **What to download** says.
 3. songs the artist took part in on other channels — searched by name, and kept only when the title contains both the name and a song word **and the uploader is a verified channel or one you subscribe to**. Just before downloading, ChiTube also checks that YouTube's category is Music
 
-This adds requests to YouTube, so it runs once a day per subscription (**Check now** on the Subscribe page runs it at once). **Songs** above the downloaded videos shows only songs. Change the folder under Settings → Download → **Folder for songs**.
+This adds requests to YouTube, so it runs once a day per subscription (**Check now** on the Subscribe page runs it at once). Change the folder under Settings → Download → **Folder for songs**.
+
+- Each song is downloaded once. On the same disk the two files share their space (hard link); on different disks the file is copied.
+- Only in the songs folder: collaborations (3), songs of subscriptions without **Videos**, and songs caught by a title or length filter.
+- Songs that 2.3.2 or older kept only in the songs folder are filled into the channel folder at the next song check, without downloading again.
 
 Afterwards use **Edit** on the Subscribe page to change options, turn a subscription off/on, download all existing videos, or unsubscribe. Unsubscribing keeps downloaded files and removes only videos still waiting.
 
@@ -197,6 +202,22 @@ Click a downloaded video to open the watch page. (Videos that are downloading, w
 | Find a scene by a word | Type in the address bar or the search box: besides titles and channels it searches chapters, bookmark notes, saved chat and comments, and lists them as **Scenes found** (two characters or more) |
 
 Deleting a list, a collection or a bookmark never deletes a video file. Deleting a video also removes its bookmarks and its places in lists.
+
+### Listening to songs
+
+The **Songs** menu holds only your downloaded songs. Tap one and a **player bar** appears at the bottom and keeps playing on every page.
+
+<p align="center"><img src="images/songs.png" alt="Songs page" width="90%"></p>
+
+| To do this | Do this |
+| --- | --- |
+| Collect only the songs you want | **New playlist** → type a name, tick songs → **Create**. The **+** next to a song works too |
+| Change a playlist | Open it → **Edit** → drag the handle to reorder, **×** to remove, change the name → **Done**. Song files are never deleted |
+| Watch while listening | Tap the player bar to open it, and choose **video / audio only** at the top right (remembered). Use audio only to listen with the phone screen off |
+| Choose what comes next | **···** next to a song → **Play next** |
+| Songs sung on stream | The **Sung on stream** playlist lists each song on its own line: only videos whose title looks like a singing stream and whose saved comments hold a song timeline. Add missing ones from the song list on the watch page with **Add to list** |
+
+Keyboard: Space = play / pause, ← → = 5 seconds in the opened player, Esc = collapse.
 
 ### Video window (Manage)
 
@@ -294,7 +315,10 @@ Season = upload year, episode = month+day + index within the day. Turn off Setti
 
 Videos downloaded by another ChiTube and copied into the download folders are added to the list within an hour (a large library is read through to the end — about 20 minutes for 5,000 videos) — or at once with Settings → Maintenance → Clean-up → **Re-read folders**.
 
-- Only files named the way ChiTube names them (`… date - title [videoID].mp4`) are recognised. The nfo, thumbnail and subtitles next to the file are used too.
+- Videos saved by another person or program (mp4, mkv, webm, mov, m4v, ts) are recognised too. The nfo, thumbnail, subtitles and `.info.json` next to the file are used.
+  - With `[videoID]` in the file name, it can be anywhere in the save folders.
+  - Without it, the file must be **inside a channel folder** (`YouTube/<channel>/`, or a folder named like a subscription), so unrelated videos do not get mixed in.
+  - A file whose video ID stays unknown is listed under its own name. When a subscription check finds a video with the same title and length, the two are linked and the video is **not downloaded again**. Until then there is no **Download again**, because the original address is unknown.
 - If the file belongs to a video that is in the list but not downloaded yet (waiting or failed), that entry becomes done with this file. A moved file only gets its path corrected.
 - **Recording files that were cut off from the list** (ended with an error but still in the folder) are added and converted to mp4.
 - If a subscription has the same channel name, the videos are linked to it and show up under that subscription's **Videos**. Portrait YouTube videos of three minutes or less come in as Shorts.
@@ -404,8 +428,12 @@ ChiTube checks for new versions every 12 hours and tells you in the notice strip
 View logs (server terminal):
 
 ```sh
-docker compose logs -f
+docker compose logs -f                      # live
+docker compose logs --since 2h              # last two hours
+docker compose logs | grep -E "실패|오류"     # problems only (failed | error)
 ```
+
+Each line is `time [task] message`, in Korean: versions, settings, logins and folders at start-up; quality, speed, time and path of each download; progress; subscription checks; what was done in the web UI; failed requests; yt-dlp warnings. Cookies and URL tokens are masked.
 
 ## 12. Upgrading from 1.x to 2.0
 

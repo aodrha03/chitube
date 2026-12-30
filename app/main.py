@@ -169,7 +169,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "2.3.2"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.4.0"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -205,8 +205,8 @@ def init_db():
     CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY, t REAL);  -- 한 번 본 것 (발표곡 탭의 앨범 등) → 확인할 때마다 다시 펼치지 않음
     CREATE TABLE IF NOT EXISTS watched(video_id TEXT PRIMARY KEY, pos REAL, dur REAL, t REAL, seen INTEGER DEFAULT 0);  -- 이어보기: 보던 곳 · 다 봤는지
     CREATE TABLE IF NOT EXISTS marks(id INTEGER PRIMARY KEY, video_id TEXT, pos REAL, note TEXT, t REAL);  -- 장면 책갈피
-    CREATE TABLE IF NOT EXISTS lists(id INTEGER PRIMARY KEY, name TEXT, kind TEXT DEFAULT 'list', t REAL);  -- 재생목록(list) · 묶음(set: 콘서트 본방송 · 같이 보기 · 뒤풀이를 한곳에)
-    CREATE TABLE IF NOT EXISTS list_items(id INTEGER PRIMARY KEY, list_id INTEGER, video_id TEXT, start REAL, stop REAL, label TEXT);  -- start~stop = 그 구간만 (곡 하나)
+    CREATE TABLE IF NOT EXISTS lists(id INTEGER PRIMARY KEY, name TEXT, kind TEXT DEFAULT 'list', t REAL);  -- 재생목록(list) · 묶음(set: 콘서트 본방송 · 같이 보기 · 뒤풀이를 한곳에) · 플리(song: 노래 메뉴)
+    CREATE TABLE IF NOT EXISTS list_items(id INTEGER PRIMARY KEY, list_id INTEGER, video_id TEXT, start REAL, stop REAL, label TEXT);  -- start~stop = 그 구간만 (곡 하나) · pos = 차례
     CREATE TABLE IF NOT EXISTS sums(path TEXT PRIMARY KEY, size INTEGER, mtime REAL, sum TEXT, t REAL, bad REAL, err TEXT);  -- 파일 지문 (bad = 문제를 알아챈 시각 · err = 읽지 못한 까닭, 없으면 내용이 바뀐 것)
     CREATE TABLE IF NOT EXISTS upcoming(video_id TEXT PRIMARY KEY, sub_id INTEGER, url TEXT, title TEXT, thumb TEXT, start REAL);  -- 다가오는 방송 (유튜브 예약 방송 · 공개 예정 영상)
     """)
@@ -220,11 +220,14 @@ def init_db():
                    ("subs", "whole INTEGER DEFAULT 0"),  # 채널 전체 받기: 켠 구독만 전체 점검에서 채널을 통째로 견줌 (끄면 구독한 뒤 올라온 영상만)
                    ("removed", "path TEXT"), ("removed", "size INTEGER"), ("removed", "kept INTEGER"),  # 지울 때 파일을 남겨 뒀는지 (kept=1) · 그 파일의 자리와 크기
                    ("subs", "music_names TEXT"), ("subs", "music_at REAL"), ("sums", "err TEXT"),  # 발표곡을 찾을 때 쓸 가수 이름(쉼표 · 비우면 채널 이름) · 마지막으로 찾은 때
+                   ("list_items", "pos REAL"),  # 목록 안의 차례 (플리 고치기에서 바꿈)
+                   ("jobs", "song TEXT"),  # 노래 폴더에 하나 더 둔 파일의 자리 ('' = 아직 두 곳에 있지 않음 · 없으면 노래가 아니거나 노래 폴더에만 두는 곡)
                    ("jobs", "list_title TEXT")):  # list_title: 채널 목록에서 본 제목 (제목 바뀜 기록용)
         try:  # 기존 DB 업그레이드
             c.execute(f"ALTER TABLE {t} ADD COLUMN {col}")
         except sqlite3.OperationalError:
             pass
+    c.execute("UPDATE list_items SET pos=id WHERE pos IS NULL")  # 예전 목록은 담은 순서대로
     # 2.0.0 에서 압축 기능을 없앰. 예전 '원본 그대로' 화질은 해상도 제한 없이 받았음 → 최대 해상도 '최고(0)'로 옮기고 화질 설정은 지움 (한 번만)
     old = dict(c.execute("SELECT key, value FROM settings WHERE key IN ('quality','youtube_quality','chzzk_quality')"))
     if old or c.execute("SELECT 1 FROM subs WHERE quality IS NOT NULL").fetchone():
@@ -273,7 +276,20 @@ def log(msg):
     # 깨진 글자(UTF-8 이 아닌 파일 이름 등)는 ? 로 — 예전엔 기록 파일에 쓰다 오류가 나 폴더 읽기가 그 파일에서 멈췄고, 상태 화면 응답도 실패했음
     msg = str(msg).encode("utf-8", "replace").decode()
     LOG.appendleft({"t": time.time(), "msg": msg})
-    line = time.strftime("%m-%d %H:%M:%S") + " " + msg
+    write_log(msg)
+
+
+def note(msg):
+    """자세한 기록: 도커 로그와 기록 파일에만 (화면의 '최근 기록'은 굵직한 것만 — 안 그러면 200줄이 금방 밀려남)"""
+    write_log("  " + str(msg).encode("utf-8", "replace").decode())
+
+
+def write_log(msg):
+    """도커 로그 · 기록 파일 한 줄: 시각 [어느 일꾼] 내용. 주소에 붙은 서명 · 토큰은 가림 (유튜브 영상 주소는 그대로)"""
+    msg = re.sub(r"(https?://(?!(?:www\.|m\.)?youtube\.com/(?:watch|playlist))[^\s?'\"]+)\?[^\s'\"]+", r"\1?…", msg)
+    who = threading.current_thread().name
+    who = "화면" if who.startswith("AnyIO") else "치튜브" if who == "MainThread" else re.sub(r"^Thread-\d+ \((.+)\)$", r"\1", who)
+    line = f"{time.strftime('%m-%d %H:%M:%S')} [{who}] {msg}"
     print(line, flush=True)
     try:  # 화면엔 최근 200줄만 → 원인을 나중에 찾을 수 있게 날짜별 파일로도 (LOG_DAYS 일치)
         os.makedirs(LOG_DIR, exist_ok=True)
@@ -286,6 +302,23 @@ def log(msg):
 def thread_died(a):
     """작업 스레드가 예상 못 한 오류로 죽으면 기록에 남김 (예전엔 컨테이너 출력에만 나와, 이어서 녹화가 안 된 이유 등을 화면 · 진단 파일에서 알 수 없었음)"""
     log(f"스레드 오류 ({a.thread.name if a.thread else '?'}): {a.exc_type.__name__}: {str(a.exc_value)[:200]}")
+    note("".join(traceback.format_exception(a.exc_type, a.exc_value, a.exc_traceback)))
+
+
+class YtLog:
+    """yt-dlp 가 하는 말을 도커 로그로: 경고 · 오류는 늘, 진행 단계는 영상을 받을 때만 (구독 확인 때마다 채널 목록을 읽는 줄까지 남기면 너무 많음)"""
+    def debug(self, m):
+        if threading.current_thread().name.startswith("작업 #") and m.strip():
+            note("yt-dlp: " + m.strip()[:300])
+
+    info = debug
+
+    def warning(self, m):
+        note("yt-dlp 경고: " + m.strip()[:600])
+
+    def error(self, m):
+        if "does not have a" not in m:  # 숏츠 · 라이브 탭이 없는 채널은 정상
+            note("yt-dlp 오류: " + m.strip()[:1500])
 
 
 threading.excepthook = thread_died
@@ -393,7 +426,7 @@ def sub_match(f, e):
 
 
 def base_opts(s, url=""):
-    o = {"quiet": True, "no_warnings": True, "noprogress": True, "sleep_interval_requests": float(s["sleep_requests"]),
+    o = {"quiet": True, "no_warnings": True, "noprogress": True, "logger": YtLog(), "sleep_interval_requests": float(s["sleep_requests"]),
          # ? : * | " < > 와 끝의 점·공백을 안전한 글자로 → NAS 공유 폴더(SMB)·exFAT·NTFS 에 저장해도 "Invalid argument" 안 남
          "windowsfilenames": True}
     if cf := cookie_file(url):  # 로그인 쿠키 → 멤버십·성인 영상
@@ -435,6 +468,16 @@ def next_check(sub, s):
 
 
 def list_entries(url, limit=None):
+    t0 = time.time()
+    entries, name, kind = list_entries_(url, limit)
+    note(f"목록 읽음: {name or url} · {KIND_NAME.get(kind, kind)} {len(entries)}개 ({time.time() - t0:.1f}초) — {url}")
+    return entries, name, kind
+
+
+KIND_NAME = {"videos": "영상", "shorts": "숏츠", "streams": "생방송", "music": "노래"}
+
+
+def list_entries_(url, limit=None):
     """URL(채널 탭/재생목록/영상) → (최신순 영상 목록, 이름, 종류). 예정된 라이브는 시작 후 다음 확인 때."""
     if CHZZK_CH_RE.match(url.strip()):  # 치지직 채널/생방송 주소는 yt-dlp 가 목록을 못 만들어 공개 API 로
         entries, name, kind = chzzk_entries(url, limit)
@@ -505,20 +548,40 @@ def add_entries(entries, kind, sub_id=None, opts=None, filt=True, skip_removed=T
             if not sub_id:  # 취소했거나 실패한 영상의 주소를 다시 넣음 → 다시 받기 (예전엔 '이미 목록에 있음'이라며 아무 일도 안 했음)
                 added += len(q("UPDATE jobs SET status='queued', progress=0, error=NULL, retry_at=NULL, retries=0, opts=? "
                                "WHERE video_id=? AND status IN ('error','cancelled') RETURNING id", (json.dumps(opts or {}), e["id"])))
-    if f := filt and sub_id and q("SELECT title_inc, title_exc, min_min FROM subs WHERE id=?", (sub_id,)):
-        entries = [e for e in entries if sub_match(f[0], e)]
-    if kind == "videos" and sub_id and "music" in ((q("SELECT kinds FROM subs WHERE id=?", (sub_id,)) or [{}])[0].get("kinds") or "").split(","):
-        entries = [e | {"_kind": "music"} if is_song(e) else e for e in entries]  # 발표곡도 받는 구독: 채널에 올라온 노래 영상은 노래로
-    now = time.time()
+    # 노래인지 먼저 보고 거름: 거르기(낱말 · 길이)는 영상에만 — 예전엔 순서가 반대라, 거르기를 정한 구독은 새로 올라온 노래가 거르기에 걸려 빠졌음 (옛 노래는 받으면서)
+    sub = (q("SELECT kinds, title_inc, title_exc, min_min FROM subs WHERE id=?", (sub_id,)) or [None])[0] if sub_id else None
+    kinds = (sub and sub["kinds"] or "").split(",")
+    if kind == "videos" and "music" in kinds:
+        # 채널에 올라온 노래: 영상도 받는 구독이면 다른 영상처럼 채널 폴더에 + 노래 폴더에 하나 더 (_song). 영상을 안 받거나 거르기에 걸리면 노래 폴더에만
+        entries = [e | ({"_song": 1} if "videos" in kinds and sub_match(sub, e) else {"_kind": "music"}) if is_song(e) else e for e in entries]
+    if filt and sub:
+        passed = [e for e in entries if e.get("_song") or e.get("_kind") == "music" or sub_match(sub, e)]
+        if len(passed) < len(entries):
+            note(f"구독의 거르기에 걸려 받지 않음: {len(entries) - len(passed)}개")
+        entries = passed
+    if sub:
+        adopt(entries, kind, sub_id)
+    now, new = time.time(), []
     for e in entries:
         # 이미 수동으로 받은 영상이면 구독에 연결만. 새로 넣은 것만 셈 (created 가 지금인 것)
         # — 예전엔 연결만 한 것도 '새 영상'으로 세어, 구독을 다시 만들면 이미 녹화한 방송인데 "방송 시작 → 녹화"라고 기록됐음
-        added += sum(r["created"] == now for r in q(
-            """INSERT INTO jobs(video_id,url,title,sub_id,opts,kind,live,thumb,created,live_open,list_title,pri) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-               ON CONFLICT(video_id) DO UPDATE SET sub_id=excluded.sub_id, kind=excluded.kind
+        fresh = sum(r["created"] == now for r in q(
+            """INSERT INTO jobs(video_id,url,title,sub_id,opts,kind,live,thumb,created,live_open,list_title,pri,song) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(video_id) DO UPDATE SET sub_id=excluded.sub_id, kind=excluded.kind, song=COALESCE(jobs.song, excluded.song)
                WHERE jobs.sub_id IS NULL AND excluded.sub_id IS NOT NULL RETURNING created""",
             (e["id"], e.get("webpage_url") or e.get("url"), e.get("title"), sub_id, json.dumps(opts or {}),
-             e.get("_kind") or kind, int(e.get("live_status") == "is_live"), thumb_of(e), now, e.get("open_date"), e.get("title"), pri)))
+             e.get("_kind") or kind, int(e.get("live_status") == "is_live"), thumb_of(e), now, e.get("open_date"), e.get("title"), pri, "" if e.get("_song") else None)))
+        if e.get("_song") and not fresh:  # 예전 버전에서 한 곳에만 둔 곡 → 두 곳에 두기로 (받은 것은 place_songs 가 파일만 채움 · 다시 받지 않음)
+            q("""UPDATE jobs SET song='', sub_id=CASE WHEN kind='music' THEN ? ELSE sub_id END,
+                 kind=CASE WHEN kind='music' AND filepath IS NULL AND status NOT IN ('done', 'downloading') THEN 'videos' ELSE kind END
+                 WHERE video_id=? AND song IS NULL AND COALESCE(live, 0)=0 AND COALESCE(kind, 'videos') IN ('videos', 'music')""", (sub_id, e["id"]))
+        added += fresh
+        if fresh:
+            new.append(e)
+    for e in new[:20]:
+        note(f"대기열에 넣음: {e.get('title') or e['id']} [{e['id']}] · {KIND_NAME['music'] if e.get('_song') else KIND_NAME.get(e.get('_kind') or kind, kind)}{' · 생방송 중' if e.get('live_status') == 'is_live' else ''}")
+    if len(new) > 20:
+        note(f"대기열에 넣음: 그 밖에 {len(new) - 20}개")
     return added
 
 
@@ -1219,7 +1282,11 @@ def run_job(job, s, dl=None):
     KILLED.discard(jid)  # 지난번 감시자 표시도
     st = "recording" if job["live"] else "downloading"
     LIVE[jid] = {"status": st, "progress": 0, "step": "영상 정보 확인 중"}
-    finished = []
+    begun, finished = time.time(), []
+    sub = job["sub_id"] and q("SELECT name FROM subs WHERE id=?", (job["sub_id"],))
+    note(f"{'녹화 준비' if job['live'] else '받기 시작'}: {job['title'] or job['url']}")
+    note(f"{job['url']} · {'구독 ' + sub[0]['name'] if sub else '직접 넣음'} · 최대 {s['max_height'] + 'p' if s['max_height'] not in ('', '0') else '최고 화질'}"
+         f" · 로그인 {'있음' if cookie_file(job['url']) else '없음'} · 저장 폴더 {s['folder'] or '/'}" + (f" · {job['retries']}번째 다시 시도" if job.get("retries") else ""))
     # 진행 표시: plan = 받을 파일(영상 · 소리)마다 크기, got_by = 파일마다 받은 양 → 영상 + 소리를 합친 전체 기준 한 줄로
     # (예전엔 지금 받는 파일 기준이라 영상을 다 받으면 소리에서 0% 부터 다시 올라갔고, 자막 파일의 크기 · 속도가 영상 것처럼 보였음)
     plan, got_by, last, hist, run = {}, {}, {}, collections.deque(), {"n": 0, "speed": None}
@@ -1269,6 +1336,8 @@ def run_job(job, s, dl=None):
                          for f in inf.get("requested_formats") or [inf] if f.get("format_id")})
             if not got_by:
                 LIVE[jid] = {"status": st, "progress": 0, "step": "받기 시작하는 중"}
+            note("고른 화질: " + " + ".join(f"{f.get('resolution') or f.get('format_note') or '?'} {f.get('vcodec') if f.get('vcodec') not in (None, 'none') else f.get('acodec')} "
+                                       f"[{f.get('format_id')}] {(plan.get(f.get('format_id')) or 0) / 1e6:.1f}MB" for f in inf.get("requested_formats") or [inf]))
         if what := PP_NAME.get(d.get("postprocessor")):
             LIVE[jid] = {"status": st, "progress": 100, "post": what, "bytes": sum(got_by.values()) or None}
 
@@ -1494,6 +1563,15 @@ def run_job(job, s, dl=None):
         q("UPDATE jobs SET status='done', progress=100, filepath=?, title=?, meta=?, finished=? WHERE id=?",
           (path, twin_title(job, info.get("title")), json.dumps(meta, ensure_ascii=False), time.time(), jid))
         log(f"완료: {info.get('title')}")
+        if job_col(jid, "song") is not None:
+            try:
+                place_song(jid)
+            except Exception as e:  # 받은 것은 그대로 완료. 다음 차례(place_songs)에 다시
+                q("UPDATE jobs SET song='' WHERE id=?", (jid,))
+                log(f"노래를 두 곳에 두지 못함 (다음에 다시): {info.get('title')} — {str(e)[:100]}")
+        took = max(time.time() - begun, 1)
+        note(f"{meta['size'] / 1e6:,.1f}MB · 길이 {hms(meta.get('duration') or dur or 0)} · {meta.get('resolution') or '?'} · {meta.get('vcodec') or '?'}/{meta.get('acodec') or '?'}"
+             f" · 걸린 시간 {hms(took)}" + ("" if is_live else f" (평균 {meta['size'] / 1e6 / took:.1f}MB/s · 준비와 정리 포함)") + (f" · 자막 {', '.join(meta['subtitles'])}" if meta["subtitles"] else "") + f" — {path.removeprefix(HOST)}")
         if s.get("chat") == "all" and not is_live and (cz or info.get("live_status") == "was_live"):  # 지난 방송의 채팅 (설정)
             threading.Thread(target=chat_replay, args=(job, s, cz), daemon=True).start()
         if cz and not job["live"] and job.get("live_open") and settings()["gap_keep_rec"] == "0" and not meta.get("check_warn") and broken is not None:  # 길이가 이상하거나 확인하지 못한 다시보기는 믿지 않음
@@ -1503,6 +1581,8 @@ def run_job(job, s, dl=None):
                 log(f"끊긴 녹화본 정리 실패: {job['title']} — {str(e)[:100]}")
     except Exception as e:
         msg = str(e)
+        if jid not in CANCEL:  # 화면 · 목록에는 앞부분만 남으므로 전문은 여기에. yt-dlp 오류가 아니면 어느 줄에서 났는지도
+            note(f"멈춘 까닭 전문 ({type(e).__name__}): {msg[:3000]}" + ("" if isinstance(e, (yt_dlp.utils.YoutubeDLError, NotSong)) else "\n" + traceback.format_exc()))
         if job["live"] and jid in CANCEL and keep_partial(job["video_id"], s, dry=True):
             CANCEL.discard(jid)  # 녹화 중 취소 → 지우지 않고 중지와 같게 저장 (아래 '끊긴 녹화 보존')
             STOPPED.add(jid)
@@ -2520,6 +2600,7 @@ def forever(name, step):
             step()
         except Exception as e:
             log(f"{name} 오류 (30초 후 계속): {str(e)[:150]}")
+            note(traceback.format_exc())
             time.sleep(30)
 
 
@@ -2558,6 +2639,7 @@ def job_thread(job, s, dl):
         q("UPDATE jobs SET status='error', error=?, finished=? WHERE id=? AND status='downloading'",
           (f"내부 오류: {e}"[:500], time.time(), job["id"]))
         log(f"내부 오류: {job['title']} — {str(e)[:150]}")
+        note(traceback.format_exc())
     finally:
         dl.set()
         try:  # 이 스레드가 쓴 로그인 쿠키 복사본 정리 (작업마다 새 스레드라 안 지우면 계정 정보 복사본이 계속 쌓임)
@@ -2738,7 +2820,7 @@ def names_in(title, names):
 
 
 def music_check(sub, s):
-    """구독한 유튜버의 발표곡을 찾아 대기열에 (노래 폴더에 따로 받음) → 새로 넣은 개수. 세 군데서 찾음:
+    """구독한 유튜버의 발표곡을 찾아 대기열에 (노래 폴더에. ②는 채널 폴더에도) → 새로 넣은 개수. 세 군데서 찾음:
     ① 채널의 '발표곡' 탭 전체 — 정식 발매 싱글 · 앨범 (앨범마다 한 번만 펼침, 한 번에 새 앨범 10개까지)
     ② 채널에 올라온 노래 영상 — 제목으로. 처음 한 번은 채널의 영상 탭 전체에서 옛 노래까지 ('어디까지 받을까요'와 상관없이), 그 뒤로는 최신 것만
     ③ 다른 채널에 올라온 참여곡 — 이름으로 검색. 제목에 이름과 노래 낱말이 함께 있고, 인증 채널이거나 내가 구독한 채널이 올린 것만
@@ -2760,7 +2842,7 @@ def music_check(sub, s):
         if "does not have a" not in str(e):  # 발표곡 탭이 없는 채널은 정상
             raise
         albums = []
-    sure, opened = [], []
+    sure, tab, opened = [], [], []  # tab = 채널의 영상 탭에 올라온 노래 (채널 폴더에도 둠)
     for a in [a for a in albums if not q("SELECT 1 FROM seen WHERE key=?", ("album:" + a["id"],))][:10]:
         if "list=" not in (a.get("url") or ""):  # 앨범이 아니라 곡 하나
             sure.append(a)
@@ -2770,26 +2852,161 @@ def music_check(sub, s):
         nap()
         sure += [t for t in listing(a["url"], 100) if (t.get("duration") or 60) <= 1800]
         opened.append(a["id"])
-    key, old = f"songs:{sub['id']}", []
+    key, old = f"songs2:{sub['id']}", []  # 2.4.0: 예전 버전에서 노래 폴더에만 둔 곡을 알아보려고 한 번 더 전체를 봄
     if not q("SELECT 1 FROM seen WHERE key=?", (key,)):
         nap()
         old = [e for e in listing(base + "/videos", None) if is_song(e)]
         opened.append(key)
     elif "videos" not in (sub["kinds"] or "").split(","):  # 영상 탭도 구독하면 새 노래는 평소 확인이 가려 넣음
         nap()
-        sure += [e for e in listing(base + "/videos", int(s["sub_fetch_limit"])) if is_song(e)]
+        tab = [e for e in listing(base + "/videos", int(s["sub_fetch_limit"])) if is_song(e)]
     names, mine, maybe = music_names(sub), {r["name"] for r in q("SELECT name FROM subs")}, []
     for name in names[:2]:
         for word in ("cover", "MV"):
             nap()
             maybe += [e for e in listing(f"ytsearch15:{name} {word}", 15)
                       if e.get("duration") and is_song(e) and names_in(e.get("title"), names) and (e.get("channel_is_verified") or e.get("channel") in mine)]
-    n = add_entries(sure, "music", sub["id"], filt=False) + add_entries(old, "music", sub["id"], filt=False, pri=-1) + add_entries(maybe, "music", sub["id"], {"check_music": 1}, filt=False)
+    n = add_entries(tab, "videos", sub["id"]) + add_entries(old, "videos", sub["id"], pri=-1) + add_entries(sure, "music", sub["id"], filt=False) + add_entries(maybe, "music", sub["id"], {"check_music": 1}, filt=False)
     for a in opened:  # 다 넣은 뒤에 '본 앨범'으로 (중간에 실패하면 다음에 다시)
         q("INSERT OR REPLACE INTO seen(key, t) VALUES(?,?)", (a if a == key else "album:" + a, time.time()))
     if n:
         log(f"발표곡 {n}개를 찾음: {sub['name']}")
     return n
+
+
+SONG_LOCK = threading.Lock()
+
+
+def put_copy(src, dst):
+    """영상 파일과 딸린 파일(썸네일 · 자막)을 다른 이름으로 하나 더. 같은 디스크면 하드 링크라 공간을 더 쓰지 않고, 아니면 복사. src 는 그대로"""
+    a, b = os.path.splitext(src)[0], os.path.splitext(dst)[0]
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    for f in glob.glob(glob.escape(a) + ".*"):
+        if f.endswith((".keep", ".nfo", ".tmp", ".part")) or not os.path.isfile(f):
+            continue
+        to = b + f[len(a):]
+        if os.path.exists(to) and (os.path.samefile(f, to) or os.path.getsize(f) == os.path.getsize(to)):
+            continue
+        rm(to + ".tmp")
+        try:
+            try:
+                os.link(f, to + ".tmp")
+            except OSError:  # 다른 디스크 · 하드 링크가 안 되는 폴더(윈도우 연결 · 일부 NAS)
+                if free_space(os.path.dirname(to))[1] < os.path.getsize(f) * 1.02 + 50e6:
+                    raise OSError("남은 공간이 모자람")
+                shutil.copy2(f, to + ".tmp")
+            os.replace(to + ".tmp", to)
+        except OSError:
+            rm(to + ".tmp")
+            raise
+
+
+def place_song(jid):
+    """받은 노래를 채널 폴더와 노래 폴더 두 곳에 → 두었으면 True. 노래 폴더에만 있던 곡은 채널 폴더에 채움 (유튜브에 묻지 않음)"""
+    with SONG_LOCK:
+        j = (q("SELECT * FROM jobs WHERE id=? AND status='done' AND song IS NOT NULL", (jid,)) or [None])[0]
+        if not j or not j["filepath"] or not os.path.isfile(j["filepath"]):
+            return False
+        path, m = j["filepath"], json.loads(j["meta"] or "{}")
+        sn = ((q("SELECT name FROM subs WHERE id=?", (j["sub_id"],)) or [{}])[0].get("name") if j["sub_id"] else None)
+        ud = m.get("upload_date") or ""
+        if not re.fullmatch(r"\d{8}", ud):
+            ud = time.strftime("%Y%m%d", time.localtime(j["finished"] or time.time()))
+        s = job_settings(j | {"kind": "videos"})
+
+        def name(root, tmpl, ch):  # run_job 과 같은 규칙으로 지은 이름
+            with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "windowsfilenames": True, "paths": {"home": safe_dir(root)}, "outtmpl": {"default": tmpl}}) as y:
+                return y.prepare_filename({"id": j["video_id"], "title": j["title"], "ext": os.path.splitext(path)[1][1:], "upload_date": ud,
+                                           "fname_channel": plain_name(ch), "fname_title": plain_name(j["title"])})
+        up = m.get("channel") or m.get("uploader")
+        song = name(s["music_folder"], outtmpl("", False, True), sn or up)
+        if j["kind"] == "music" or os.path.dirname(path) == os.path.dirname(song):  # 노래 폴더에만 있음 → 채널 폴더에
+            season = os.path.dirname(name(s["folder"], outtmpl("EP", False), up or sn))
+            to = name(s["folder"], outtmpl(episode_code(season, ud, j["video_id"]), s["video_folder"] == "1"), up or sn)
+            put_copy(path, to)
+            for what, step in (("포스터", lambda: ensure_poster(to, {}, j["sub_id"])), ("nfo", lambda: write_nfo(to, m, j["title"], j["video_id"]))):
+                try:
+                    step()
+                except Exception as e:
+                    log(f"{what} 저장 실패: {str(e)[:80]}")
+            q("UPDATE jobs SET kind='videos', filepath=?, song=? WHERE id=? AND status='done' AND filepath=?", (to, path, jid, path))
+            note(f"채널 폴더에도 둠: {j['title']} — {to.removeprefix(HOST)}")
+        else:
+            put_copy(path, song)
+            q("UPDATE jobs SET song=? WHERE id=? AND status='done' AND filepath=?", (song, jid, path))
+            if j["song"] and j["song"] != song:  # 다시 받는 사이 제목이 바뀜 → 옛 이름의 것은 치움
+                remove_files(j["song"])
+            note(f"노래 폴더에도 둠: {j['title']} — {song.removeprefix(HOST)}")
+        return True
+
+
+def place_songs():
+    """아직 두 곳에 있지 않은 노래를 채움 → 채운 개수. 하나가 실패해도 나머지는 계속, 실패한 것은 다음 차례에 다시"""
+    n, bad = 0, []
+    for r in q("SELECT id, title FROM jobs WHERE status='done' AND song=''"):
+        try:
+            n += place_song(r["id"])
+        except Exception as e:
+            bad.append(f"{r['title']} — {str(e)[:100]}")
+    if n:
+        log(f"노래 {n}개를 채널 폴더와 노래 폴더 두 곳에 둠")
+    if bad:
+        log(f"노래 {len(bad)}개를 두 곳에 두지 못함 (다음에 다시): {bad[0]}")
+    return n
+
+
+def mend_songs(done, lost):
+    """점검: 두 곳 가운데 한쪽이 없어진 노래를 남은 쪽으로 채움 → 되살린 작업 번호들 (다시 받지 않음)"""
+    back = set()
+    for j in done:
+        if not j["song"]:
+            continue
+        try:
+            if j["id"] in lost:
+                if os.path.isfile(j["song"]):
+                    put_copy(j["song"], j["filepath"])
+                    back.add(j["id"])
+            elif not os.path.isfile(j["song"]):
+                q("UPDATE jobs SET song='' WHERE id=? AND song=?", (j["id"], j["song"]))  # place_songs 가 다시 둠
+        except OSError as e:
+            log(f"노래 되살리기 실패: {j['title']} — {str(e)[:100]}")
+    if back:
+        log(f"채널 폴더에서 없어진 노래 {len(back)}개를 노래 폴더의 것으로 되살림")
+    return back
+
+
+def same_video(a, da, b, db):
+    """제목 · 길이로 같은 영상인지. 길이를 모르면 제목이 글자까지 같아야 함"""
+    flat = lambda x: re.sub(r"[\W_]+", "", x.lower())
+    if not a or not b or sorted(x.lower() for x in EDITION_RE.findall(a)) != sorted(x.lower() for x in EDITION_RE.findall(b)):
+        return False
+    if not da or not db:
+        return bool(flat(a)) and flat(a) == flat(b)
+    x, y = flat(norm_title(a)) or flat(a), flat(norm_title(b)) or flat(b)
+    return abs(da - db) <= 3 and bool(x and y) and (x == y or min(len(x), len(y)) >= 6 and (x in y or y in x))
+
+
+def adopt(entries, kind, sub_id):
+    """영상 ID 를 모른 채 폴더에서 읽어 들인 파일(file-…)이 채널 목록의 어느 영상인지 알아냄 → 이어진 영상 ID 들 (그 영상은 다시 받지 않음).
+    제목 · 길이가 맞는 것이 하나뿐일 때만"""
+    out, rows = set(), q("SELECT id, video_id, title, json_extract(meta, '$.duration') d FROM jobs WHERE sub_id=? AND status='done' AND video_id LIKE 'file-%'", (sub_id,))
+    for r in rows:
+        hits = [e for e in entries if e["id"] not in out and same_video(r["title"], r["d"], e.get("title"), e.get("duration"))]
+        if len(hits) != 1:
+            continue
+        e, old = hits[0], r["video_id"]
+        if not q("""UPDATE OR IGNORE jobs SET video_id=?, url=?, title=?, list_title=?, thumb=?, kind=CASE WHEN kind='music' THEN kind ELSE ? END
+                    WHERE id=? RETURNING id""", (e["id"], e.get("webpage_url") or e.get("url"), e["title"], e["title"], thumb_of(e), kind, r["id"])):
+            continue
+        if q("SELECT 1 FROM jobs WHERE id=? AND video_id=?", (r["id"], old)):
+            continue  # 이미 목록에 있는 영상
+        for tb in ("history", "watched", "marks", "list_items"):
+            q(f"UPDATE OR IGNORE {tb} SET video_id=? WHERE video_id=?", (e["id"], old))
+        for f in glob.glob(glob.escape(extra(old, "")) + "*"):
+            os.replace(f, extra(e["id"], os.path.basename(f).split(".", 1)[1]))
+        out.add(e["id"])
+        log(f"폴더에 있던 파일이 채널의 영상과 같음 → 이어 둠 (다시 받지 않음): {e['title']}")
+    return out
 
 
 def find_missing(ids, known, limit):
@@ -2951,7 +3168,7 @@ def mark_source_gone(sub_id, kind, listed, sure=True):
     True = 이 구독의 탭 셋을 전부 끝까지 읽음 → 그런 영상도 판단함 / False = 이번엔 최신 것만 읽음 → 새로 표시하지 않음 (다음 전체 견주기 때)
     / None = 탭 일부만 받는 구독이라 끝내 알 수 없음 → 표시하지 않고, 예전 버전이 붙여 둔 표시는 지움"""
     rows = [r | {"m": json.loads(r["meta"] or "{}")} for r in q(
-        "SELECT id, title, video_id, meta, list_title FROM jobs WHERE sub_id=? AND kind=? AND status='done' AND video_id NOT LIKE 'chzzk-live-%'", (sub_id, kind))]
+        "SELECT id, title, video_id, meta, list_title FROM jobs WHERE sub_id=? AND kind=? AND status='done' AND video_id NOT LIKE 'chzzk-live-%' AND video_id NOT LIKE 'file-%'", (sub_id, kind))]
     dates = [r["m"]["upload_date"] for r in rows if r["video_id"] in listed and r["m"].get("upload_date")]
     if not dates:
         return []
@@ -3031,6 +3248,7 @@ def run_audit(s):
                 if not q("SELECT 1 FROM subs WHERE id=? AND enabled=1", (sub["id"],)):
                     break  # 점검하는 사이(전체 견주기는 20분쯤) 이 구독을 지우거나 껐음 → 그 채널을 대기에 넣지 않음 (예전엔 지운 구독의 영상이 계속 들어왔음)
                 ids = [e["id"] for e in entries]
+                known |= adopt(entries, kind, sub["id"])
                 res["short"] = res.get("short", 0) + source_short(entries)
                 miss = (set(ids) - known if whole else set(find_missing(ids, known, int(s["sub_fetch_limit"]))) if sub["whole"]
                         else {e["id"] for e in after_sub(sub, u, entries if "list=" in u else entries[:AUDIT_DEPTH], kind)} - known)
@@ -3052,6 +3270,7 @@ def run_audit(s):
                     res["gone"] += mark_source_gone(sub["id"], kind, listed, True if plat != "youtube" else full if three else None)
             res["subs"].append(r)
             res["missing_added"] += r["missing"]
+            note(f"점검: {r['name']} — 채널 목록 {r['listed']}개 · 놓친 영상 {r['missing']}개 · 지웠던 영상 {r['removed']}개" + (f" · 오류 {r['error']}" if r["error"] else ""))
             time.sleep(random.uniform(5, 15))  # 채널 사이 대기
 
         STATE["audit_subs"] = False
@@ -3066,7 +3285,7 @@ def run_audit(s):
         scanned = bool(sc) and not sc.get("more")
         if sc and sc.get("more"):
             scan_more()  # 남은 것은 바로 이어서 읽음 (안 그러면 다음 뒷정리(한 시간 안)까지 '폴더 읽는 중'으로 남아 새 받기가 기다림)
-        done = q("SELECT id, title, filepath, meta, live, url, thumb, video_id, finished, sub_id, opts FROM jobs WHERE status='done'")
+        done = q("SELECT id, title, filepath, meta, live, url, thumb, video_id, finished, sub_id, opts, song FROM jobs WHERE status='done'")
         res["files_checked"] = len(done)
         res["files_by"] = collections.Counter(platform_of(j["url"]) for j in done)  # 화면에서 플랫폼별로 볼 때
         res["file_issues"] = [{"id": j["id"], "title": j["title"], "issue": i} for j in done if (i := file_issue(j))]
@@ -3081,7 +3300,9 @@ def run_audit(s):
             res["lost_hold"] = len(lost)
             log(f"받은 영상 {len(done)}개 중 {len(lost)}개의 파일이 없음 → 받는 폴더(디스크 연결)를 확인해 주세요. 다시 받지 않음")
         else:
-            back = [j["id"] for j in done if j["id"] in lost and not j["live"]]
+            mended = mend_songs(done, lost)
+            res["file_issues"] = [i for i in res["file_issues"] if i["id"] not in mended]
+            back = [j["id"] for j in done if j["id"] in lost - mended and not j["live"] and not j["video_id"].startswith("file-")]  # file- = 원본 주소를 모르는 파일
             for i in range(0, len(back), 500):
                 q(f"UPDATE jobs SET status='queued', progress=0, error=NULL, retry_at=NULL, retries=0, pri=-1 WHERE status='done' AND id IN ({','.join(map(str, back[i:i + 500]))})")
             res["refetched"] = len(back)
@@ -3117,6 +3338,10 @@ def run_audit(s):
     res["full"] = bool(full and listed_ok)  # 채널 목록을 다 돈 뒤의 단계(파일 확인 등)에서 난 오류는 상관없음 — 그 때문에 채널 전체를 또 읽지 않게
     q("INSERT INTO audits(started, finished, result) VALUES(?,?,?)", (started, time.time(), json.dumps(res, ensure_ascii=False)))
     q("DELETE FROM audits WHERE id NOT IN (SELECT id FROM audits ORDER BY id DESC LIMIT 30)")
+    for i in res["file_issues"][:50]:
+        note(f"파일 문제: {i['title']} — {i['issue']}")
+    for i in res["gave_up"][:50]:
+        note(f"포기한 영상: {i['title']} — {i['error']}")
     log(f"다운로드 점검 완료: 놓친 영상 {res['missing_added']}개 추가, 파일 문제 {len(res['file_issues'])}개, "
         f"실패 재시도 {res['retried']}개, 포기 {len(res['gave_up'])}개" + (f", 썸네일 다시 받음 {res['thumbs_fixed']}개" if res.get("thumbs_fixed") else "")
         + (f", 더 높은 화질로 다시 받음 {res['upgraded']}개" if res.get("upgraded") else "") + (f", 썸네일 바뀜 {res['thumbs_changed']}개" if res.get("thumbs_changed") else "")
@@ -3208,10 +3433,53 @@ def probe_info(p):
 SHORT_MAX = 180  # 유튜브 숏츠의 가장 긴 길이(초)
 
 
+VIDEO_RE = re.compile(r"\.(?:mp4|mkv|webm|mov|m4v|ts)$", re.I)
+HALF_RE = re.compile(r"\.(?:f\d[\w-]*|fhls[\w-]*|fdash[\w-]*|temp|saving|part)\.\w+$", re.I)  # 받는 중 · 합치기 전의 조각
+ID_RE = re.compile(r"\s*\[([\w-]{10}[AEIMQUYcgkosw048])\]\.\w+$")  # yt-dlp 가 붙이는 '[영상ID]' (유튜브 ID 의 끝 글자는 이 열여섯 가지뿐)
+LINK_RE = re.compile(r"https?://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:\S*&)?v=|shorts/|live/)|youtu\.be/)([\w-]{11})|https?://chzzk\.naver\.com/video/(\d{5,10})")
+FOREIGN = {}  # 파일 → (바뀐 때, 알아본 것): 한 시간마다 같은 파일을 다시 열어 보지 않게
+
+
+def foreign(p, st, near, known):
+    """치튜브가 지은 이름이 아닌 영상 파일(다른 사람 · 다른 프로그램이 받은 것) → LIB_RE 와 같은 (연, 월, 일, 제목, 영상 ID). 못 알아보면 None.
+    영상 ID: 이름의 [ID] → 옆의 .info.json · 파일 안 태그에 적힌 주소 → 같은 채널의 아는 영상 중 제목 · 길이가 같은 것 → 그래도 모르면 'file-…'(이름 + 크기로 만듦).
+    near = 그 파일이 든 채널 폴더의 정보. 채널 폴더 밖(None)이면 이름에 [ID] 가 있는 것만 — 같은 디스크의 영화 등이 섞이지 않게"""
+    if FOREIGN.get(p, (0,))[0] == st.st_mtime:
+        return FOREIGN[p][1]
+    name, m = os.path.basename(p), ID_RE.search(p)
+    vid = m.group(1) if m and re.search(r"[\d_-]|[a-z][A-Z]", m.group(1)) else None  # '[Instruments]' 같은 낱말이 아님
+    if not vid and near is None:
+        return None
+    info, side = probe_info(p), {}
+    if info["duration"] <= 0:
+        FOREIGN[p] = (st.st_mtime, None)
+        return None
+    try:
+        with open(os.path.splitext(p)[0] + ".info.json", encoding="utf-8") as f:
+            side = json.load(f)
+    except (OSError, ValueError):
+        pass
+    side, tags = side if isinstance(side, dict) else {}, info["tags"]
+    if not vid and (l := next((l for x in (side.get("webpage_url"), tags.get("purl"), tags.get("comment")) if (l := LINK_RE.match(str(x or "")))), None)):
+        vid = l.group(1) or l.group(2)
+    title = ID_RE.sub("", name) if m and vid == m.group(1) else os.path.splitext(name)[0]
+    d = next((d for x in (side.get("upload_date"), tags.get("date"), title) if (d := re.search(r"(?<!\d)(20\d\d)[-_. ]?(0[1-9]|1[0-2])[-_. ]?(0[1-9]|[12]\d|3[01])(?!\d)", str(x or "")))), None)
+    day = d.groups() if d else tuple(time.strftime("%Y %m %d", time.localtime(st.st_mtime)).split())
+    title = re.sub(r"^\W*20\d\d[-_. ]?\d\d[-_. ]?\d\d[\s_-]+", "", title) or title
+    if not vid:
+        hits = [r["video_id"] for r in known.values() if near.get("sub_id") and r["sub_id"] == near["sub_id"]
+                and any(same_video(x, info["duration"], r["title"], r["d"]) for x in (title, tags.get("title")))]
+        vid = hits[0] if len(hits) == 1 else "file-" + hashlib.blake2b(f"{name}|{st.st_size}".encode("utf-8", "replace"), digest_size=8).hexdigest()
+    out = (*day, title, vid)
+    if not vid.startswith("file-"):  # 모르는 채로 둔 것은 다음에 다시 봄 (그사이 목록에 그 영상이 생겼을 수 있음) — 목록에 넣은 뒤에는 어차피 건너뜀
+        FOREIGN[p] = (st.st_mtime, out)
+    return out
+
+
 def file_meta(p, m, near):
     """영상 파일 하나 → 목록에 넣을 값 (jobs 칸, meta). 제목 · 채널 · 설명은 옆의 nfo → 파일 안 태그 → 파일 이름 순.
     near = 같은 채널 폴더에 있는 아는 영상에서 물려받을 것 (구독 · 채널 이름 · 생방송 주소). 열리지 않는 파일이면 None"""
-    y, mo, dd, title, vid = m.group(1, 2, 3, 4, 5)
+    y, mo, dd, title, vid = m
     info = probe_info(p)
     if info["duration"] <= 0:
         return None
@@ -3221,19 +3489,20 @@ def file_meta(p, m, near):
         nfo = {k: (root.findtext(k) or "").strip() for k in ("title", "showtitle", "plot")}
     except (OSError, ET.ParseError):
         pass
-    live = vid.startswith("chzzk-live-")
-    url = ((near.get("live_url") or "https://chzzk.naver.com/") + (TWIN if re.search(r"-b(-p\d+)?$", vid) else "") if live else
+    live, lost = vid.startswith("chzzk-live-"), vid.startswith("file-")  # lost = 원본 주소를 모름
+    url = (("https://chzzk.naver.com/" if near.get("cz") else "https://www.youtube.com/") if lost else
+           (near.get("live_url") or "https://chzzk.naver.com/") + (TWIN if re.search(r"-b(-p\d+)?$", vid) else "") if live else
            f"https://chzzk.naver.com/video/{vid}" if vid.isdigit() else f"https://www.youtube.com/watch?v={vid}")
     v = next((s for s in info["streams"] if s[0] == "video"), None)
     meta = {"channel": nfo.get("showtitle") or tags.get("artist") or near.get("ch") or os.path.basename(chan_dir(p)),
             "upload_date": y + mo + dd, "duration": info["duration"], "size": os.path.getsize(p),
             "description": nfo.get("plot") or tags.get("description") or tags.get("synopsis") or tags.get("comment"),
             "resolution": f"{v[2]}x{v[3]}" if v and v[2] and v[3] else None, "vcodec": v[1] if v else None,
-            "webpage_url": None if live else url, "subtitles": sorted(f[len(base) + 1:-4] for f in glob.glob(glob.escape(base) + ".*.srt")),
+            "webpage_url": None if live or lost else url, "subtitles": sorted(f[len(base) + 1:-4] for f in glob.glob(glob.escape(base) + ".*.srt")),
             "imported": time.time()}
     if live and is_ts(p):  # 녹화 뒤 정리가 안 된 채 목록과 끊겨 있던 녹화 → mp4 로 정리 (retry_unsaved)
         meta["unsaved"] = "목록과 끊겨 있던 녹화 파일 (mp4 로 정리할 차례를 기다림)"
-    short = not live and not vid.isdigit() and v and v[2] and v[3] and v[3] > v[2] and info["duration"] <= SHORT_MAX  # 세로 · 3분 이하의 유튜브 영상 = 숏츠
+    short = not live and not vid.isdigit() and not (lost and near.get("cz")) and v and v[2] and v[3] and v[3] > v[2] and info["duration"] <= SHORT_MAX  # 세로 · 3분 이하의 유튜브 영상 = 숏츠
     return ({"video_id": vid, "url": url, "title": nfo.get("title") or tags.get("title") or title, "sub_id": near.get("sub_id"),
              "kind": "streams" if live else "shorts" if short else "videos", "live": int(live)}, {k: x for k, x in meta.items() if x not in (None, "", [])})
 
@@ -3264,7 +3533,7 @@ def link_subs():
 
 def scan_library(manual=False, limit=300):
     """저장 폴더를 훑어 목록에 없는 영상 파일을 목록에 넣음 → {added: 새로 넣음, revived: 끊긴 녹화, relinked: 옮겨진 파일}.
-    파일 이름이 치튜브가 만든 꼴('… 날짜 - 제목 [영상ID].mp4')인 것만 봄.
+    파일 이름이 치튜브가 만든 꼴('… 날짜 - 제목 [영상ID].mp4')이 아니어도 봄 (foreign): 이름에 [영상ID] 가 있으면 어디에 있든, 없으면 채널 폴더 안의 것만.
     · 다른 치튜브로 받아 넣어 둔 영상 (누락본 채우기) · 목록과 끊긴 녹화 파일 → '완료'로 (속이 MPEG-TS 인 녹화는 뒤에서 mp4 로 정리)
     · 목록에 있지만 아직 못 받은 영상(대기 · 오류 · 취소)의 파일이 들어와 있으면 그 파일로 '완료'
     · 목록의 자리에는 없고 다른 곳에 있는 파일(옮김) → 경로만 고침
@@ -3273,14 +3542,17 @@ def scan_library(manual=False, limit=300):
     if not SCAN_LOCK.acquire(blocking=False):
         return None
     try:
-        known = {r["video_id"]: r for r in q("SELECT id, video_id, status, filepath, sub_id, url, json_extract(meta, '$.channel') ch FROM jobs")}
+        known = {r["video_id"]: r for r in q("SELECT id, video_id, status, filepath, sub_id, url, title, song, json_extract(meta, '$.duration') d, json_extract(meta, '$.channel') ch FROM jobs")}
         paths = {r["filepath"] for r in known.values() if r["filepath"] and r["status"] == "done"}  # 완료가 아닌 작업의 옛 경로에 파일이 돌아와 있으면 아래에서 그 파일로 완료
+        paths |= {r["song"] for r in known.values() if r["song"]}  # 노래 폴더에 하나 더 둔 것
         gone = {r["video_id"]: r for r in q("SELECT video_id, t, path, size, kept FROM removed")}
         near = collections.defaultdict(dict)  # 채널 폴더 → 그 폴더의 아는 영상에서 물려받을 것
         for r in known.values():
             if r["filepath"]:
                 n = near[chan_dir(r["filepath"])]
                 n.update({k: v for k, v in (("sub_id", r["sub_id"]), ("ch", r["ch"])) if v and not n.get(k)})
+                if platform_of(r["url"]) == "chzzk":
+                    n["cz"] = True
                 if "chzzk.naver.com/live/" in (r["url"] or ""):
                     n["live_url"] = r["url"].removesuffix(TWIN)  # 예비 녹화의 주소(?b)를 본 녹화에 물려주지 않게
         now, res, seen = time.time(), {"added": 0, "revived": 0, "relinked": 0}, 0
@@ -3288,7 +3560,31 @@ def scan_library(manual=False, limit=300):
             music_root = safe_dir(settings()["music_folder"])
         except ValueError:
             music_root = None
-        for root, deep in library_roots().items():
+        tops, names = {}, collections.defaultdict(list)  # 채널 폴더들이 든 폴더 → 치지직인지 · 채널 폴더 이름 → 구독들
+        for k in ("youtube_folder", "chzzk_folder", "music_folder"):
+            try:
+                x = safe_dir(settings()[k])
+                tops[x] = None if x in tops or k == "music_folder" else k == "chzzk_folder"  # None = 어느 쪽인지 폴더로는 모름
+            except ValueError:
+                pass
+        for x in q("SELECT id, name, url FROM subs"):
+            names[plain_name(x["name"])].append(x)
+
+        def chan_of(p):
+            """파일이 든 채널 폴더의 정보 (아는 영상이 있는 폴더 · 구독 이름과 같은 폴더 · YouTube/Chzzk/Music 바로 아래 폴더). 아니면 None"""
+            x = os.path.dirname(p)
+            while x not in roots and x not in tops and x != os.path.dirname(x):
+                up = os.path.dirname(x)
+                cz = tops.get(up)
+                subs_ = [n for n in names.get(os.path.basename(x), ()) if cz is None or (platform_of(n["url"]) == "chzzk") == cz]
+                if near.get(x) or subs_ or (up in tops and up != os.path.normpath(OUT)):  # 받는 폴더 바로 아래는 채널이 아닐 수 있음 (영화 폴더 등)
+                    base = {"ch": os.path.basename(x), "cz": bool(cz) or bool(subs_ and platform_of(subs_[0]["url"]) == "chzzk")}
+                    return base | ({"sub_id": subs_[0]["id"]} if len(subs_) == 1 else {}) | near.get(x, {})
+                x = up
+            return None
+
+        roots = library_roots()
+        for root, deep in roots.items():
             for dp, dirs, files in os.walk(root):
                 # 숨김 · NAS 가 만든 폴더는 건너뜀, 치튜브가 만드는 깊이(저장 폴더/채널/Season/영상 폴더)까지만
                 dirs[:] = [] if dp[len(root):].count(os.sep) >= 3 + deep else [x for x in dirs if not x.startswith((".", "@", "#"))]
@@ -3297,12 +3593,20 @@ def scan_library(manual=False, limit=300):
                     break
                 for name in files:
                     p = os.path.join(dp, name)
-                    if p in paths or not (m := LIB_RE.search(name)):
+                    if p in paths or not VIDEO_RE.search(name) or HALF_RE.search(name) or name.startswith("."):
                         continue
                     try:
-                        vid, row, st = m.group(5), known.get(m.group(5)), os.stat(p)
+                        st = os.stat(p)
                         if now - st.st_mtime < 120 or os.path.exists(os.path.splitext(p)[0] + ".saving.mp4"):
                             continue
+                        if m := LIB_RE.search(name):
+                            m, home = m.group(1, 2, 3, 4, 5), near[chan_dir(p)]
+                        else:
+                            home = chan_of(p)
+                            m, home = foreign(p, st, home, known), home or {}
+                            if not m:
+                                continue
+                        vid, row = m[4], known.get(m[4])
                         if row and (row["status"] == "downloading" or row["id"] in SAVING | MERGING):
                             continue
                         if row and row["status"] == "done":
@@ -3323,7 +3627,7 @@ def scan_library(manual=False, limit=300):
                         if res["added"] + res["revived"] >= limit:
                             res["more"] = True
                             continue
-                        got = file_meta(p, m, near[chan_dir(p)])
+                        got = file_meta(p, m, home)
                         if not got:
                             continue
                         cols, meta = got
@@ -3343,7 +3647,7 @@ def scan_library(manual=False, limit=300):
                                     json.dumps(meta, ensure_ascii=False), now, st.st_mtime))
                         if ok:
                             q("DELETE FROM removed WHERE video_id=?", (vid,))
-                            known[vid] = {"id": ok[0]["id"], "video_id": vid, "status": "done", "filepath": p, "sub_id": cols["sub_id"], "url": cols["url"], "ch": meta.get("channel")}
+                            known[vid] = {"id": ok[0]["id"], "video_id": vid, "status": "done", "filepath": p, "sub_id": cols["sub_id"], "url": cols["url"], "ch": meta.get("channel"), "title": cols["title"], "d": meta["duration"], "song": None}
                             paths.add(p)
                             res["revived" if cols["live"] else "added"] += 1
                     except (OSError, ValueError, subprocess.SubprocessError) as e:  # 파일 하나가 이상해도(잠김 · 깨짐 · 시간 초과) 나머지는 계속
@@ -3577,6 +3881,7 @@ def music_due():
 
 
 def music_step():
+    place_songs()
     music_due()
     MUSIC_WAKE.wait(600)
     MUSIC_WAKE.clear()
@@ -3691,6 +3996,51 @@ def watchdog_step():
     time.sleep(60)
 
 
+def progress_step(now=None):
+    """도커 로그에 경과를 남김: 받는 중인 영상은 1분마다, 녹화는 5분마다, 전체 현황은 10분마다"""
+    now, mb = now or time.time(), lambda n: f"{(n or 0) / 1e6:,.0f}MB"
+    seen = STATE.setdefault("noted", {})
+    for r in q("SELECT id, title, live FROM jobs WHERE status='downloading'"):
+        st = LIVE.get(r["id"])
+        if not st or now - seen.setdefault(r["id"], now) < (300 if r["live"] else 60):  # 1분 안에 끝나는 영상은 시작 · 완료 줄로 충분
+            continue
+        seen[r["id"]] = now
+        rate_ = f" · {st['speed'] / 1e6:.1f}MB/s" if st.get("speed") else ""
+        if st.get("status") == "recording":
+            note(f"녹화 중 #{r['id']}: {hms(st.get('rec') or 0)} 담김 / 지난 시간 {hms(st.get('wall') or 0)} · 빈 곳 {st.get('lost') or 0}초 · {mb(st.get('bytes'))}{rate_} — {r['title']}")
+        else:
+            note(f"{st.get('post') or st.get('step') or ('mp4 로 저장 중' if st.get('status') == 'saving' else '받는 중')} #{r['id']}: {st.get('progress') or 0:.0f}%"
+                 f" · {mb(st.get('bytes'))}{' / ' + mb(st['total']) if st.get('total') else ''}{rate_}{' · 남은 시간 ' + hms(st['eta']) if st.get('eta') else ''} — {r['title']}")
+    if now - STATE.get("noted_all", 0) >= 600:
+        STATE["noted_all"] = now
+        STATE["noted"] = {k: v for k, v in seen.items() if k in LIVE}
+        s, n = settings(), {r["k"]: r["n"] for r in q("SELECT CASE WHEN status='downloading' AND live=1 THEN 'rec' ELSE status END k, COUNT(*) n FROM jobs GROUP BY k")}
+        try:
+            free = f"{free_space(safe_dir(s['folder']))[1] / 1e9:,.1f}GB"
+        except (OSError, ValueError):
+            free = "모름"
+        why = ("받기 멈춤" if s["hold"] == "1" else f"유튜브 쉬는 중 ({(STATE['paused_until'] - now) / 60:.0f}분 남음)" if paused() else "공간 부족" if STATE.get("disk_low")
+               else "저장 폴더를 읽는 중" if scan_pending() else "녹화가 밀려 양보 중" if yielding() else "")
+        note(f"현황: 녹화 {n.get('rec', 0)} · 받는 중 {n.get('downloading', 0)} · 대기 {n.get('queued', 0)} · 완료 {n.get('done', 0):,} · 문제 {n.get('error', 0)}"
+             f" · 유튜브 24시간 {done_today()}/{s['daily_limit']} · 남은 공간 {free} · 켜진 지 {(now - STARTED) / 3600:.1f}시간" + (f" · {why}" if why else ""))
+    time.sleep(15)
+
+
+def boot_notes():
+    """켤 때 도커 로그에: 무엇이 어떤 설정으로 도는지 (문제가 생겼을 때 로그만 보고 알 수 있게). 비밀번호 · 쿠키 내용은 적지 않음"""
+    s, n = settings(), {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM jobs GROUP BY status")}
+    note(f"치튜브 {APP_VERSION} · yt-dlp {VERSIONS.get('yt-dlp')} · {VERSIONS.get('ffmpeg')} · {VERSIONS.get('deno')} · 파이썬 {sys.version.split()[0]} · 시간대 {time.strftime('%Z')}")
+    note(f"목록: 완료 {n.get('done', 0):,} · 대기 {n.get('queued', 0):,} · 문제 {n.get('error', 0)} · 구독 {q('SELECT COUNT(*) n FROM subs WHERE enabled=1')[0]['n']}개 켜짐")
+    note(f"로그인: 유튜브 {'있음' if cookie_file('https://www.youtube.com/') else '없음'} · 치지직 {'있음' if cookie_file('https://chzzk.naver.com/') else '없음'} · 화면 비밀번호 {'있음' if PASSWORD else '없음'}")
+    note("설정: " + " · ".join(f"{k}={v}" for k, v in s.items() if v != ""))
+    for k in dict.fromkeys((s["folder"], s["youtube_folder"], s["chzzk_folder"], s["music_folder"])):
+        try:
+            if k:
+                note(f"저장 폴더 {k}: 남은 공간 {free_space(safe_dir(k))[1] / 1e9:,.1f}GB")
+        except (OSError, ValueError) as e:
+            note(f"저장 폴더 {k}: 확인하지 못함 — {e}")
+
+
 WATCH_ERR = set()  # 방송 확인이 실패하고 있는 치지직 구독
 
 
@@ -3742,7 +4092,7 @@ def versions():
     v = {"yt-dlp": yt_dlp.version.__version__}
     for name, cmd in (("ffmpeg", ["ffmpeg", "-version"]), ("deno", ["deno", "--version"])):
         try:
-            v[name] = subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout.split("\n")[0][:60]
+            v[name] = subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout.split("\n")[0].split(" Copyright")[0][:60]
         except Exception:
             v[name] = None
     return v
@@ -3829,6 +4179,7 @@ async def lifespan(app):
     start("구독 확인", scheduler)
     start("치지직 방송 감시", forever, "치지직 방송 감시", chzzk_watch_step)
     start("작업 감시", forever, "작업 감시", watchdog_step)
+    start("경과 기록", forever, "경과 기록", progress_step)
     start("발표곡 확인", forever, "발표곡 확인", music_step)
     start("받아쓰기", forever, "받아쓰기", speech_step)
     prune_logs()
@@ -3841,6 +4192,7 @@ async def lifespan(app):
         threading.Thread(target=continue_live, args=(j,), daemon=True).start()
     threading.Thread(target=backfill_nfo, daemon=True).start()
     log("시작됨")
+    boot_notes()
     yield
     # 종료(컨테이너 중지 · 서버 재부팅): 녹화 중인 ffmpeg 를 정상 종료('q') → 녹화분이 깔끔하게 저장되고 빨리 끝남
     # (다음 시작 때 녹화분 보존 → 방송이 이어지면 새 조각으로). 예전엔 Docker 가 강제로 끝낼 때까지 기다렸음
@@ -3951,7 +4303,11 @@ class Guard:
             return await self.app(scope, receive, send)
         h = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
         ws = scope["type"] == "websocket"
-        deny = None
+        deny, t0 = None, time.time()
+        # 로그에 남길 접속 정보. 줄바꿈이 든 주소로 가짜 로그 줄을 만들지 못하게 제어 문자는 ? 로
+        clean = lambda x: re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", "?", str(x))[:200]
+        method, path = scope.get("method", "WS"), clean(scope.get("path"))
+        ip = clean((scope.get("client") or ("?",))[0]) + (f" (프록시가 알린 주소 {clean(h['x-forwarded-for'])[:60]})" if h.get("x-forwarded-for") else "")
         if scope.get("path") == "/api/health" and (scope.get("client") or ("",))[0] in ("127.0.0.1", "::1"):
             return await self.app(scope, receive, send)  # 멈춤 지킴이(같은 컨테이너)의 확인은 비밀번호 없이
         ok = authed(h, basic=False)  # 로그인한 브라우저(맞는 쿠키)는 바로
@@ -3961,6 +4317,7 @@ class Guard:
             async with AUTH_SLOW:
                 ok = authed(h)
                 if not ok:
+                    note(f"비밀번호가 맞지 않음: {method} {path} · {ip}")
                     await asyncio.sleep(1)
         if not ok:
             deny = (401, "비밀번호가 필요합니다")
@@ -3982,6 +4339,10 @@ class Guard:
 
         async def out(m):
             if m["type"] == "http.response.start":
+                # 내가 누른 것(GET 이 아닌 요청) · 실패 · 3초 넘게 걸린 답만. 화면이 2초마다 묻는 것까지 남기면 볼 것이 묻힘 (uvicorn 의 접속 기록은 그래서 끔)
+                ms, code = (time.time() - t0) * 1000, m["status"]
+                if (method not in ("GET", "HEAD") and not path.endswith("/pos")) or (code >= 400 and not path.endswith("/thumb") and code != 416) or ms > 3000 or path == "/":
+                    note(f"{'화면을 엶' if path == '/' else '화면에서 한 일' if method not in ('GET', 'HEAD') else '실패한 요청' if code >= 400 else '느린 답'}: {method} {path} → {code} ({ms:.0f}ms) · {ip}")
                 m["headers"] = [*m.get("headers", []), (b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"SAMEORIGIN"),
                                 (b"referrer-policy", b"same-origin"),  # 썸네일을 받아 올 때 내 서버 주소가 밖으로 안 나가게
                                 *([(b"set-cookie", (AUTH_COOKIE + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000").encode())] if PASSWORD else [])]
@@ -4037,7 +4398,7 @@ DAY = ("(CASE WHEN live=1 AND started IS NOT NULL THEN strftime('%Y%m%d', starte
 VIEWS = {"watching": "video_id IN (SELECT video_id FROM watched WHERE seen=0 AND pos>10)",  # 보다 만 영상 (이어서 보기)
          "fresh": "finished > CAST(strftime('%s', 'now') AS INTEGER) - 7 * 86400",  # 최근 7일에 새로 들어온 영상
          "today": f"substr({DAY}, 5, 4)=strftime('%m%d', 'now', 'localtime') AND substr({DAY}, 1, 4)<strftime('%Y', 'now', 'localtime')",  # 몇 년 전 오늘
-         "streams": "(live=1 OR kind='streams')", "videos": "COALESCE(live,0)=0 AND COALESCE(kind,'videos')='videos'", "shorts": "COALESCE(live,0)=0 AND kind='shorts'", "music": "kind='music'",
+         "streams": "(live=1 OR kind='streams')", "videos": "COALESCE(live,0)=0 AND COALESCE(kind,'videos')='videos'", "shorts": "COALESCE(live,0)=0 AND kind='shorts'", "music": "(kind='music' OR song IS NOT NULL)",
          "gone": "json_extract(meta, '$.source_gone') IS NOT NULL"}  # 원본은 사라졌지만 내 서버에 남은 영상
 
 
@@ -4057,7 +4418,7 @@ def jobs(sub: str | None = None, platform: str | None = None, status: str | None
          page: int = 1, per: int = 300, sort: str = "new", view: str | None = None, date: str | None = None, since: str | None = None):
     """page/per: 화면 아래 1,2,3… 페이지. 대기 목록은 받을 순서(오래된 것부터), 나머지는 최근 것부터.
     view = 묶음 보기(VIEWS), date = 그 날(YYYYMMDD) · 그 달(YYYYMM)의 영상, sub = 구독 번호 (쉼표로 여러 개)"""
-    cols = "(SELECT pos FROM watched w WHERE w.video_id=jobs.video_id AND w.seen=0) AS wpos, (SELECT seen FROM watched w WHERE w.video_id=jobs.video_id) AS wseen, id, video_id, url, title, sub_id, status, progress, error, err_seen, kind, live, thumb, cut, json_extract(meta, '$.source_gone') AS gone, json_extract(meta, '$.channel') AS channel, json_extract(meta, '$.duration') AS duration, started, " + DAY + " AS date, finished"  # meta(설명 등)는 상세에서만
+    cols = "(SELECT pos FROM watched w WHERE w.video_id=jobs.video_id AND w.seen=0) AS wpos, (SELECT seen FROM watched w WHERE w.video_id=jobs.video_id) AS wseen, id, video_id, url, title, sub_id, status, progress, error, err_seen, kind, song IS NOT NULL AS song, live, thumb, cut, json_extract(meta, '$.source_gone') AS gone, json_extract(meta, '$.channel') AS channel, json_extract(meta, '$.duration') AS duration, started, " + DAY + " AS date, finished"  # meta(설명 등)는 상세에서만
     where, args = [], []
     if sub:
         ids = sub_ids(sub)
@@ -4075,7 +4436,7 @@ def jobs(sub: str | None = None, platform: str | None = None, status: str | None
     elif platform == "youtube":
         where.append("url NOT LIKE '%chzzk.naver.com%'")
     elif platform == "music":  # 발표곡만
-        where.append("kind='music'")
+        where.append(VIEWS["music"])
     if search:
         where.append("(title LIKE ? OR json_extract(meta, '$.channel') LIKE ?)")  # 제목 또는 채널명
         args += [f"%{search}%"] * 2
@@ -4250,11 +4611,6 @@ def job_clip(jid: int, start: float, end: float):
     return FileResponse(out, filename=name, background=BackgroundTask(shutil.rmtree, d, True), headers={"Content-Security-Policy": "sandbox"})
 
 
-class ListIn(BaseModel):
-    name: str
-    kind: str = "list"
-
-
 class ItemIn(BaseModel):
     jid: int
     start: float | None = None
@@ -4262,18 +4618,73 @@ class ItemIn(BaseModel):
     label: str = ""
 
 
+class ListIn(BaseModel):
+    name: str
+    kind: str = "list"
+    items: list[ItemIn] = []  # 만들면서 같이 담을 것 (새 플리)
+
+
+class ListEdit(BaseModel):
+    name: str
+    order: list[int] = []   # 담긴 것의 번호를 새 차례로
+    remove: list[int] = []  # 뺄 것
+
+
+def put_items(lid, items):
+    """목록 맨 뒤에 담음 → 담은 번호들. 플리(song)에 이미 있는 노래는 건너뜀 (재생목록 · 묶음은 예전처럼 여러 번 담을 수 있음)"""
+    kind, rows = (q("SELECT kind FROM lists WHERE id=?", (lid,)) or [{}])[0].get("kind"), []
+    if not kind:
+        raise HTTPException(404)
+    ok = lambda v: v is None or 0 <= v < 10 ** 7
+    for i in items:  # 다 확인한 뒤에 넣음 (하나가 잘못됐을 때 앞의 것만 담기지 않게)
+        if not (ok(i.start) and ok(i.stop)) or (i.stop is not None and i.stop <= (i.start or 0)):
+            raise HTTPException(400, "잘못된 위치입니다")
+        rows.append((lid, job_row(i.jid)["video_id"], i.start, i.stop, i.label.strip()[:120]))
+    return [r["id"] for x in rows for r in q(f"""INSERT INTO list_items(list_id, video_id, start, stop, label, pos)
+        SELECT ?,?,?,?,?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM list_items WHERE list_id=?)
+        {"WHERE NOT EXISTS (SELECT 1 FROM list_items WHERE list_id=? AND video_id=? AND start IS ?)" if kind == "song" else ""} RETURNING id""",
+        (*x, lid, *((lid, x[1], x[2]) if kind == "song" else ())))]
+
+
 @app.get("/api/lists")
 def lists():
-    """재생목록 · 묶음 [{id, name, kind, n: 담긴 수, jid: 첫 영상(썸네일용)}]"""
-    return q("""SELECT l.id, l.name, l.kind, COUNT(j.id) AS n, MIN(j.id) AS jid FROM lists l LEFT JOIN list_items i ON i.list_id=l.id
-                LEFT JOIN jobs j ON j.video_id=i.video_id AND j.status='done' GROUP BY l.id ORDER BY l.t DESC""")
+    """재생목록 · 묶음 · 플리 [{id, name, kind, n: 담긴 수, jid: 첫 영상(썸네일용), jids: 앞의 서로 다른 영상 둘(플리 표지용)}]"""
+    out = {l["id"]: l | {"n": 0, "jid": None, "jids": []} for l in q("SELECT id, name, kind FROM lists ORDER BY t DESC")}
+    for r in q("SELECT i.list_id, j.id FROM list_items i JOIN jobs j ON j.video_id=i.video_id AND j.status='done' ORDER BY i.pos, i.id"):
+        if l := out.get(r["list_id"]):
+            l["n"] += 1
+            l["jid"] = l["jid"] or r["id"]
+            if len(l["jids"]) < 2 and r["id"] not in l["jids"]:
+                l["jids"].append(r["id"])
+    return list(out.values())
 
 
 @app.post("/api/lists")
 def add_list(body: ListIn):
     if not body.name.strip():
         raise HTTPException(400, "이름을 적어 주세요")
-    return q("INSERT INTO lists(name, kind, t) VALUES(?,?,?) RETURNING id, name, kind", (body.name.strip()[:80], "set" if body.kind == "set" else "list", time.time()))[0]
+    l = q("INSERT INTO lists(name, kind, t) VALUES(?,?,?) RETURNING id, name, kind", (body.name.strip()[:80], body.kind if body.kind in ("set", "song") else "list", time.time()))[0]
+    try:
+        put_items(l["id"], body.items)
+    except HTTPException:
+        del_list(l["id"])  # 담지 못했으면 빈 목록만 남기지 않음
+        raise
+    return l
+
+
+@app.put("/api/lists/{lid}")
+def edit_list(lid: int, body: ListEdit):
+    """이름 · 차례 바꾸기, 빼기를 한 번에. 고치는 사이 다른 곳에서 담은 것은 그대로 맨 뒤에 남음"""
+    if not body.name.strip():
+        raise HTTPException(400, "이름을 적어 주세요")
+    if not q("UPDATE lists SET name=? WHERE id=? RETURNING id", (body.name.strip()[:80], lid)):
+        raise HTTPException(404)
+    drop = set(body.remove)
+    have = [r["id"] for r in q("SELECT id FROM list_items WHERE list_id=? ORDER BY pos, id", (lid,))]  # 이 목록의 것만 (남의 번호는 무시)
+    rank = {i: n for n, i in enumerate(body.order)}
+    keep = sorted((i for i in have if i not in drop), key=lambda i: rank.get(i, len(rank)))
+    q("""UPDATE list_items SET pos=(SELECT key FROM json_each(?) WHERE value=list_items.id) + 1 WHERE id IN (SELECT value FROM json_each(?))""", (json.dumps(keep),) * 2)
+    q("DELETE FROM list_items WHERE id IN (SELECT value FROM json_each(?))", (json.dumps([i for i in have if i in drop]),))
 
 
 @app.delete("/api/lists/{lid}")
@@ -4290,19 +4701,57 @@ def list_detail(lid: int):
         raise HTTPException(404)
     return l[0] | {"items": q("""SELECT i.id AS item, i.start, i.stop, i.label, j.id, j.title, j.url, j.status, j.thumb, json_extract(j.meta, '$.channel') AS channel,
                                         json_extract(j.meta, '$.duration') AS duration FROM list_items i JOIN jobs j ON j.video_id=i.video_id
-                                 WHERE i.list_id=? AND j.status='done' ORDER BY i.id""", (lid,))}
+                                 WHERE i.list_id=? AND j.status='done' ORDER BY i.pos, i.id""", (lid,))}
 
 
 @app.post("/api/lists/{lid}/items")
 def add_item(lid: int, body: ItemIn):
-    """영상 하나, 또는 그 영상의 한 구간(start~stop: 곡 하나)을 담음"""
-    if not q("SELECT 1 FROM lists WHERE id=?", (lid,)):
-        raise HTTPException(404)
-    ok = lambda v: v is None or 0 <= v < 10 ** 7
-    if not (ok(body.start) and ok(body.stop)) or (body.stop is not None and body.stop <= (body.start or 0)):
-        raise HTTPException(400, "잘못된 위치입니다")
-    return q("INSERT INTO list_items(list_id, video_id, start, stop, label) VALUES(?,?,?,?,?) RETURNING id",
-             (lid, job_row(body.jid)["video_id"], body.start, body.stop, body.label.strip()[:120]))[0]
+    """영상 하나, 또는 그 영상의 한 구간(start~stop: 곡 하나)을 담음. 플리에 이미 있으면 id 가 비어 있음"""
+    return {"id": next(iter(put_items(lid, [body])), None)}
+
+
+@app.post("/api/lists/{lid}/bulk")
+def add_items(lid: int, body: list[ItemIn]):
+    """노래 여러 개를 한 번에 (플리 → 노래 더 넣기)"""
+    return {"added": len(put_items(lid, body))}
+
+
+SING_RE = re.compile(r"노래|노방|\bsong|sing(?:ing)?\b|karaoke|カラオケ|歌|콘서트|concert|커버|cover|피아노|기타 ?방송|버스킹", re.I)  # 노래 방송으로 보는 제목
+TALK_RE = re.compile(r"^\W*(오프닝|엔딩|시작|종료|끝|인사|토크|잡담|휴식|쉬는 ?시간|광고|방종|opening|ending|start|end|talk|break|intro|outro)\W*$", re.I)  # 곡이 아닌 줄
+SONG_MAX = 600  # 방송 속 한 곡은 길어도 10분까지 (다음 줄까지 이야기가 이어지는 곳 · 마지막 줄)
+SUNG = {}  # 영상 ID → (댓글 파일이 바뀐 때, 곡들): 열 때마다 댓글 파일을 다시 읽지 않게
+
+
+def sung_songs():
+    """방송에서 부른 노래: 제목이 노래 방송으로 보이는 영상의 곡 목록(댓글의 시각)을 곡 하나씩 → [{id, start, stop, label, title, channel}]. 댓글을 저장한 영상만.
+    shortcut: 제목의 낱말로만 가림 — 게임 방송의 타임라인을 곡으로 보지 않으려고. 제목에 그런 낱말이 없는 노래 방송은 빠지며, 영상의 곡 목록에서 손으로 담으면 됨"""
+    out, keep = [], set()
+    for j in q("""SELECT id, video_id, title, json_extract(meta, '$.channel') AS channel, json_extract(meta, '$.duration') AS duration FROM jobs
+                  WHERE status='done' AND COALESCE(kind, '')!='music' AND song IS NULL AND json_extract(meta, '$.comments') IS NOT NULL ORDER BY COALESCE(finished, created) DESC, id DESC"""):
+        if not SING_RE.search(j["title"] or ""):
+            continue
+        try:
+            at = os.path.getmtime(extra(j["video_id"], "comments.json"))
+        except OSError:
+            continue
+        keep.add(j["video_id"])
+        if SUNG.get(j["video_id"], (0,))[0] != at:
+            SUNG[j["video_id"]] = (at, songs_of(j["video_id"]))
+        rows, end = SUNG[j["video_id"]][1], j["duration"] or 10 ** 7
+        for i, r in enumerate(rows):
+            stop = min(rows[i + 1]["t"] if i + 1 < len(rows) else end, r["t"] + SONG_MAX, end)
+            if stop - r["t"] >= 30 and not TALK_RE.match(r["title"]):
+                out.append({"id": j["id"], "start": r["t"], "stop": stop, "label": r["title"], "title": j["title"], "channel": j["channel"]})
+    for k in set(SUNG) - keep:
+        SUNG.pop(k, None)
+    return out
+
+
+@app.get("/api/songs")
+def songs():
+    """노래 화면에 쓸 것을 한 번에: 받은 노래(최근 받은 순 · gone = 원본이 사라짐) · 방송에서 부른 노래"""
+    return {"songs": q("""SELECT id, title, json_extract(meta, '$.channel') AS channel, json_extract(meta, '$.duration') AS duration, json_extract(meta, '$.source_gone') IS NOT NULL AS gone
+                          FROM jobs WHERE status='done' AND (kind='music' OR song IS NOT NULL) ORDER BY COALESCE(finished, created) DESC, id DESC"""), "sung": sung_songs()}
 
 
 @app.delete("/api/list_items/{iid}")
@@ -4983,9 +5432,9 @@ def delete_job(jid: int, files: bool = False):  # 목록에서 제거. files=1 �
     if files and jid in MERGING:
         raise HTTPException(409, "녹화 조각을 합치는 중입니다 (끝난 뒤에)")
     if files:
-        j = q("SELECT filepath, title FROM jobs WHERE id=? AND status!='downloading'", (jid,))
+        j = q("SELECT filepath, title, song FROM jobs WHERE id=? AND status!='downloading'", (jid,))
         if j:
-            n = remove_files(j[0]["filepath"])
+            n = remove_files(j[0]["filepath"]) + remove_files(j[0]["song"])
             forget(jid)
             log(f"목록과 파일 삭제: {j[0]['title']} (파일 {n}개)")
         return
@@ -5123,7 +5572,7 @@ def update_sub(sid: int, body: Opts):  # 이후 다운로드부터 적용 (대�
     if was and body.whole and not was[0]["whole"]:
         start_backfill(q("SELECT * FROM subs WHERE id=?", (sid,))[0])
     elif was and was[0]["whole"] and not body.whole:  # 전체 받기를 끔 → 아직 안 받은 밀린 영상은 대기에서 빼고 '구독 전 영상'으로 적음 (다음 확인이 다시 넣지 않게)
-        out = q("DELETE FROM jobs WHERE sub_id=? AND status='queued' AND pri<0 AND filepath IS NULL AND kind!='music' RETURNING video_id", (sid,))
+        out = q("DELETE FROM jobs WHERE sub_id=? AND status='queued' AND pri<0 AND filepath IS NULL AND kind!='music' AND song IS NULL RETURNING video_id", (sid,))
         for r in out:
             q("INSERT OR IGNORE INTO seen(key, t) VALUES(?,?)", (f"old:{sid}:{r['video_id']}", time.time()))
         if out:
@@ -5156,7 +5605,7 @@ def delete_sub(sid: int):
     # 영상으로 잡혀 그 채널 목록에 섞이고 · 그 채널의 저장 폴더 설정을 따르고 · 점검이 '원본 사라짐'으로 잘못 표시했음
     q("UPDATE jobs SET sub_id=NULL WHERE sub_id=?", (sid,))
     q("DELETE FROM subs WHERE id=?", (sid,))
-    q("DELETE FROM seen WHERE key LIKE ? OR key LIKE ? OR key=?", (f"base:{sid}:%", f"old:{sid}:%", f"songs:{sid}"))  # 구독 번호는 다시 쓰임
+    q("DELETE FROM seen WHERE key LIKE ? OR key LIKE ? OR key=?", (f"base:{sid}:%", f"old:{sid}:%", f"songs2:{sid}"))  # 구독 번호는 다시 쓰임
     q("DELETE FROM removed WHERE sub_id=?", (sid,))  # 그 채널의 '지운 영상' 기억도 (다시 구독하면 처음처럼)
     if n:
         log(f"구독 삭제 → 대기 중이던 영상 {n}개도 대기열에서 뺌")
@@ -5348,6 +5797,8 @@ def redownload(jid: int):  # 기존 파일과 딸린 파일(썸네일·자막·n
     if jid in SAVING or jid in MERGING:
         raise HTTPException(409, "녹화를 저장하거나 합치는 중입니다 (끝난 뒤에)")
     j = q("SELECT filepath, live, url, video_id, live_open FROM jobs WHERE id=? AND status!='downloading'", (jid,))
+    if j and j[0]["video_id"].startswith("file-"):
+        raise HTTPException(400, "폴더에서 찾은 파일이라 원본 주소를 몰라 다시 받을 수 없습니다")
     if j and j[0]["live"] and j[0]["filepath"] and os.path.isfile(j[0]["filepath"]):
         # 끝난 방송은 다시 녹화할 수 없음 → 지우면 녹화본만 사라짐 (예전엔 지운 뒤 '방송 중이 아님' 오류로 녹화를 잃었음)
         raise HTTPException(400, "생방송 녹화는 다시 받을 수 없습니다 (끝난 방송은 다시 녹화 안 됨 · 녹화 파일만 지워짐). 치지직 '다시보기' 주소로 받으세요")
@@ -5863,7 +6314,10 @@ def put_settings(body: dict):
     errors = {k: why for k, v in body.items() if (why := bad_setting(k, v))}
     if errors:
         raise HTTPException(400, "잘못된 설정: " + ", ".join(f"{k} ({why})" for k, why in errors.items()))
+    was = settings()
     for k, v in body.items():
         if k in DEFAULTS:
             q("INSERT OR REPLACE INTO settings VALUES(?,?)", (k, str(v).strip()))
+    if diff := [f"{k}: {was[k] or '(비움)'} → {v or '(비움)'}" for k, v in body.items() if was[k] != v]:
+        note("설정 바꿈: " + " · ".join(diff))
     return settings()
