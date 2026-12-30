@@ -1975,6 +1975,24 @@ assert main.q("SELECT COUNT(*) n FROM jobs")[0]["n"] == 0 and not main.events()
 assert main.backup_db(force=True)
 main.DB, main.BACKUP_DIR, main.OUT, main.EVENTS = keep_env
 
+# 채팅 · 댓글 · 받아쓰기도 받는 폴더에 사본: 설정 폴더가 통째로 없어져도 켤 때 되살림 (2.4.1)
+keep_env = (main.EXTRA, main.OUT, main.EVENTS)
+main.EXTRA, main.OUT, main.EVENTS = tempfile.mkdtemp(), tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "events.jsonl")
+put = lambda kind, text, vid="chzzk-live-77": open(main.extra(vid, kind), "w").write(text)
+has = lambda d_: sorted(os.listdir(d_))
+put("chat.jsonl", "a\n"), put("live_chat.json.part", "반", "yt77"), put("live_chat.json.part-Frag3", "x", "yt77"), put("comments.json.tmp", "x"), os.makedirs(os.path.join(main.EXTRA, "clip-1"))
+assert main.mirror_extra() == 2 and main.mirror_extra() == 0
+put("chat.jsonl", "a\nb\n")  # 녹화하며 늘어난 채팅
+os.rename(main.extra("yt77", "live_chat.json.part"), main.extra("yt77", "live_chat.json"))
+assert main.mirror_extra() == 2 and has(main.extra_side()) == ["chzzk-live-77.chat.jsonl", "yt77.live_chat.json"]
+main.EXTRA = os.path.join(tempfile.mkdtemp(), "새 설정", "extra")
+assert main.mirror_extra(back=True) == 2 and open(main.extra("chzzk-live-77", "chat.jsonl")).read() == "a\nb\n" and "되살림" in main.events()[0]["msg"]
+put("chat.jsonl", "a\nb\nc\n")
+assert main.mirror_extra(back=True) == 0 and open(main.extra("chzzk-live-77", "chat.jsonl")).read() == "a\nb\nc\n"  # 있는 것은 덮지 않음
+main.drop_extra("chzzk-live-77")  # 목록에서 지우면 사본도 (다시 켤 때 되살아나지 않게)
+assert has(main.extra_side()) == ["yt77.live_chat.json"] and main.mirror_extra(back=True) == 0
+main.EXTRA, main.OUT, main.EVENTS = keep_env
+
 # ── 2.2.0 ───────────────────────────────────────────────────────────────────
 # 달력 · 날짜 순의 날: 받을 때 적어 둔 day(올린 시각을 서버 시간대로 본 날)가 있으면 그 날, 없으면(2.1.3 까지 받은 것) 올라온 날 그대로,
 # 직접 녹화한 방송은 예전처럼 녹화를 시작한 날 (day 가 적혀 있어도)

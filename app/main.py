@@ -169,7 +169,7 @@ LOG = collections.deque(maxlen=200)  # ponytail: 활동 기록은 메모리에�
 THREADS = {}
 STARTED = time.time()
 VERSIONS = {}
-APP_VERSION = "2.4.0"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
+APP_VERSION = "2.4.1"       # 수정할 때마다 올리고 CHANGELOG.md 에 릴리스 노트 추가
 UPDATE_CHECK_SEC = 12 * 3600  # yt-dlp/deno 최신 버전 확인 주기
 
 
@@ -2220,7 +2220,7 @@ def extra(vid, kind):
 
 def drop_extra(vid):
     """목록에서 지운 영상의 덤 파일 · 바뀐 기록 지우기"""
-    for f in glob.glob(glob.escape(extra(vid, "")) + "*"):
+    for f in glob.glob(glob.escape(extra(vid, "")) + "*") + glob.glob(glob.escape(os.path.join(extra_side(), os.path.basename(extra(vid, "")))) + "*"):
         rm(f)
     for tb in ("history", "watched", "marks", "list_items"):
         q(f"DELETE FROM {tb} WHERE video_id=?", (vid,))
@@ -3749,12 +3749,45 @@ def backup_db(force=False):
     return out
 
 
+def extra_side():
+    return os.path.join(OUT, ".chitube-backup", "extra")
+
+
+def mirror_extra(back=False):
+    """채팅 · 댓글 · 받아쓰기 등 영상별 덤 파일(EXTRA)의 사본을 받는 폴더에도 둠 (새것 · 바뀐 것만) → 옮긴 개수.
+    back = 켤 때 거꾸로: 설정 폴더에 없는 것만 되살림 (업데이트하며 폴더를 통째로 바꾸면 채팅이 모두 사라졌음 — 생방송 채팅은 다시 받을 수 없음)"""
+    src, dst = (extra_side(), EXTRA) if back else (EXTRA, extra_side())
+    n = 0
+    if not os.path.isdir(src):
+        return n
+    os.makedirs(dst, exist_ok=True)
+    for e in os.scandir(src):
+        if not e.is_file() or e.name.endswith(".tmp") or "-Frag" in e.name:  # 쓰는 중인 조각 · clip-* 임시 폴더는 뺌
+            continue
+        out = os.path.join(dst, e.name)
+        try:
+            if os.path.exists(out):
+                a, b = e.stat(), os.stat(out)
+                if back or (a.st_size == b.st_size and a.st_mtime <= b.st_mtime + 2):
+                    continue
+            shutil.copy2(e.path, out + ".tmp")  # 쓰다 꺼져도 반쪽 파일이 남지 않게
+            os.replace(out + ".tmp", out)
+            if not back and os.path.exists(out + ".part"):  # 다 받아 이름이 바뀐 채팅의 옛 사본 (남기면 되살릴 때 채팅이 두 번씩 나옴)
+                rm(out + ".part")
+            n += 1
+        except FileNotFoundError:  # 옮기는 사이 지워지거나 이름이 바뀐 파일
+            continue
+    if n and back:
+        event("extra", f"없어진 채팅 · 댓글 · 받아쓰기 파일 {n}개를 받는 폴더의 백업에서 되살림")
+    return n
+
+
 def repair_db():
     """시작할 때 DB 가 깨졌는지 확인 → 깨졌으면 그 파일은 옆에 남기고(app.db.broken-날짜) 가장 최근 자동 백업으로 되돌림.
     (정전 · 디스크 오류로 DB 가 깨지면 프로그램이 아예 안 켜졌음.) 백업이 없으면 빈 목록으로 시작 — 받아 둔 영상은 '저장 폴더 읽기'가 목록에 다시 넣음.
     DB 를 열지 못하는 것(권한 · 잠김)은 깨진 게 아니므로 건드리지 않음.
     DB 가 아예 없을 때(설정 폴더를 지우고 새로 설치 — 업데이트하며 폴더를 통째로 바꾼 경우)도 받는 폴더에 자동 백업이 있으면 그것으로 시작:
-    목록 · 구독 · 설정 · 시청 기록이 이어짐 (로그인 정보와 저장한 채팅 · 댓글은 설정 폴더에만 있어 이어지지 않음)"""
+    목록 · 구독 · 설정 · 시청 기록이 이어짐 (채팅 · 댓글 · 받아쓰기는 mirror_extra 가 되살림. 로그인 정보는 설정 폴더에만 있어 이어지지 않음)"""
     side = sorted(glob.glob(os.path.join(OUT, ".chitube-backup", "chitube-*.db.gz")))
     fresh = missing = not os.path.exists(DB)
     if fresh and not side:
@@ -3847,7 +3880,7 @@ def hourly():
     구독 확인과 따로 도는 스레드에서: 큰 저장 폴더를 읽거나 NAS 가 멈칫하는 동안 구독 확인(유튜브 생방송 시작을 알아채는 곳)이 서 있지 않게"""
     try:
         q("DELETE FROM upcoming WHERE start < ?", (time.time() - 86400,))  # 지난 예약 방송 기록
-        for name, f in (("목록 자동 백업", backup_db), ("저장 폴더 읽기", scan_library), ("정리 못 한 녹화 다시 정리", retry_unsaved), ("파일 지문", sum_bg), ("저장 폴더 이어 읽기", scan_more)):
+        for name, f in (("목록 자동 백업", backup_db), ("채팅 · 댓글 백업", mirror_extra), ("저장 폴더 읽기", scan_library), ("정리 못 한 녹화 다시 정리", retry_unsaved), ("파일 지문", sum_bg), ("저장 폴더 이어 읽기", scan_more)):
             try:
                 f()
             except Exception as e:
@@ -4150,6 +4183,10 @@ def kept_or_none(j):
 async def lifespan(app):
     os.makedirs(CONFIG, exist_ok=True)
     repair_db()
+    try:  # 녹화를 이어서 시작하기 전에 (새 채팅은 되살린 파일 뒤에 이어 적힘)
+        mirror_extra(back=True)
+    except OSError as e:
+        log(f"채팅 · 댓글 되살리기 실패: {str(e)[:150]}")
     init_db()
     tidy = []  # 녹화는 끝나고 mp4 로 저장하던 중 재시작됨 → 다시 저장
     resume_live = []  # 재시작으로 끊긴 녹화 → 이어서 녹화할 것
@@ -4198,10 +4235,11 @@ async def lifespan(app):
     # (다음 시작 때 녹화분 보존 → 방송이 이어지면 새 조각으로). 예전엔 Docker 가 강제로 끝낼 때까지 기다렸음
     for r in q("SELECT video_id FROM jobs WHERE status='downloading' AND live=1"):
         stop_recording(r["video_id"])
-    try:
-        backup_db(force=True)
-    except Exception as e:
-        log(f"목록 자동 백업 실패: {str(e)[:150]}")
+    for name, f in (("목록 자동 백업", lambda: backup_db(force=True)), ("채팅 · 댓글 백업", mirror_extra)):
+        try:
+            f()
+        except Exception as e:
+            log(f"{name} 실패: {str(e)[:150]}")
     log("종료")
 
 

@@ -4,6 +4,13 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.4.1 — 2026-12-30
+Saved chat now survives replacing the whole folder during an update. Settings, videos and subscriptions carry over.
+### Fixed
+- Chat, comments and transcripts were lost when the `config` folder was gone → copies are now also kept in `.chitube-backup/extra` in the download folder, and missing files are restored at start-up. The copies are refreshed every hour and at shutdown
+  - **Keep your `config` folder for this one update to 2.4.1.** The copies are first made after 2.4.1 starts
+  - Chat that is already gone cannot be brought back
+
 ## v2.4.0 — 2026-12-30
 A place just for songs. Make playlists from the songs you pick, and find every song in both the channel folder and the songs folder. Settings, videos and subscriptions carry over.
 ### New
