@@ -1553,13 +1553,34 @@ def fake_open(url, timeout=None):
     return Resp(pics[name].pop(0))
 real_open, main.urllib.request.urlopen = main.urllib.request.urlopen, fake_open
 tj, tm = {"video_id": "thumbchg001", "filepath": vp}, {}
-assert not main.check_thumb(tj, tm) and tm == {"thumb_md5": main.hashlib.md5(b"A").hexdigest(), "thumb_src": "maxresdefault"}
+assert not main.check_thumb(tj, tm) and tm == {"thumb_md5": main.hashlib.md5(b"A").hexdigest(), "thumb_src": "maxresdefault", "thumb_hq": 1}
 assert not main.check_thumb(tj, tm)
 assert main.check_thumb(tj, tm)
 assert open(f"{tb}/v [thumbchg001].jpg", "rb").read() == b"B" and not _os.path.exists(f"{tb}/v [thumbchg001].webp")
 old = main.q("SELECT id, old FROM history WHERE video_id='thumbchg001' AND kind='thumb'")
 assert len(old) == 1 and old[0]["old"].startswith("thumbchg001.thumb-") and old[0]["old"].endswith(".webp")
 assert open(_os.path.join(main.EXTRA, old[0]["old"]), "rb").read() == b"old-webp"
+# 작은 그림만 있던 영상에 큰 그림이 생김 → 바꾸되 '썸네일 바뀜'으로 적지 않음. 큰 그림이 잠깐 안 보여도 작은 것으로 덮지 않음
+def _jpg(size, name):
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s={size}", "-frames:v", "1", f"{tb}/{name}.jpg"], check=True)
+    return open(f"{tb}/{name}.jpg", "rb").read()
+big, small, vp3 = _jpg("1280x720", "big"), _jpg("640x480", "w [thumbchg003]"), f"{tb}/w [thumbchg003].mp4"
+now3, tj3, tm3 = (lambda: open(f"{tb}/w [thumbchg003].jpg", "rb").read()), {"video_id": "thumbchg003", "filepath": vp3}, {}
+pics = {"sddefault": [small]}
+assert not main.check_thumb(tj3, tm3) and tm3["thumb_src"] == "sddefault" and now3() == small
+pics = {"maxresdefault": [big, big]}
+assert not main.check_thumb(tj3, tm3) and tm3["thumb_src"] == "maxresdefault" and now3() == big
+pics = {"sddefault": [small]}
+assert not main.check_thumb(tj3, tm3) and now3() == big and not main.q("SELECT 1 FROM history WHERE video_id='thumbchg003'")
+# 다시 압축된 그림 → 같은 그림의 원본으로 조용히 바꿈 · 다른 그림이면 예전 것을 남기고 '바뀜'
+subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", f"{tb}/big.jpg", "-q:v", "9", f"{tb}/w [thumbchg003].jpg"], check=True)
+pics, tm3 = {"maxresdefault": [big]}, {}
+assert now3() != big and not main.check_thumb(tj3, tm3) and now3() == big and tm3["thumb_hq"] == 1
+subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "mandelbrot=s=1280x720", "-frames:v", "1", f"{tb}/other.jpg"], check=True)
+other = open(f"{tb}/other.jpg", "rb").read()
+pics, tm3 = {"maxresdefault": [other]}, {}
+assert main.check_thumb(tj3, tm3) and now3() == other and len(main.q("SELECT 1 FROM history WHERE video_id='thumbchg003'")) == 1 and not _os.path.exists(f"{tb}/w [thumbchg003].jpg.tmp")
+assert main.chzzk_thumb_size({"livePlaybackJson": '{"thumbnail": {"types": ["270", "480", "1080"]}}'}) == "1080" and main.chzzk_thumb_size({}) == main.chzzk_thumb_size({"livePlaybackJson": "x"}) == "480"
 pics = {"hqdefault": [b"H"]}
 tm2 = {}
 assert not main.check_thumb({"video_id": "thumbchg002", "filepath": vp}, tm2) and tm2["thumb_src"] == "hqdefault"

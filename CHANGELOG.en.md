@@ -4,6 +4,25 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.6.0 — 2026-12-30
+Streamer pages show the channel banner (moving ones too) and description, you can correct the song list yourself, plus a tidier first Songs page and Posts tab, and thumbnails in their original quality. Settings, videos and subscriptions carry over.
+### New
+- **Channel banner and description**: streamer pages show the banner, description and links, like YouTube. Click the description for the full text, all links and the join date
+  - YouTube's **moving banners** are saved too: cut from the video you already have, or, if you don't have it, only those 30 seconds or so are downloaded
+  - Checked every three days per subscription. When a banner or description changes, **the earlier one is kept**. Chzzk has descriptions only (no banners)
+- **Correct the song list**: **⋯ → Not a song** for things that are not songs, **Manage → Mark as a song** on the watch page for songs that were missed. The songs folder follows (the video in the channel folder stays), and automatic checks never undo your choice. Songs sung on stream can be fixed line by line or for the whole stream
+- The first Songs page looked like a different site → it now keeps the same menu and address bar as Home, with the banner as a rounded card. The picture is stretched less, so it is sharper
+- The Songs pages are now titled **ChiTube Music**
+- **Posts looked like one long page** → each post is now its own card, with a heading for every month. Photos are small and side by side (click for the original), and posts longer than four lines are folded with **Show more**
+- Page numbers, ten posts at a time, replace the ever-growing **Load more**
+- There was no way to see how far posts had been saved → **Settings → Status** and the channel's **Posts** tab now show posts read, photos saved, the next check and why a check failed
+### Fixed
+- **Sharper thumbnails**: YouTube thumbnails were compressed a second time when saved → the original (1280×720) is now kept as is. Existing videos are switched over during the audits, 500 at a time; if the picture has changed since, the earlier one is kept too
+  - Videos stuck at 640×480 get the large picture if YouTube has it. Live Chzzk thumbnails use the largest size, and thumbnails made from a video frame go up to 1080p
+- The **Save to my computer** button is now just **Save**
+- On the watch page, only the last one or two buttons dropped to a second line when space ran short → the six buttons now move as one group
+- Buttons at the very bottom of a page could be stuck behind the mini player
+
 ## v2.5.0 — 2026-12-30
 Save posts of the channels you subscribe to, gather subscriptions into groups, and a tidier Songs page. Settings, videos and subscriptions carry over.
 ### New

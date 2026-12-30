@@ -137,7 +137,7 @@ There are six menus. The **address bar** at the top stays on every page; type wo
 
 - The **notice strip** under the address bar shows only what needs attention: YouTube block pause, new errors, free space, updates.
 - Red dot = YouTube, green dot = Chzzk. The left edge of the address bar takes the same colour when you paste an address.
-- **Streamer page**: **Show videos** on a subscription, or the streamer's name on the watch page, opens that person's videos, Shorts, live streams, songs, calendar and "source gone" as tabs. Chzzk and YouTube subscriptions with the same name share one page.
+- **Streamer page**: **Show videos** on a subscription, or the streamer's name on the watch page, opens that person's videos, Shorts, live streams, songs, calendar and "source gone" as tabs. Chzzk and YouTube subscriptions with the same name share one page. At the top are the channel's banner, description and links (YouTube's moving banners too); click the description for the full text, all links, the join date and **earlier banners and descriptions**. It is checked every three days, so it appears a little while after updating or subscribing. Chzzk has descriptions only.
 - **Upcoming broadcasts** are YouTube scheduled streams and premieres only (Chzzk does not publish schedules). Storage and login are checked 30 minutes before the start, and you are told only if something is wrong.
 - Every page has its own address, so the browser's Back button works.
 - **English / 한국어** at the top right switches the UI language (remembered in the browser). Log and error messages written by the server stay in Korean.
@@ -165,7 +165,7 @@ Paste a channel (or playlist) address and press **Subscribe**, then choose in th
 | Title words · minimum length | Only when the title contains / skip when it contains (comma-separated), skip if shorter than N minutes |
 | What to download | **Only videos uploaded after subscribing** (default): videos already there are not downloaded / **Everything already uploaded too**: newest first, with gaps filled by the daily audit (YouTube spread over days by the daily limit). Live streams are recorded either way |
 
-With **Posts** on, the channel's posts (text, photos, polls, attached videos) are saved, including old ones, and checked twice a day. Read them in the **Posts** tab of the streamer page. Photos are in the `게시글` folder inside the channel folder. YouTube does not give exact dates, so old posts show e.g. "around 2025". Comments and Chzzk posts are not saved.
+With **Posts** on, the channel's posts (text, photos, polls, attached videos) are saved, including old ones, and checked twice a day. Read them in the **Posts** tab of the streamer page, ten per page (click a photo for the original, **Show more** for long posts). Progress is shown at the top of that tab and under **Settings → Status**. Photos are in the `게시글` folder inside the channel folder. YouTube does not give exact dates, so old posts show e.g. "around 2025". Comments and Chzzk posts are not saved.
 
 Posts from the last seven days also show under **New posts** on Home, and the search box finds posts too.
 
@@ -199,7 +199,7 @@ Click a downloaded video to open the watch page. (Videos that are downloading, w
 | What you want | How |
 | --- | --- |
 | Mark this moment | **Bookmark** → a note (optional). Shown under the video and on the stream map; the latest ones gather on Home. Remove with ✕ |
-| Download only this part | **Save a clip** → **From here** at the start, **To here** at the end → **Save to my computer**. Up to one hour; it is not re-encoded, so the start may move a few seconds earlier. Nothing is kept on the server |
+| Download only this part | **Save a clip** → **From here** at the start, **To here** at the end → **Save**. Up to one hour; it is not re-encoded, so the start may move a few seconds earlier. Nothing is kept on the server |
 | Find a song in a singing stream | When a saved comment holds a timeline (time + song name, three lines or more) a **Songs** list appears. Click a time to jump there. Only for videos saved with **Save YouTube comments** on (Settings → Download → Also save) |
 | Collect favourites and play them in order | **Add to list** → pick a list, or type a new name and **Create and add**. **Add to list** next to a song adds only that song (start to end). Open a list under **Playlists · Collections** on Home and press **Play all** |
 | Keep the parts of a concert together | In **Add to list**, create the list as a **Collection**. Other videos of the same collection appear at the top of Up next |
@@ -226,13 +226,15 @@ The **Songs** menu holds only your downloaded songs. Tap one and a **player bar*
 | Hear one artist | Pick them in the **Artists** row. **Add to playlist** adds all their songs, and the list on the right sets the order (recently added, upload date, title) |
 | Change repeat | The repeat button in the player bar: all, one, off (on phones, in the opened player) |
 | Songs sung on stream | The **Sung on stream** playlist lists each song on its own line: only videos whose title looks like a singing stream and whose saved comments hold a song timeline. Add missing ones from the song list on the watch page with **Add to list** |
+| Something here is not a song | **⋯ → Not a song**. Only the file in the songs folder is removed; the video in the channel folder stays. For songs sung on stream, just that line goes |
+| A song is missing | **Manage → Mark as a song** on the watch page (**Mark as a singing stream** for streams with a song timeline in the comments). Automatic checks never undo your choice |
 
 Keyboard: Space = play / pause, ← → = 5 seconds in the opened player, Esc = collapse.
 
 ### Video window (Manage)
 
 
-- Play in the browser, **Save to my computer** (the file exactly as stored on the server), open the original page
+- Play in the browser, **Save** (the file exactly as stored on the server), open the original page
 - It remembers where you stopped and **continues from there** next time (a video watched to the end starts over). The card shows how far you watched as a bar
 - You can also fix the watch history by hand: in the info box on the watch page, **Mark as watched** (leaves Continue watching, starts over next time, and the card gets a **Watched** tag) and **Clear watch history** (removes the saved position and the watched mark). On the home page, the × on a **Continue watching** card clears it right there. Video files stay as they are
 - **Retry**: the existing file is replaced only after the new download succeeds. If it fails, or the new file is shorter than the old one (trimmed by the uploader in the meantime, or incomplete), or the new file could not be checked, the old file is kept. (A finished live recording cannot be downloaded again.)
@@ -432,7 +434,7 @@ ChiTube checks for new versions every 12 hours and tells you in the notice strip
 | YouTube "confirm you're not a bot" · repeated failures | ChiTube is resting automatically. Wait, or log in to YouTube and keep concurrent downloads at 1 |
 | "Members only" · "Age verification required" | [Log in](#5-login-members-only--age-restricted-videos) with that account |
 | Chzzk "adult verification required" | Log in with an age-verified Naver account and retry |
-| Won't play in the browser | Videos are saved as downloaded, so depending on the format (AV1, VP9, H.265…) your browser may not play it — the watch page then says so. Most YouTube videos are AV1, and Safari (iPhone, iPad, Mac) plays AV1 only on recent devices that can decode it. Open it in Chrome or Edge on a computer, or use **Save to my computer** and watch with VLC, Plex or Jellyfin |
+| Won't play in the browser | Videos are saved as downloaded, so depending on the format (AV1, VP9, H.265…) your browser may not play it — the watch page then says so. Most YouTube videos are AV1, and Safari (iPhone, iPad, Mac) plays AV1 only on recent devices that can decode it. Open it in Chrome or Edge on a computer, or use **Save** and watch with VLC, Plex or Jellyfin |
 | New downloads stopped | Check for a free-space notice → free up space or lower the minimum free space in Settings → More settings |
 
 View logs (server terminal):

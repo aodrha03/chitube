@@ -2026,7 +2026,10 @@ def broken(ch, s_):
     raise OSError("끊김")
 main.post_pages = broken  # 읽다 끊겨도 읽은 데까지는 담고, 확인한 때를 적어 바로 되풀이하지 않음
 main.q("UPDATE subs SET posts_at=0, posts_all=0 WHERE id=?", (sid_,))
-assert main.posts_due() == 1 and main.posts_due() == 0 and got_()["posts"][0]["id"][-1] == "6" and got_()["gone"] == 1
+st_ = lambda: next(x for x in main.posts_state() if x["sub"] == sid_)
+assert st_()["next"] == 0 and st_()["pics"] >= st_()["have"] and not st_()["now"]
+assert main.posts_due() == 1 and "끊김" in st_()["err"] and st_()["n"] == got_()["all"] and st_()["next"] > time.time() + 43000 and not main.POST_NOW  # 현황: 실패한 까닭이 남고, 끝나면 '하는 중'이 풀림
+assert main.posts_due() == 0 and got_()["posts"][0]["id"][-1] == "6" and got_()["gone"] == 1
 main.post_pages = lambda ch, s_: iter([([], True)])  # 갑자기 하나도 안 보임 → 사라졌다고 하지 않음
 main.posts_check(sub_(), main.settings())
 assert got_()["gone"] == 1
@@ -2036,6 +2039,10 @@ try:
 except main.HTTPException as e:
     assert e.status_code == 404
 main.post_pages, main.urllib.request.urlopen, main.time.sleep = keep_p, keep_open, keep_sleep
+for i in range(16):  # 화면은 열 개씩 쪽으로 넘김: 겹치거나 빠지는 글이 없어야 함
+    main.q("INSERT INTO posts(id,ch,ord,t,prec,text,data,seen) VALUES(?,?,?,?,0,'','{}',1)", (f"pg{i}", main.channel_base(sub_()["url"]), 500 + i, 1000 + i))
+pg_ = [[p["id"] for p in got_(page=n)["posts"]] for n in (1, 2, 3, 4)]
+assert [len(x) for x in pg_[:2]] == [10, 10] and not pg_[3] and len(set(sum(pg_, []))) == len(sum(pg_, [])) == got_()["total"], pg_
 main.q("DELETE FROM subs WHERE id=?", (sid_,))
 main.q("DELETE FROM posts")
 
@@ -2252,8 +2259,72 @@ rows4 = lambda: main.q("SELECT id, title, filepath, song FROM jobs WHERE status=
 os.remove(a1); os.remove(b3)
 assert main.mend_songs(rows4(), {R("twosong0001")["id"]}) == {R("twosong0001")["id"]} and os.path.isfile(a1) and R("twosong0003")["song"] == ""
 assert main.place_songs() == 1 and os.path.isfile(b3)
+# 2.6.0: 노래인지 사용자가 직접 고침 — 노래 폴더의 것만 치우고, 자동 확인이 되돌리지 않음
+S = lambda vid, on, start=None: main.set_song(R(vid)["id"], main.SongIn(on=on, start=start))
+insong = lambda vid: any(x["id"] == R(vid)["id"] for x in main.songs()["songs"])
+assert S("twosong0001", False) == {"song_as": "one", "song_on": False} and os.path.isfile(a1) and not os.path.exists(b1) and not insong("twosong0001")
+assert main.add_entries([E("twosong0001", "새벽 (Cover)")], "videos", 980) == 0 and R("twosong0001")["song"] is None and main.place_songs() == 0
+main.q("UPDATE jobs SET sub_id=NULL WHERE video_id='twosong0001'")  # 구독을 지웠다가 다시 만들어도
+main.add_entries([E("twosong0001", "새벽 (Cover)")], "music", 980, filt=False)
+assert (R("twosong0001")["kind"], R("twosong0001")["song"], R("twosong0001")["sub_id"]) == ("videos", None, 980)
+assert S("twosong0001", True)["song_on"] and os.path.isfile(b1) and insong("twosong0001") and S("twosong0001", True)["song_on"]
+# 노래 폴더에만 있던 것 → 채널 폴더로 옮긴 뒤 노래에서 뺌 · 옮기지 못하면 아무것도 지우지 않음
+b5 = put("Music/두 곳 가수/2026-03-05 - 티저 (Cover) [twosong0005].mp4")
+main.q("INSERT INTO jobs(video_id,url,title,sub_id,opts,status,kind) VALUES('twosong0005','https://www.youtube.com/watch?v=twosong0005','티저 (Cover)',980,'{}','queued','music')")
+done("twosong0005", b5)
+keep_link, os.link, main.free_space = os.link, lambda *a: (_ for _ in ()).throw(OSError("EXDEV")), lambda p: (p, 0)
+try:
+    S("twosong0005", False); assert 0
+except main.HTTPException as e:
+    assert e.status_code == 507
+assert os.path.isfile(b5) and (R("twosong0005")["kind"], R("twosong0005")["song"], R("twosong0005")["filepath"]) == ("music", None, b5)
+os.link, main.free_space = keep_link, real_free
+S("twosong0005", False); r5 = R("twosong0005")
+assert r5["kind"] == "videos" and r5["song"] is None and "/YouTube/" in r5["filepath"] and os.path.isfile(r5["filepath"]) and not os.path.exists(b5)
+main.delete_job(r5["id"], files=True)
+# 방송에서 부른 노래: 한 줄만 빼기 · 방송 통째로 · 제목에 노래 낱말이 없는 방송 넣기
+main.q("INSERT INTO jobs(video_id,url,title,status,kind,live,filepath,meta,finished) VALUES('sungfix0001','https://x','저녁 노래 방송','done','streams',1,?,?,1)", (a1, json.dumps({"comments": 1, "duration": 4000})))
+real_of, main.songs_of = main.songs_of, lambda v: [{"t": 100, "title": "가"}, {"t": 400, "title": "나"}] if v == "sungfix0001" else real_of(v)
+open(main.extra("sungfix0001", "comments.json"), "w").write("[]")
+sg = lambda: [x["label"] for x in main.sung_songs() if x["id"] == R("sungfix0001")["id"]]
+assert sg() == ["가", "나"]
+S("sungfix0001", False, 100); assert sg() == ["나"]
+assert S("sungfix0001", False) == {"song_as": "sung", "song_on": False} and sg() == []
+main.q("UPDATE jobs SET title='저녁 잡담' WHERE video_id='sungfix0001'")
+assert S("sungfix0001", True)["song_on"] and sg() == ["가", "나"]
+main.songs_of = real_of; main.q("DELETE FROM jobs WHERE video_id='sungfix0001'"); os.remove(main.extra("sungfix0001", "comments.json"))
 main.delete_job(R("twosong0003")["id"], files=True)  # 파일까지 지우면 두 곳 다
 assert not os.path.exists(b3) and not os.path.exists(r3["filepath"]) and not R("twosong0003")
+# ── 2.6.0 ── 채널 배너 · 설명 · 링크: 바뀔 때만 한 줄 더 · 움직이는 배너는 받아 둔 영상에서 잘라 만듦
+def cpage(desc, banner):
+    return {"metadata": {"channelMetadataRenderer": {"description": desc, "vanityChannelUrl": "http://www.youtube.com/@two"}}, "header": {"x": banner}}
+VB = {"videoBannerViewModel": {"playbackCommand": {"watchEndpoint": {"videoId": "bannervid01", "watchEndpointClipConfig": {"clipConfig": {"startTimeMs": "1000", "endTimeMs": "7000"}}}}}}
+IB = {"imageBannerViewModel": {"image": {"sources": [{"url": "https://img/a=w1060", "width": 1060}, {"url": "https://img/a=w2560", "width": 2560}]}}}
+AB = {"aboutChannelViewModel": {"subscriberCountText": "구독자 1명", "joinedDateText": {"content": "가입일: 2020. 1. 1."}, "links": [
+    {"channelExternalLinkViewModel": {"title": {"content": "집"}, "link": {"content": "example.com", "commandRuns": [{"url": "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.com%2Fa"}]}}},
+    {"channelExternalLinkViewModel": {"title": {"content": "나쁜 것"}, "link": {"content": "x", "commandRuns": [{"url": "https://www.youtube.com/redirect?q=javascript%3Aalert(1)"}]}}}]}}
+got = main.chan_page(cpage("안녕\n둘째 줄", VB), AB)
+assert got["clip"] == ["bannervid01", 1.0, 7.0] and "img" not in got and got["links"] == [{"name": "집", "url": "https://example.com/a"}] and got["handle"] == "@two" and got["joined"] == "가입일: 2020. 1. 1.", got
+assert main.chan_page(cpage("", IB), AB)["img"] == "https://img/a=w2560" and main.chan_page(cpage("", {}), {})["links"] is None
+assert fails(lambda: main.chan_page({"header": {}}, {}), "읽지 못함")
+csub = main.q("SELECT * FROM subs WHERE id=980")[0]
+cv = put("YouTube/두 곳 가수/배너 영상 [bannervid01].mp4")
+main.q("INSERT INTO jobs(video_id,url,title,sub_id,status,kind,filepath,meta) VALUES('bannervid01','https://x','배너 영상',980,'done','videos',?,'{}')", (cv,))
+real_read, answer = main.chan_read, {}
+main.chan_read = lambda sub, s: json.loads(json.dumps(answer))
+look = lambda: main.channel("980")
+answer = got | {"clip": ["bannervid01", 0, 2]}
+main.chan_check(csub, main.settings()); c1_ = look()
+assert c1_["loop"] and c1_["img"] and c1_["old"] == [] and main.probe_duration(main.chan_file(c1_["id"], "mp4")) > 0.5
+main.chan_check(csub, main.settings()); assert look()["id"] == c1_["id"]  # 그대로면 새 줄 없음
+answer = answer | {"subs": "구독자 2명", "links": None}
+main.chan_check(csub, main.settings()); assert look()["id"] == c1_["id"] and look()["links"] == got["links"] and look()["subs"] == "구독자 1명"  # 정보 창만 못 읽음 → 링크를 지우지 않음
+answer = got | {"desc": "새 설명"}; answer.pop("clip")
+main.chan_check(csub, main.settings()); c2_ = look()
+assert c2_["desc"] == "새 설명" and not c2_["img"] and [o["desc"] for o in c2_["old"]] == ["안녕\n둘째 줄"] and c2_["old"][0]["loop"]  # 전 배너와 설명은 남음
+assert main.channel_file(c1_["id"], "loop") and fails(lambda: main.channel_file(c2_["id"], "loop"), "배너 없음") and fails(lambda: main.channel_file(c1_["id"], "../x"), "배너 없음")
+main.chan_read = real_read
+main.delete_job(R("bannervid01")["id"], files=True); main.q("DELETE FROM chans")
 # ── 2.4.0 ── 다른 사람이 받아 넣은 파일: 이름의 [ID] 는 어디에 있든 · 태그의 주소 · ID 가 없으면 채널 폴더 안의 것만
 put("아무 폴더/Some Upload [aB3dEfGhIj0].mp4")
 put("YouTube/두 곳 가수/tagged.mp4", 2, True, "-metadata", "comment=https://www.youtube.com/watch?v=tagvideo000", "-metadata", "title=태그 제목")
