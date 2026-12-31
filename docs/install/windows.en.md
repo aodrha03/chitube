@@ -28,12 +28,8 @@ The default is this folder's `downloads\`. To save to another drive:
 
 - You can edit the files with Notepad — Windows line endings are fixed automatically.
 - **Do not copy or move a file that is still downloading or recording — on any OS.** Depending on how you copy (Explorer, Finder, network share) and how Docker maps folders, the recording can stall, or ChiTube may not find the file at the end to save it as mp4. Use **Preview** in the video window to check a recording, and copy files after they appear under **Downloaded**. (If a recording stalls, ChiTube saves it after 45 s — configurable — and continues in a new file, but the stalled time is missing.)
-- The web UI has no password. Other devices on your home network can open `http://<this PC's IP>:8945`; do not open it to the internet.
+- The web UI has no password by default. Set `CHITUBE_PASSWORD` in `.env` to add one. Other devices on your home network can open `http://<this PC's IP>:8945`; do not open it to the internet.
 
 ## Update
 
 **Overwrite** this folder with the contents of the new version (`config\`, `downloads\` and `.env` stay) → `시작.bat`
-
-## Moving from the old name (docker_youtube)
-
-Docker Desktop → Containers → **delete** the old `docker_youtube` (trash icon) → overwrite the old folder with the new files and run `시작.bat`. Settings and videos carry over.

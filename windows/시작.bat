@@ -8,9 +8,7 @@ docker compose up -d --build
 if errorlevel 1 (
   echo.
   echo [오류] Docker Desktop 이 켜져 있는지 확인한 뒤 다시 실행하세요.
-  echo        이전 버전 docker_youtube 가 있으면 Docker Desktop 에서 삭제한 뒤 다시 실행하세요.
   echo [Error] Make sure Docker Desktop is running, then run this again.
-  echo        If an old docker_youtube container exists, delete it in Docker Desktop first.
   pause
   exit /b 1
 )

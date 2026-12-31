@@ -1124,7 +1124,7 @@ assert not main.q("SELECT 1 FROM upcoming")
 main.q("DELETE FROM jobs WHERE video_id LIKE 'soonlive%'")
 # ── 화면 파일(index.html)의 스크립트가 문법 오류 없이 읽히는지 — 한 글자만 틀려도 화면이 통째로 안 뜸 (이미지에 든 deno 로 확인)
 import re
-page_js = re.search(r"<script>(.*)</script>", open("index.html", encoding="utf-8").read(), re.S).group(1)
+page_js = "\n".join(re.findall(r"<script>(.*?)</script>", open("index.html", encoding="utf-8").read(), re.S))
 open(f"{d}/page.js", "w", encoding="utf-8").write(page_js)
 chk = subprocess.run(["deno", "check", f"{d}/page.js"], capture_output=True, text=True, env=os.environ | {"DENO_DIR": f"{d}/deno", "NO_COLOR": "1"})
 assert chk.returncode == 0, chk.stderr[-600:]
@@ -2030,6 +2030,15 @@ st_ = lambda: next(x for x in main.posts_state() if x["sub"] == sid_)
 assert st_()["next"] == 0 and st_()["pics"] >= st_()["have"] and not st_()["now"]
 assert main.posts_due() == 1 and "끊김" in st_()["err"] and st_()["n"] == got_()["all"] and st_()["next"] > time.time() + 43000 and not main.POST_NOW  # 현황: 실패한 까닭이 남고, 끝나면 '하는 중'이 풀림
 assert main.posts_due() == 0 and got_()["posts"][0]["id"][-1] == "6" and got_()["gone"] == 1
+# 한 달에 한 번은 아는 글이 나와도 끝까지: 옛 글이 지워진 것을 알아챔. 실패하면 사흘 쉬고, 한 바퀴에 구독 하나씩만
+main.q("UPDATE subs SET posts_at=0, posts_all=1, posts_full=1 WHERE id=?", (sid_,))
+assert main.posts_due() == 1 and sid_ in main.FULL_TRY and st_()["full"] == 1  # 읽다 끊김 → 다 확인한 것으로 적지 않음
+main.post_pages = lambda ch, s_: iter([(mk(6, 5), False), (mk(4, 3, 1), True)])
+main.q("UPDATE subs SET posts_at=0 WHERE id=?", (sid_,))
+assert main.posts_due() == 1 and st_()["full"] == 1 and not next(p for p in got_()["posts"] if p["id"][-1] == "0")["gone"]  # 사흘 안에는 평소처럼
+main.FULL_TRY.clear(); main.q("UPDATE subs SET posts_at=0 WHERE id=?", (sid_,))
+assert main.posts_due() == 1 and st_()["full"] > time.time() - 60 and next(p for p in got_()["posts"] if p["id"][-1] == "0")["gone"]
+main.q("UPDATE posts SET gone=NULL WHERE id LIKE '%0'"); main.FULL_TRY.clear()
 main.post_pages = lambda ch, s_: iter([([], True)])  # 갑자기 하나도 안 보임 → 사라졌다고 하지 않음
 main.posts_check(sub_(), main.settings())
 assert got_()["gone"] == 1
@@ -2045,6 +2054,13 @@ pg_ = [[p["id"] for p in got_(page=n)["posts"]] for n in (1, 2, 3, 4)]
 assert [len(x) for x in pg_[:2]] == [10, 10] and not pg_[3] and len(set(sum(pg_, []))) == len(sum(pg_, [])) == got_()["total"], pg_
 main.q("DELETE FROM subs WHERE id=?", (sid_,))
 main.q("DELETE FROM posts")
+# 화면용으로 줄인 그림: 원본이 바뀌면 다시 만들고, 못 줄이면 원본
+sm_ = tempfile.mkdtemp(); big_, out_ = f"{sm_}/b.jpg", f"{sm_}/s/1.jpg"
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=1280x720", "-frames:v", "1", big_], check=True)
+os.utime(big_, (1000, 1000)); assert main.small_pic(big_, out_, 640) == out_ and os.path.getsize(out_) < os.path.getsize(big_)
+ino_ = os.stat(out_).st_ino; main.small_pic(big_, out_, 640); assert os.stat(out_).st_ino == ino_
+os.utime(big_, (900, 900)); main.small_pic(big_, out_, 640); assert int(os.path.getmtime(out_)) == 900
+open(f"{sm_}/x.jpg", "w").write("그림 아님"); assert main.small_pic(f"{sm_}/x.jpg", f"{sm_}/s/x.jpg", 640) == f"{sm_}/x.jpg" and main.small_pic(f"{sm_}/none.jpg", f"{sm_}/s/n.jpg", 640) == f"{sm_}/none.jpg"
 
 # 채팅 · 댓글 · 받아쓰기도 받는 폴더에 사본: 설정 폴더가 통째로 없어져도 켤 때 되살림 (2.4.1)
 keep_env = (main.EXTRA, main.OUT, main.EVENTS)
@@ -2379,6 +2395,10 @@ assert [x["id"] for x in gr] == [f"gap{i:03}" for i in range(39, -1, -1)] and no
 # 같은 채널을 다른 꼴의 주소로 다시 구독해도 저장해 둔 글이 보임 · 게시글 탭 주소로도 채널을 알아봄
 main.save_posts("https://www.youtube.com/channel/UCgapdemo", [P9(i) for i in range(39, -1, -1)], True)
 assert main.q("SELECT COUNT(*) n FROM posts WHERE ch LIKE '%UCgapdemo'")[0]["n"] == 40 and main.channel_base("https://www.youtube.com/@gapdemo/posts") == gch
+# 유튜브는 최근 200개쯤까지만 줌 → 거기서 끝나도 더 오래된 글은 '원본 사라짐'이 아님 (구독을 지웠다가 다시 넣을 때)
+cap = "https://www.youtube.com/@gapcap"
+main.save_posts(cap, [P9(i) for i in range(303, 99, -1)], False)
+assert main.save_posts(cap, [P9(i) for i in range(303, 103, -1)], True) == (0, 0) and main.save_posts(cap, [P9(i) for i in range(303, 104, -1)], True)[1] == 5
 main.post_pages, main.post_images = real_pp, real_pi
 main.q("DELETE FROM posts WHERE id LIKE 'gap%'"); main.q("DELETE FROM subs WHERE id=984")
 # 구독 그룹: 여러 채널을 모아 봄 · 구독을 지워도 그룹은 남고, 다시 구독하면 그 자리로 · 백업에도
@@ -2418,6 +2438,45 @@ assert not main.groups() and main.q("SELECT 1 FROM subs WHERE id=986")
 main.restore({"app": "chitube", "groups": bk["groups"] + [{"name": 3}, "x", {"name": "빈", "urls": [1]}]}); main.restore({"app": "chitube", "groups": bk["groups"]})
 assert [(g["name"], g["subs"]) for g in main.groups()] == [("둘", [986, 988])]
 main.q("DELETE FROM sub_groups"); main.q("DELETE FROM subs WHERE id BETWEEN 985 AND 988"); main.q("DELETE FROM jobs WHERE video_id LIKE 'grp%'"); main.q("DELETE FROM posts WHERE id LIKE 'gp9%'")
+# 2.6.1 영상 고르기: 해 · 안 본 것만 · 숏츠 빼기 · 골라서 다 본 것으로 (받은 영상만)
+for i, (k, st, d) in enumerate((("videos", "done", "19980105"), ("shorts", "done", "19980106"), ("videos", "done", "19970301"), ("videos", "queued", "19980107"))):
+    main.q("INSERT INTO jobs(id,video_id,url,title,opts,status,kind,meta) VALUES(?,?,'u',?,'{}',?,?,?)", (98100 + i, f"flt{i:08}", f"고르기{i}", st, k, json.dumps({"upload_date": d})))
+F = lambda **k: [x["id"] - 98100 for x in main.jobs(search="고르기", status="done", sort="old", **k)["jobs"]]
+assert sorted(F()) == [0, 1, 2] and sorted(F(date="1998")) == [0, 1] and F(date="1998", noshorts=True) == [0] and F(date="1997") == [2] and sorted(F(date="19")) == [0, 1, 2]
+assert {"1998", "1997"} <= set(main.years()) and main.years() == sorted(main.years(), reverse=True)
+main.bulk(main.Bulk(ids=[98100, 98103, 98100], action="seen"))
+assert sorted(F(unseen=True)) == [1, 2] and [r["video_id"] for r in main.q("SELECT video_id FROM watched WHERE video_id LIKE 'flt%'")] == ["flt00000000"]
+main.q("DELETE FROM jobs WHERE video_id LIKE 'flt%'"); main.q("DELETE FROM watched WHERE video_id LIKE 'flt%'")
+# 사진이 있는 글만 (받지 못한 사진 자리는 빼고) · 달력의 게시글은 날까지 아는 글만
+main.q("INSERT INTO subs(id,url,name) VALUES(981,'https://www.youtube.com/@picdemo','사진')")
+pch = main.channel_base("https://www.youtube.com/@picdemo"); noon = lambda d: time.mktime((1998, 3, d, 12, 0, 0, 0, 0, -1))
+for i, (f, prec, d) in enumerate((([None, "/b.jpg"], 0, 5), ([None], 0, 6), ([], 0, 6), (["/c.jpg"], 1, 7))):
+    main.q("INSERT INTO posts(id,ch,ord,t,prec,text,data,seen) VALUES(?,?,?,?,?,'글',?,1)", (f"pic{i}", pch, i, noon(d), prec, json.dumps({"imgs": ["u"] * len(f), "files": f})))
+r = main.posts("981", pics=True)
+assert [x["id"] for x in r["posts"]] == ["pic3", "pic0"] and r["total"] == r["all"] == 2 and r["posts"][1]["imgs"] == [False, True] and main.posts("981")["all"] == 4
+assert sorted((x["id"], x["day"]) for x in main.post_days("199803")) == [("pic0", "19980305"), ("pic1", "19980306"), ("pic2", "19980306")] == sorted((x["id"], x["day"]) for x in main.post_days("199803", "981")) and main.post_days("199804") == []
+main.q("DELETE FROM posts WHERE id LIKE 'pic%'"); main.q("DELETE FROM subs WHERE id=981")
+# 공간이 언제 찰지: 최근 30일에 받은 양의 하루 평균 · 받기 시작한 지 사흘이 안 되면 어림하지 않음
+real_q, now9 = main.q, time.time()
+main.q = lambda sql, a=(): [{"t": now9 - 10 * 86400}] if "MIN(finished)" in sql else [{"p": "/tmp/a.mp4", "b": 5e9}, {"p": "/tmp/b.mp4", "b": 5e9}, {"p": "/없는폴더/c.mp4", "b": None}] if "'$.size'" in sql else real_q(sql, a)
+main.PACE["at"] = 0; pc = main.pace()
+assert pc["days"] == 10 and abs(pc["per"][os.stat("/tmp").st_dev] - 1e9) < 1e6, pc
+main.q = lambda sql, a=(): [{"t": now9 - 86400}] if "MIN(finished)" in sql else real_q(sql, a)
+main.PACE["at"] = 0; assert main.pace()["per"] == {}
+main.q = real_q; main.PACE["at"] = 0
+# 홈 화면 아이콘: 비밀번호를 걸어도 이 둘은 열림(휴대폰이 로그인 없이 받아 감), 나머지는 그대로 막힘
+import asyncio
+def hit(path, method="GET"):
+    got = []
+    async def app(scope, receive, send): got.append("열림")
+    async def send(m): got.append(m.get("status"))
+    async def receive(): return {"type": "http.request", "body": b"", "more_body": False}
+    asyncio.run(main.Guard(app)({"type": "http", "path": path, "method": method, "headers": [(b"host", b"x")], "query_string": b"", "client": ("203.0.113.9", 1), "scheme": "http"}, receive, send))
+    return got[0]
+real_pw, main.PASSWORD = main.PASSWORD, "x1"
+assert [hit(p) for p in ("/icon.png", "/app.webmanifest", "/", "/api/jobs", "/icon.png/..", "//icon.png")] == ["열림", "열림", 401, 401, 401, 401] and hit("/icon.png", "POST") == 401
+main.PASSWORD = real_pw
+assert os.path.getsize(os.path.join(os.path.dirname(main.__file__), "icon.png")) > 1000 and json.loads(main.webmanifest().body)["icons"][0]["src"] == "/icon.png"
 # 도커 로그: 주소의 비밀 값은 남기지 않음 (유튜브 영상 · 재생목록 번호만)
 import io, contextlib
 with contextlib.redirect_stdout(io.StringIO()) as so:

@@ -48,7 +48,7 @@ docker compose down             # stop and remove (config/ and downloads/ stay)
 One line, inside the ChiTube folder:
 
 ```sh
-sh update.sh              # to the latest version (a specific one: sh update.sh 2.2.0)
+sh update.sh              # to the latest version (a specific one: sh update.sh 2.6.1)
 ```
 
 It downloads the new version, replaces **the program files only** and rebuilds. `config/`, `downloads/` and `.env` are never touched.
@@ -62,13 +62,4 @@ It downloads the new version, replaces **the program files only** and rebuilds. 
 By hand: **overwrite** with the new version and run `docker compose up -d --build`. Do not delete the folder and unpack a fresh copy — `config/` and `downloads/` (settings, lists and your videos) would go with it.
 If you used `git clone`: `git pull && docker compose up -d --build`.
 
-## Moving from the old name (docker_youtube)
-
-The container is now called `chitube`. Remove the old container once and start again. Settings and videos stay in `config/` and `downloads/`.
-
-```sh
-docker rm -f docker_youtube
-docker compose up -d --build
-```
-
-⚠ The web UI has no password. Do not open it to the internet.
+⚠ The web UI has no password by default. Set `CHITUBE_PASSWORD` in `.env` to add one. Do not open it to the internet.

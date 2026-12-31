@@ -5,7 +5,7 @@
 ## 1. Prepare
 
 - Install **Container Manager** from Package Center.
-- Unzip the file (`chitube-…-linux.zip` — the same file as Linux from 2.1.0) on your PC.
+- Unzip the file (`chitube-…-linux.zip` — the same file as Linux) on your PC.
 
 ## 2. Upload the files
 
@@ -26,14 +26,9 @@
 - ⚠ Keep `PUID` and `PGID` in `.env` at **0**. Changing them can make the container restart forever with `unable to open database file`.
 - To save videos to another shared folder or USB, copy `.env.example` to `.env` and set e.g. `DOWNLOAD_DIR=/volume1/video/ChiTube` (create the folder first).
 - **Do not copy or move a file that is still downloading or recording — on any OS.** Depending on how you copy (Explorer, Finder, network share) and how Docker maps folders, the recording can stall, or ChiTube may not find the file at the end to save it as mp4. Use **Preview** in the video window to check a recording, and copy files after they appear under **Downloaded**. (If a recording stalls, ChiTube saves it after 45 s — configurable — and continues in a new file, but the stalled time is missing.)
-- The web UI has no password. Do not open it to the internet with port forwarding.
+- The web UI has no password by default. Set `CHITUBE_PASSWORD` in `.env` to add one. Do not open it to the internet with port forwarding.
 
 ## Update
 
 1. **Overwrite** `docker/chitube` with the contents of the new version (keep `config/` and `downloads/`).
 2. Container Manager → project `chitube` → Stop → **Build** → Start
-
-## Moving from the old name (docker_youtube)
-
-1. Container Manager → Project → old project (`docker_youtube`) **Stop → Delete** (folders and videos are not deleted).
-2. Overwrite the old folder with the new version (keep `config/` and `downloads/`) and do **3. Run** again with that folder — settings, subscriptions and the download list carry over.

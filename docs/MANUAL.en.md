@@ -1,5 +1,7 @@
 # ChiTube User Manual
 
+> For version 2.6.1. What changed in each version is in the [changelog](../CHANGELOG.en.md). All pictures use made-up data.
+
 [← README](../README.en.md) · [한국어](MANUAL.md) · **English**
 
 > YouTube is a trademark of Google LLC, and Chzzk (치지직) is a trademark of NAVER Corp. ChiTube is an unofficial tool, not affiliated with, sponsored or endorsed by either company.
@@ -20,7 +22,6 @@
 9. [Avoiding YouTube blocks](#9-avoiding-youtube-blocks)
 10. [Backup · Updates](#10-backup--updates)
 11. [Troubleshooting](#11-troubleshooting)
-12. [Upgrading from 1.x to 2.0](#12-upgrading-from-1x-to-20)
 
 ---
 
@@ -97,26 +98,7 @@ cd chitube
 docker build -t chitube:latest .
 ```
 
-Stacks → Add stack → paste into the Web editor (use real server paths):
-
-```yaml
-services:
-  youtube:
-    image: chitube:latest
-    container_name: chitube
-    ports:
-      - "8945:8000"
-    environment:
-      - TZ=Asia/Seoul
-      - PUID=0
-      - PGID=0
-      - CHITUBE_PASSWORD=          # web UI password (empty = none)
-    volumes:
-      - /opt/chitube/config:/config
-      - /mnt/hdd/YouTube:/downloads
-      - /:/host                      # to use absolute server paths as save locations
-    restart: unless-stopped
-```
+Stacks → Add stack → paste the contents of [portainer-stack.yml](install/portainer-stack.yml) into the **Web editor**, and change the left side of each `volumes` path to a real path on your server.
 
 ---
 
@@ -128,20 +110,23 @@ There are six menus. The **address bar** at the top stays on every page; type wo
 
 | Menu | What it does |
 |---|---|
-| **Home** | Recording now (real time or not, how much is captured), next broadcast, continue watching, new videos (last 7 days), on this day |
-| **Videos** | In progress → Waiting → Problems → Downloaded, all on one page. Downloaded videos can be filtered by YouTube / Chzzk, searched and sorted |
-| **Songs** | Only your downloaded songs: your playlists, new songs, search ([Listening to songs](#listening-to-songs)) |
-| **Subscribe** | Your subscribed channels: show videos (→ streamer page), check now, edit |
-| **Calendar** | Recordings and past live streams on the day they aired, plus "Videos N" for the videos, Shorts and songs uploaded that day; click a day for its list (streams first, then videos). Scheduled YouTube streams are dashed. Days follow the server time zone (`TZ` in `.env`), for videos downloaded with 2.2.0 or later |
-| **Settings** | Login, resolution and save folder, more settings (folded), status, statistics (count, size, per channel), download audit, maintenance (backup, logs, find duplicates) — split into three tabs: **Settings** (download, login, more settings in five groups) / **Overview** (status, statistics, audit, recent activity) / **Maintenance** (backup, clean up, files for problem reports). When you change a value, a **Save · Undo** bar appears at the bottom |
+| **Home** | Recording now (real time or not, how much is captured), next broadcast, new posts (last 7 days), continue watching, new videos (last 7 days), on this day, playlists · collections, bookmarks |
+| **Videos** | In progress → Waiting → Problems → Downloaded, all on one page. Downloaded videos can be filtered by YouTube / Chzzk, **Unwatched only**, **Hide Shorts** or year, searched and sorted. Click **Select** and then several cards to add them to a list or mark them as watched at once. On a computer, rest the mouse on a card for a preview |
+| **Songs** | Only your downloaded songs (ChiTube Music): your playlists, artists, new songs, search ([Listening to songs](#listening-to-songs)) |
+| **Subscribe** | Your subscribed channels and groups. Click a row for that channel's videos (→ streamer page); the buttons are check now and edit |
+| **Calendar** | Recordings and past live streams on the day they aired, plus "Videos N" for the videos, Shorts and songs and "Posts N" for the posts of that day (only posts whose exact day is known); click a day for its list (streams first, then videos). Scheduled YouTube streams are dashed. Days follow the server time zone (`TZ` in `.env`) |
+| **Settings** | Three tabs: **Settings** (display brightness, download, login, more settings in five groups) / **Overview** (summary, status, statistics, audit, recent activity) / **Maintenance** (backup, clean up, files for problem reports). When you change a value, a **Save · Undo** bar appears at the bottom |
 
 - The **notice strip** under the address bar shows only what needs attention: YouTube block pause, new errors, free space, updates.
 - Red dot = YouTube, green dot = Chzzk. The left edge of the address bar takes the same colour when you paste an address.
-- **Streamer page**: **Show videos** on a subscription, or the streamer's name on the watch page, opens that person's videos, Shorts, live streams, songs, calendar and "source gone" as tabs. Chzzk and YouTube subscriptions with the same name share one page. At the top are the channel's banner, description and links (YouTube's moving banners too); click the description for the full text, all links, the join date and **earlier banners and descriptions**. It is checked every three days, so it appears a little while after updating or subscribing. Chzzk has descriptions only.
-- **Upcoming broadcasts** are YouTube scheduled streams and premieres only (Chzzk does not publish schedules). Storage and login are checked 30 minutes before the start, and you are told only if something is wrong.
+- **Streamer page**: **Show videos** on a subscription, or the streamer's name on the watch page, opens that person's videos, Shorts, live streams, songs, posts, calendar and "source gone" as tabs. Chzzk and YouTube subscriptions with the same name share one page. At the top are the channel's banner, description and links (YouTube's moving banners too); click the description for the full text, all links, the join date and **earlier banners and descriptions**. It is checked every three days, so it appears a little while after updating or subscribing. Chzzk has descriptions only.
+- **Next broadcast** shows YouTube scheduled streams and premieres only (Chzzk does not publish schedules). Storage and login are checked 30 minutes before the start, and you are told only if something is wrong.
 - Every page has its own address, so the browser's Back button works.
 - **English / 한국어** at the top right switches the UI language (remembered in the browser). Log and error messages written by the server stay in Korean.
-- The UI follows your device's light / dark setting.
+- The UI follows your device's light / dark setting. **Brightness** at the top of Settings keeps it always light or always dark, per device.
+- On a phone, use the browser's **Add to Home Screen** to open it like an app. Outside Home the address box is one line and expands when you paste an address; **Check now** and **Edit** of a subscription are inside **⋯**.
+
+<details><summary>Select, calendar, settings and phone screens (Korean UI)</summary><img src="images/select.png" alt="Select"><img src="images/calendar.png" alt="Calendar"><img src="images/settings.png" alt="Settings"><img src="images/phone.png" alt="Phone"></details>
 
 ## 3. Downloading · Subscriptions
 
@@ -158,16 +143,20 @@ Paste a channel (or playlist) address and press **Subscribe**, then choose in th
 
 | Option | Meaning |
 |---|---|
-| What to download | YouTube: videos · Shorts · live · songs (releases) / Chzzk: replays · live |
+| What to download | YouTube: videos · Shorts · live · songs (releases) · posts / Chzzk: replays · live · backup recording |
 | Artist name to find songs by | Used when Songs is on (comma-separated; empty = channel name) |
 | Resolution · Save folder | Empty = default from Settings |
 | Check every | 30 min – 1 day (default 6 h). Chzzk live is checked every 10 s regardless |
 | Title words · minimum length | Only when the title contains / skip when it contains (comma-separated), skip if shorter than N minutes |
 | What to download | **Only videos uploaded after subscribing** (default): videos already there are not downloaded / **Everything already uploaded too**: newest first, with gaps filled by the daily audit (YouTube spread over days by the daily limit). Live streams are recorded either way |
 
-With **Posts** on, the channel's posts (text, photos, polls, attached videos) are saved, including old ones, and checked twice a day. Read them in the **Posts** tab of the streamer page, ten per page (click a photo for the original, **Show more** for long posts). Progress is shown at the top of that tab and under **Settings → Status**. Photos are in the `게시글` folder inside the channel folder. YouTube does not give exact dates, so old posts show e.g. "around 2025". Comments and Chzzk posts are not saved.
+<p align="center"><img src="images/streamer.png" alt="Streamer page" width="90%"></p>
+
+With **Posts** on, the channel's posts (text, photos, polls, attached videos) are saved, including old ones, and checked twice a day. Read them in the **Posts** tab of the streamer page, ten per page (click a photo to see it large with the text beside it and a link to the original, **Show more** for long posts, **Photos only** for a grid of posts with photos). Progress is shown at the top of that tab and under **Settings → Overview → Status**. Photos are in the `게시글` folder inside the channel folder. YouTube does not give exact dates, so old posts show e.g. "around 2025". Once a month everything is read again from start to end, so edited and deleted posts are marked. Comments and Chzzk posts are not saved.
 
 Posts from the last seven days also show under **New posts** on Home, and the search box finds posts too.
+
+<p align="center"><img src="images/posts.png" alt="A post photo with its text" width="90%"></p>
 
 **Groups**: choose **New group** at the top of the Subscribe page, give it a name and pick channels to see their videos, live streams, songs, posts and calendar in one place. A channel can be in several groups, and deleting a group keeps the subscriptions and videos.
 
@@ -181,7 +170,6 @@ This adds requests to YouTube, so it runs once a day per subscription (**Check n
 
 - Each song is downloaded once. On the same disk the two files share their space (hard link); on different disks the file is copied.
 - Only in the songs folder: collaborations (3), songs of subscriptions without **Videos**, and songs caught by a title or length filter.
-- Songs that 2.3.2 or older kept only in the songs folder are filled into the channel folder at the next song check, without downloading again.
 
 Afterwards use **Edit** on the Subscribe page to change options, turn a subscription off/on, download all existing videos, or unsubscribe. Unsubscribing keeps downloaded files and removes only videos still waiting.
 
@@ -190,6 +178,7 @@ Afterwards use **Edit** on the Subscribe page to change options, turn a subscrip
 Click a downloaded video to open the watch page. (Videos that are downloading, waiting or failed still open in a window.)
 
 - The **stream map** under the player shows the whole stream as one strip: the wave is how busy chat was, red hatching marks gaps in the recording, and the boxes below are title/category changes (chapters). Click to jump, hover to preview the scene. **Speed** and **Mini player** are on the right.
+- **Playback shortcuts**: Space or K play / pause, ← → 5 s, J L 10 s, M mute, F full screen, < > speed, 0–9 jump to 0–90 %. ↑ ↓ change the volume after you click the video. Press **?**, or the **?** button under the video, for the list.
 - **Mini player**: leave the page while the video is playing and it keeps playing in a corner. **Back** returns to the watch page, ✕ closes it. A paused video simply closes.
 - **Chat** (follows the video) and **Up next** are on the right; date, quality, size, recording report, description and comments are below.
 - Retry, remove, join parts and the details are in the window opened by **Manage**, described next.
@@ -229,10 +218,18 @@ The **Songs** menu holds only your downloaded songs. Tap one and a **player bar*
 | Something here is not a song | **⋯ → Not a song**. Only the file in the songs folder is removed; the video in the channel folder stays. For songs sung on stream, just that line goes |
 | A song is missing | **Manage → Mark as a song** on the watch page (**Mark as a singing stream** for streams with a song timeline in the comments). Automatic checks never undo your choice |
 
+- **Lyrics**: in the opened player, choose **Lyrics** (on a phone, the lines button at the top). Only songs with saved subtitles have them; click a line to jump there. Auto-generated subtitles can contain mistakes.
+- **Sleep timer**: the moon button in the opened player stops the music in 15 min, 30 min or 1 hour, or when this song ends.
+
+<p align="center"><img src="images/lyrics.png" alt="Lyrics" width="90%"></p>
+
+<p align="center"><img src="images/playlist.png" alt="Playlist" width="90%"></p>
+
 Keyboard: Space = play / pause, ← → = 5 seconds in the opened player, Esc = collapse.
 
 ### Video window (Manage)
 
+<p align="center"><img src="images/detail.png" alt="Video window" width="90%"></p>
 
 - Play in the browser, **Save** (the file exactly as stored on the server), open the original page
 - It remembers where you stopped and **continues from there** next time (a video watched to the end starts over). The card shows how far you watched as a bar
@@ -285,7 +282,7 @@ Only needed for members-only and age-restricted videos. **Settings → Login**.
 
 ## 6. Resolution · Subtitles · Chapters
 
-ChiTube 2.0 **saves videos as downloaded**. It does not re-encode to save space.
+ChiTube **saves videos as downloaded**. It does not re-encode to save space.
 
 ### Resolution
 
@@ -325,12 +322,12 @@ Season = upload year, episode = month+day + index within the day. Turn off Setti
 
 ### Videos you put in the folders
 
-Videos downloaded by another ChiTube and copied into the download folders are added to the list within an hour (a large library is read through to the end — about 20 minutes for 5,000 videos) — or at once with Settings → Maintenance → Clean-up → **Re-read folders**.
+Videos downloaded by another ChiTube and copied into the download folders are added to the list within an hour (a large library is read through to the end — about 20 minutes for 5,000 videos) — or at once with Settings → Maintenance → Clean up → **Re-read folders**.
 
 - Videos saved by another person or program (mp4, mkv, webm, mov, m4v, ts) are recognised too. The nfo, thumbnail, subtitles and `.info.json` next to the file are used.
   - With `[videoID]` in the file name, it can be anywhere in the save folders.
   - Without it, the file must be **inside a channel folder** (`YouTube/<channel>/`, or a folder named like a subscription), so unrelated videos do not get mixed in.
-  - A file whose video ID stays unknown is listed under its own name. When a subscription check finds a video with the same title and length, the two are linked and the video is **not downloaded again**. Until then there is no **Download again**, because the original address is unknown.
+  - A file whose video ID stays unknown is listed under its own name. When a subscription check finds a video with the same title and length, the two are linked and the video is **not downloaded again**. Until then there is no **Retry**, because the original address is unknown.
 - If the file belongs to a video that is in the list but not downloaded yet (waiting or failed), that entry becomes done with this file. A moved file only gets its path corrected.
 - **Recording files that were cut off from the list** (ended with an error but still in the folder) are added and converted to mp4.
 - If a subscription has the same channel name, the videos are linked to it and show up under that subscription's **Videos**. Portrait YouTube videos of three minutes or less come in as Shorts.
@@ -378,8 +375,8 @@ ChiTube checks and repairs by itself. See the result under Settings → Overview
 | Lost files | The folder is read first, so files you only moved just get their path fixed; then videos and songs that are in the list but whose file is gone are downloaded again (finished live recordings can't be recorded again and are only reported). If more than half are missing, ChiTube assumes the disk is not mounted, downloads nothing and tells you. To delete on purpose, delete in ChiTube |
 | File problems | Files that disappeared, changed size, or can't be read (only files from the last 30 days are opened one by one) |
 | Program file check | At start-up the program files are compared with the release fingerprints (`app/manifest.json`). A missing or different file is named in the notice line and under Settings → Overview → Status → **Program files** → copy the release files over again and rebuild |
-| Shorter than the original | The lengths in the channel listing read by the audit are compared with your downloads (no extra requests). More than 10 seconds and 3% shorter is listed under **File problems** — play it and use **Download again** if it is wrong. Live recordings are skipped; the file is left alone |
-| File fingerprints | ChiTube fingerprints the content of downloaded files (10 minutes per hour, slowly). If a later pass finds different content while size and date are unchanged, the file is listed under File problems as **content changed** — a file the disk damaged silently. The file is kept as it is; play it, and **download again** if it is broken. Files that cannot be read to the end are listed too. Re-downloading or replacing the file clears the mark. Progress: **File fingerprints** under Settings → Overview → Status |
+| Shorter than the original | The lengths in the channel listing read by the audit are compared with your downloads (no extra requests). More than 10 seconds and 3% shorter is listed under **File problems** — play it and use **Retry** if it is wrong. Live recordings are skipped; the file is left alone |
+| File fingerprints | ChiTube fingerprints the content of downloaded files (10 minutes per hour, slowly). If a later pass finds different content while size and date are unchanged, the file is listed under File problems as **content changed** — a file the disk damaged silently. The file is kept as it is; play it, and use **Retry** if it is broken. Files that cannot be read to the end are listed too. Re-downloading or replacing the file clears the mark. Progress: **File fingerprints** under Settings → Overview → Status |
 | Retried · Gave up | Failed videos are retried; after several attempts (3 immediately + 3 at audits) they are marked as given up |
 | Source removed | Videos that disappeared from the channel (deleted, private) are marked **Source gone**. The downloaded file is kept. The kind (video · Short · live) is first matched to the YouTube tab — past streams imported from a folder start out as videos |
 | Quality upgrade | YouTube videos downloaded in the last 7 days below the chosen quality are re-downloaded once a higher quality exists (once a day per video, up to 3 times, 10 per audit; turn off in More settings) |
@@ -446,12 +443,3 @@ docker compose logs | grep -E "실패|오류"     # problems only (failed | erro
 ```
 
 Each line is `time [task] message`, in Korean: versions, settings, logins and folders at start-up; quality, speed, time and path of each download; progress; subscription checks; what was done in the web UI; failed requests; yt-dlp warnings. Cookies and URL tokens are masked.
-
-## 12. Upgrading from 1.x to 2.0
-
-Overwrite with the new files and rebuild. Downloaded videos, subscriptions and logins carry over.
-
-- **Compression and encoding are gone.** Quality presets (H.265 · H.264 · AV1), compress-while-downloading, compress-while-recording, Encode (re-compress) and graphics card settings were all removed; videos are saved as downloaded. Videos you already compressed stay as they are.
-- If you used the **Original** quality, the resolution becomes **Best available**. With any other preset, your maximum resolution is kept and only the compression stops (files are larger than before → check your free space).
-- The graphics card lines (`device_cgroup_rules`) were removed from `docker-compose.yml`. Leaving them in your own compose file does no harm.
-- Removed from the UI: CPU/GPU display and per-channel usage on the status tab, stream-time heatmap, recording quality check (frozen video, silence), multi-select bulk actions, and the "organize into per-video folders" button.

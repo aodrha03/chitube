@@ -32,8 +32,4 @@ Update: rebuild with the new files (`docker build -t chitube:latest .`) → stac
 
 **Do not copy or move a file that is still downloading or recording — on any OS.** Depending on how you copy (Explorer, Finder, network share) and how Docker maps folders, the recording can stall, or ChiTube may not find the file at the end to save it as mp4. Use **Preview** in the video window to check a recording, and copy files after they appear under **Downloaded**. (If a recording stalls, ChiTube saves it after 45 s — configurable — and continues in a new file, but the stalled time is missing.)
 
-## Moving from the old name (docker_youtube)
-
-**Stop → Delete** the old stack (`docker_youtube`), then create the `chitube` stack as above. Using the same config folder path in the volumes keeps settings, subscriptions and the download list.
-
-⚠ The web UI has no password. Do not open it to the internet. For everything else, see the [user manual](../MANUAL.en.md).
+⚠ The web UI has no password by default. Set `CHITUBE_PASSWORD` in `.env` to add one. Do not open it to the internet. For everything else, see the [user manual](../MANUAL.en.md).

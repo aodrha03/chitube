@@ -4,6 +4,34 @@
 
 Versioning: major = big changes, minor = new features, patch = bug fixes only. The current version is shown next to the title in the web UI. The pre-release 0.x development history is only in the [Korean changelog](CHANGELOG.md).
 
+## v2.6.1 — 2026-12-30
+Picking and watching downloaded videos is easier, and the phone screens are tidier. There is nothing new to turn on; settings, videos and subscriptions carry over.
+### New (videos)
+- Filter by **Unwatched only, Hide Shorts and year**. They combine; click again to clear
+- **Select**: pick several downloaded videos and add them to a list or mark them as watched at once
+- **Preview**: on a computer, rest the mouse on a card and eight scenes of the video play silently
+- **Playback shortcuts** on the watch page: Space or K play, ← → 5 s, J L 10 s, M mute, F full screen, < > speed, 0–9 position. Press **?** for the list
+### New (songs)
+- **Lyrics**: songs with saved subtitles show lyrics that follow along in the opened player. Click a line to jump there
+- **Sleep timer**: stop in 15 min, 30 min or 1 hour, or when this song ends
+### New (posts)
+- Click a photo to see it **large with the text beside it** and step through (it used to open the original in a new tab)
+- **Photos only**: posts with photos as a grid
+- **Posts in the calendar**: "Posts N" on the day they went up; click the day to read them (only posts whose exact day is known)
+- Posts older than the latest 200 are read again from start to end **once a month**, so edits are not missed
+### New (other)
+- **Brightness**: Follow device, Light or Dark at the top of Settings (remembered per device)
+- **When space runs out**: Settings → Overview shows, under free space, in how many days new downloads would stop at the pace of the last 30 days
+- **Add to Home Screen** on a phone now uses the ChiTube icon
+### Improved
+- Lists use smaller images, so pages with many cards open lightly (saved originals are untouched)
+- **New posts** on Home are shorter
+- Phone: the address box is one line outside Home (it expands when you paste an address), the streamer name sits below the banner, subscription buttons moved into **⋯**, and the two buttons of the waiting row sit side by side
+- Click anywhere on a subscription row to open that channel's videos
+### Fixed
+- With Posts turned on for many subscriptions, **Settings → Status** listed every channel on its own line. It is now one combined line that expands per channel; channels being read or failing stay visible
+- Unsubscribing and subscribing again could wrongly mark posts older than the latest 200 as **removed from YouTube** (YouTube only shows the latest 200)
+
 ## v2.6.0 — 2026-12-30
 Streamer pages show the channel banner (moving ones too) and description, you can correct the song list yourself, plus a tidier first Songs page and Posts tab, and thumbnails in their original quality. Settings, videos and subscriptions carry over.
 ### New
@@ -335,7 +363,7 @@ Fixes the speed and thumbnail shown while downloading, plus the bugs and securit
 - The whole self-test passes (a check was added for each fix); the UI was driven in a browser on desktop, phone, dark and English with no overflow or console errors
 
 ## v2.0.0 — 2026-11-27
-A big cleanup: the UI was rebuilt from scratch and the compression/encoding features, which failed too often, were removed. Downloaded videos, subscriptions and logins carry over. → [Upgrading from 1.x to 2.0](docs/MANUAL.en.md#12-upgrading-from-1x-to-20)
+A big cleanup: the UI was rebuilt from scratch and the compression/encoding features, which failed too often, were removed. Downloaded videos, subscriptions and logins carry over.
 ### Changed
 - **New UI**: three menus — **Videos · Subscribe · Settings** — instead of the YouTube / Chzzk / Status / Settings / About tabs and their sub-tabs
   - One **address bar** at the top for downloading and subscribing, on every page. Its edge turns red for YouTube and green for Chzzk addresses

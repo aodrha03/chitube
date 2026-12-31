@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>치튜브</title>
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/app.webmanifest">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23ee3a34'/><path d='M32 8v16a8 8 0 01-8 8H8a8 8 0 01-5.7-2.3L29.7 2.3A8 8 0 0132 8z' fill='%2300d695'/><path d='M16 8v11M11 14.5l5 5 5-5M10 24h12' stroke='%23fff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <style>
   :root {
@@ -157,7 +159,7 @@
     background:rgb(0 0 0 / .62) url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path d='M3.6 2.2l4 2.8-4 2.8z' fill='white'/></svg>") center/24px no-repeat; }
   .card:hover .pic::after, .card:focus-visible .pic::after { opacity:1; }
   .card .tt { margin-top:10px; font-weight:600; font-size:14.5px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .card .ch { margin-top:4px; font-size:13px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .ch { margin-top:4px; font-size:13px; color:var(--mute); } .card .ch, .nd { display:flex; align-items:center; white-space:nowrap; min-width:0; } .nm { overflow:hidden; text-overflow:ellipsis; } .dy { flex:none; white-space:pre; }
   .card .ch .dot { width:14px; height:14px; background-size:9px; margin-right:5px; }
   .card .pic, .row .thw { outline:1px solid rgb(128 128 128 / .18); outline-offset:-1px; }  /* 밝은 썸네일이 바탕에 묻히지 않게 */
   .tags { position:absolute; left:8px; top:8px; display:flex; gap:4px; flex-wrap:wrap; }
@@ -181,6 +183,7 @@
   .x:hover { color:var(--ink); transform:rotate(90deg); }
   .kv { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; font-size:14px; margin:0; }
   .dlg .kv { background:var(--sunk); border-radius:12px; padding:14px 16px; }
+  .psum summary { cursor:pointer; } .psum > div { display:grid; grid-template-columns:minmax(0,max-content) max-content; gap:4px 18px; margin-top:8px; color:var(--mute); } .psum span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .kv dt { color:var(--mute); } .kv dd { margin:0; overflow-wrap:anywhere; }
   /* 통계 — 그래프 색은 글자 대비 3:1 이상 · 색약 구분을 검사한 값 (--yt · --cz-fill 은 너무 밝아 막대에는 안 씀) */
   :root { --c-yt:#ee3a34; --c-cz:#00a676; --link:#2563eb; } @media (prefers-color-scheme: dark) { :root { --c-yt:#ff5049; --c-cz:#10b47f; --link:#8ab4ff; } }
@@ -380,7 +383,8 @@
   .wmain .marks > span { display:flex; gap:8px; align-items:baseline; min-width:0; } .wmain .marks > span > b { font-weight:500; flex:1; min-width:0; overflow-wrap:anywhere; }
   .hit { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:2px 10px; padding:10px 14px; border-top:1px solid var(--line); border-left:0; border-right:0; border-bottom:0; background:none; text-align:left; width:100%; font-size:14px; }
   .hit:first-child { border-top:0; } .hit:hover { background:color-mix(in srgb, var(--sunk) 55%, transparent); } .hit .mute { grid-column:2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .hit .chip { margin:0; align-self:start; }
-  .hit > b { font-weight:500; overflow-wrap:anywhere; }
+  .hit > b { font-weight:500; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  @media (max-width:560px) { .hit { grid-template-columns:minmax(0, 1fr); gap:5px; padding:12px 14px; } .hit .mute { grid-column:1; } .hit .chip { justify-self:start; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } }
   #wq:empty { display:none; } #wq { margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--line); }
   .tg { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap:14px; margin-top:18px; }
   .tg .btn[aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink); }
@@ -403,6 +407,13 @@
   .poll div::before { content:""; position:absolute; inset:0 auto 0 0; width:var(--n, 0); background:color-mix(in srgb, var(--yt) 20%, transparent); z-index:-1; }
   .pvid { display:flex; gap:14px; align-items:center; width:100%; margin-top:14px; padding:10px; text-align:left; border:1px solid var(--line); border-radius:var(--r); background:var(--surf); text-decoration:none; } .pvid:hover { border-color:var(--mute); }
   .pvid img { width:144px; aspect-ratio:16/9; object-fit:cover; border-radius:9px; flex:none; background:var(--sunk); } .pvid b, .pvid small { display:block; } .pvid small { color:var(--mute); font-size:13px; }
+  /* 게시글 사진 크게 보기: 왼쪽 사진 · 오른쪽 글 (휴대폰은 위아래) */
+  #zoom { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0; border-radius:0; overflow:hidden; background:#0a0a0c; color:var(--ink); } #zoom[open] { display:flex; } .zmain { position:relative; flex:1; min-width:0; display:flex; flex-direction:column; color:#fff; }
+  .ztrack { flex:1; min-height:0; display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; } .ztrack::-webkit-scrollbar { display:none; } .ztrack > div { flex:0 0 100%; min-width:0; height:100%; display:flex; align-items:center; justify-content:center; padding:24px 84px; scroll-snap-align:center; scroll-snap-stop:always; } .ztrack img { max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; }
+  .zar { position:absolute; top:50%; margin-top:-26px; width:52px; height:52px; border:0; border-radius:50%; background:rgb(255 255 255 / .16); color:#fff; font-size:26px; line-height:1; } .zar.l { left:16px; } .zar.r { right:16px; } .zar:hover { background:rgb(255 255 255 / .28); } .zar:disabled { opacity:.25; cursor:default; } .zn { position:absolute; z-index:1; right:16px; top:16px; padding:3px 12px; border-radius:999px; background:rgb(0 0 0 / .65); font-size:14px; font-variant-numeric:tabular-nums; }
+  .zstrip { position:relative; display:flex; gap:8px; justify-content:safe center; overflow-x:auto; padding:6px 18px 20px; scrollbar-width:none; } .zstrip button { flex:none; width:76px; height:56px; padding:0; border:0; border-radius:8px; overflow:hidden; opacity:.5; } .zstrip [aria-current] { opacity:1; box-shadow:0 0 0 2px #0a0a0c, 0 0 0 4px #fff; } .zstrip img { width:100%; height:100%; object-fit:cover; display:block; } .zmain :focus-visible { outline-color:#fff; }
+  .zside { flex:0 0 380px; overflow:auto; padding:26px 24px; background:var(--surf); } .zside .pdt { display:flex; gap:10px; align-items:center; flex-wrap:wrap; min-height:36px; margin-bottom:10px; padding-right:48px; font-size:14px; } .zside .pdt .chip { margin:0; } .zorig { margin-top:20px; } .zx { position:absolute; top:22px; right:20px; width:42px; height:42px; border:0; border-radius:50%; background:var(--sunk); color:var(--ink); font-size:16px; }
+  @media (max-width:760px) { #zoom[open] { flex-direction:column; } .zmain { flex:0 0 56%; } .ztrack > div { padding:0; } .ztrack img { border-radius:0; } .zar, .zstrip { display:none; } .zn { top:auto; bottom:14px; } .zside { flex:1; min-height:0; padding:18px 20px 28px; } .zside .pdt { padding-right:0; min-height:0; } .zx { top:14px; right:14px; background:rgb(0 0 0 / .65); color:#fff; } }
   .post details { margin-top:12px; font-size:14px; color:var(--mute); } .post summary { cursor:pointer; } .post details .ptext { font-size:14px; margin-top:6px; }
   .pside { position:sticky; top:16px; max-height:calc(100vh - 32px); overflow:auto; } .pside h3 { margin:18px 0 4px; font-size:15px; }
   .pside button { display:flex; justify-content:space-between; width:100%; border:0; background:none; padding:7px 10px; border-radius:8px; color:var(--mute); text-align:left; } .pside button:hover { color:var(--ink); }
@@ -451,13 +462,13 @@
   @media (max-width:860px) { .watch { grid-template-columns:minmax(0, 1fr); } .side { position:static; } .side .chat { height:260px; } .wt { font-size:18px; } .mtrack { height:40px; } }
   @media (max-width:560px) { .recs { grid-template-columns:minmax(0, 1fr); } .reccard { grid-template-columns:132px minmax(0, 1fr); } .strip { grid-auto-columns:72%; } }
   /* ── 구독 그룹 ── */
-  .avs { display:flex; } .avs .av { width:40px; height:40px; font-size:16px; margin-left:-12px; border-radius:50%; background:linear-gradient(hsl(var(--h, 220) 60% 50% / .16) 0 0), var(--surf); box-shadow:0 0 0 3px var(--surf); } .avs .av:first-child { margin-left:0; } .avs u { align-self:center; margin-left:8px; color:var(--mute); font-size:13px; text-decoration:none; }
+  .avs { display:flex; } .avs .av { width:40px; height:40px; font-size:16px; margin-left:-12px; border-radius:50%; background:linear-gradient(hsl(var(--h, 220) 60% 50% / .16) 0 0), var(--surf); box-shadow:0 0 0 3px var(--surf); } .avs .av:first-child { margin-left:0; } .avs u { flex:none; align-self:center; margin-left:8px; color:var(--mute); font-size:13px; text-decoration:none; }
   .hero .avs .av { width:72px; height:72px; font-size:27px; margin-left:-22px; box-shadow:0 0 0 4px var(--bg); } .hero .avs .av:first-child { margin-left:0; }
   .gcs { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:14px; margin:8px 0 30px; } .gcs button { min-width:0; min-height:122px; border:1px solid var(--line); background:var(--surf); border-radius:var(--r); padding:16px; text-align:left; box-shadow:var(--sh); } .gcs button:hover { border-color:var(--mute); } .gcs b { display:block; margin-top:14px; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .gcs small { color:var(--mute); font-size:13px; }
   .gcs .new { border-style:dashed; background:none; box-shadow:none; color:var(--mute); font-weight:600; text-align:center; } .gcs .new small { display:block; font-weight:400; margin-top:4px; }
   .gwho { display:flex; gap:8px; flex-wrap:wrap; margin-top:18px; } .gwho button { display:flex; align-items:center; gap:8px; min-width:0; max-width:100%; border:1px solid var(--line); background:var(--surf); border-radius:99px; padding:5px 14px 5px 6px; font-size:14px; font-weight:600; } .gwho .av { width:26px; height:26px; font-size:12px; }
   .gck { display:grid; gap:4px; } .form .gck label { display:flex; align-items:center; gap:12px; color:var(--ink); font-size:15px; padding:8px 10px; border-radius:12px; min-width:0; cursor:pointer; } .gck label:has(:checked) { background:var(--sunk); } .gck b { min-width:0; overflow-wrap:anywhere; } .gck .av { width:34px; height:34px; font-size:14px; } .gck input { width:18px; height:18px; margin-left:auto; flex:none; }
-  @media (max-width:860px) { .gcs { display:flex; overflow-x:auto; margin-right:calc(50% - 50vw); padding:2px 20px 12px 0; scrollbar-width:none; } .gcs button { flex:0 0 168px; } .hero .avs .av { width:52px; height:52px; font-size:20px; margin-left:-16px; } }
+  @media (max-width:860px) { .gcs { display:flex; overflow-x:auto; margin-right:calc(50% - 50vw); padding:2px 20px 12px 0; scrollbar-width:none; } .gcs button { flex:0 0 168px; } .gcs .avs .av { width:34px; height:34px; } .hero .avs .av { width:52px; height:52px; font-size:20px; margin-left:-16px; } }
   /* ── 노래 ── 듣는 노래의 그림이 화면을 채움 · 빨강에서 민트로 끝나는 재생 줄 */
   :root { --mbg:#fff; --bar:#fff; --t1:#fbdedc; --t2:#cdf5e7; --on:#c9261f; --yes:#00a676; --sph:0px; }
   @media (prefers-color-scheme: dark) { :root { --mbg:#101218; --bar:#191c24; --t1:#4a2325; --t2:#16402f; --on:#ff7a72; --yes:#19b98a; } }
@@ -510,7 +521,46 @@
     .big .spun { padding:0; flex-wrap:wrap; justify-content:space-between; } .big .spt { flex:1 1 100%; margin-bottom:22px; } .big .spt b { font-size:26px; line-height:1.3; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; } .big .pp { width:72px; height:72px; margin:0 2px; } .big .spq { overflow:visible; padding:0 10px 30px; } }
   @media (max-width:860px) and (max-height:500px) { .big .spl { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); column-gap:26px; align-content:center; min-height:calc(100svh - 70px); } .big .spv { grid-row:1/4; width:100%; margin:0; } .big .spln { grid-area:1/2; align-self:end; } .big .sptm { grid-area:2/2; } .big .spun { grid-area:3/2; } }
   @media (max-width:560px) { nav button svg { display:none; } nav button { padding:8px 10px; } .mbt { gap:4px 0; } .mbt button { padding:10px; font-size:14.5px; } .mbt .mgo { padding:10px 16px; } }
+  /* 영상 고르기 줄: 안 본 것만 · 숏츠 빼기 · 연도 · 고르기 (휴대폰에서는 종류 단추도 이 줄로 옮겨 와 옆으로 밀어 봄 — placeVf) */
+  #vf { flex:1 1 100%; min-width:0; display:flex; gap:8px; align-items:center; overflow-x:auto; scrollbar-width:none; font-weight:400; letter-spacing:0; padding:2px; margin:2px -2px 0; } #vf::-webkit-scrollbar { display:none; } #vf i { width:1px; height:22px; background:var(--line); flex:none; margin:0 4px; } #vf #pickbtn { margin-left:auto; }
+  #vf button, #pickbtn { flex:none; border:1px solid var(--line); background:var(--surf); border-radius:999px; padding:7px 14px; font-size:14px; font-weight:600; color:var(--mute); white-space:nowrap; } #vf button:hover, #pickbtn:hover { color:var(--ink); border-color:var(--mute); } #vf button[aria-pressed=true], #pickbtn[aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink); box-shadow:none; } #vfy { display:contents; }
+  @media (max-width:560px) { #vf { order:1; margin-right:-12px; } #vf #plat { display:contents; } .vhd .tools { order:2; flex:1 1 100%; min-width:0; flex-wrap:nowrap; } .vhd #search { flex:1 1 0; min-width:0; width:auto !important; } .vhd #sort { min-width:0; } .vhd #pickbtn { border-radius:10px; padding:9px 13px; color:var(--ink); } .vhd #pickbtn[aria-pressed=true] { color:var(--bg); }
+    #queued-box h2 { gap:6px 8px; } #queued-box h2 .n { order:9; flex:1 1 100%; } }
+  .selm .card .pic::before { content:""; position:absolute; z-index:2; left:10px; top:10px; width:28px; height:28px; box-sizing:border-box; border-radius:50%; border:2px solid #fff; background:rgb(0 0 0 / .45); } .selm .card .tags, .selm .card .pic::after { display:none; }
+  .selm .sel .pic { box-shadow:0 0 0 3px #12a876; } .selm .sel .pic::before { background:#0f8f64 url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 12.5l4 4 8-9'/></svg>") center/18px no-repeat; }
+  #sbar { position:fixed; left:50%; bottom:calc(22px + var(--sph, 0px)); translate:-50% 0; z-index:24; display:flex; gap:8px; align-items:center; background:var(--ink); color:var(--bg); padding:10px 12px 10px 20px; border-radius:16px; box-shadow:0 14px 40px -10px rgb(0 0 0 / .5); white-space:nowrap; max-width:calc(100vw - 16px); } #sbar b { margin-right:12px; font-variant-numeric:tabular-nums; } #sbar button { border:0; border-radius:10px; padding:9px 14px; font-weight:600; background:rgb(128 128 128 / .32); color:inherit; } #sbar .g { background:var(--bg); color:var(--ink); } #sbar button:disabled { opacity:.45; cursor:default; } #sbar :focus-visible { outline-color:var(--bg); } body:has(#sbar:not([hidden])) .wrap { padding-bottom:170px; } body:has(#sbar:not([hidden])) #toast { bottom:calc(92px + var(--sph, 0px)); }
+  @media (max-width:560px) { #sbar { padding:8px 8px 8px 14px; gap:6px; } #sbar b { margin-right:4px; } #sbar button { padding:10px 11px; } #sbar [data-b=all] { display:none; } }
+  /* 카드에 마우스를 올리면 그 자리에서 장면이 넘어감 (PC) */
+  .card .pvv { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; background:#000; } .pvw .pvv { opacity:1; } .card .pvw::after { display:none; } .pvw .wp { display:none; } .card .sc { position:absolute; left:0; right:0; bottom:0; height:4px; background:rgb(255 255 255 / .4); opacity:0; } .pvw .sc { opacity:1; } .card .sc i { display:block; height:100%; background:var(--yt); }
+  /* 재생 단축키 안내 */
+  .keys { display:grid; grid-template-columns:auto 1fr; gap:11px 20px; margin:0; align-items:center; } .keys dt { display:flex; gap:5px; align-items:center; } .keys dd { margin:0; } .keys kbd { font:600 13px/1 inherit; font-family:inherit; min-width:30px; text-align:center; padding:8px 9px; border-radius:8px; background:var(--sunk); border:1px solid var(--line); } @media (hover:none) { [data-w=keys] { display:none; } }
+  /* 게시글 사진만 */
+  .pvs { width:max-content; margin-bottom:12px; } .pside .pvs button { width:auto; border:0; padding:6px 14px; } .pside .pvs button[aria-pressed=true] { background:var(--surf); color:var(--ink); }
+  .phs { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:6px; } .phs button { position:relative; aspect-ratio:1; border:0; padding:0; border-radius:10px; overflow:hidden; background:var(--sunk); } .phs img { width:100%; height:100%; object-fit:cover; display:block; } .phs span { position:absolute; right:8px; top:8px; background:rgb(0 0 0 / .65); color:#fff; font-size:12px; font-weight:600; border-radius:999px; padding:1px 9px; }
+  .cal .ev.post { background:color-mix(in srgb, #7a5cff 20%, transparent); } .cal .ev.post i { flex:none; } .dayp { margin-top:22px !important; } .daybox .rows { box-shadow:none; } .daybox .hit { grid-template-columns:minmax(0, 1fr); gap:5px; } .daybox .hit .mute { grid-column:1; } .daybox .hit .chip { justify-self:start; }
+  @media (max-width:520px) { .cal .ev.post i { display:inline; } html[lang=en] .cal .ev.post i { display:none; } }
+  /* 노래: 잠들기 타이머 · 가사 */
+  .slb { display:flex; align-items:center; gap:4px; margin-right:12px; font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; } .slb.on .ic { color:var(--yes) !important; } .slm { position:absolute; z-index:3; right:34px; top:70px; width:236px; padding:8px; border-radius:16px; background:#23252f; box-shadow:0 20px 50px rgb(0 0 0 / .5); } .slm b { display:block; padding:8px 12px 6px; font-size:14px; } .slm button { display:flex; justify-content:space-between; gap:10px; width:100%; border:0; background:none; color:inherit; padding:10px 12px; border-radius:10px; text-align:left; } .slm button:hover { background:rgb(255 255 255 / .08); } .slm [aria-pressed=true] { background:rgb(255 255 255 / .14); font-weight:700; }
+  .spls, .sply, #sp .lyb { display:none; } #sp.big.hasly .spls { display:flex; width:max-content; margin:4px 0 16px; } .ly .sply { display:block; } .ly .spqs { display:none; }
+  .sply { position:relative; overflow:auto; overscroll-behavior:contain; scrollbar-width:none; } .sply button { display:block; width:100%; border:0; background:none; color:#fff; padding:8px 0; text-align:left; font-size:24px; line-height:1.45; font-weight:700; opacity:.4; transition:opacity .25s; } .sply button:hover { opacity:.7; } .sply .cur { opacity:1 !important; }
+  @media (min-width:861px) { .big.ly .spq { display:flex; flex-direction:column; overflow:hidden; } .big .sply { flex:1; min-height:0; } .big .spls { flex:none; } }
+  @media (max-width:860px) { .slb { margin-right:6px; } .slm { right:12px; top:58px; } #sp.big.hasly .spls { display:none; } #sp.big.hasly .lyb { display:grid; } #sp:not(.big) .sply { display:none; } .big.ly .spl > .sply { flex:none; height:min(46svh, 380px); margin-bottom:26px; } .big.ly .spv { position:absolute; opacity:0; pointer-events:none; } .sply button { font-size:21px; } #spname { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } }
+  @media (max-width:860px) and (max-height:500px) { .big.ly .spl > .sply { grid-row:1/4; height:calc(100svh - 100px); margin:0; } }
+  /* 휴대폰: 주소 칸은 홈 밖에서 한 줄 (주소를 붙여 넣으면 펼쳐짐) · 배너 아래에 이름 · 구독 줄의 단추는 ⋯ 안에 */
+  .sdot, .sts { display:none; } #subs .row { cursor:pointer; } #subs .row:hover { background:color-mix(in srgb, var(--sunk) 55%, transparent); } #subs .tt a { text-decoration:none; }
+  @media (max-width:560px) {
+    body:not(.athome) .addr:not([data-p=youtube], [data-p=chzzk]) { flex-wrap:nowrap; padding:4px 5px 4px 12px; border-radius:14px; box-shadow:none; } body:not(.athome) .addr:not([data-p=youtube], [data-p=chzzk]) :is(#height, #subbtn) { display:none; } body:not(.athome) .addr:not([data-p=youtube], [data-p=chzzk]) .pf { width:24px; height:24px; background-size:14px; } body:not(.athome) .addr:not([data-p=youtube], [data-p=chzzk]) .btn { padding:7px 14px; border-radius:10px; } .addr:not([data-p=youtube], [data-p=chzzk]) #url { flex-basis:0; } body.athome .addr #url { flex-basis:calc(100% - 44px); }
+    .hero.ban { padding:0 0 4px; gap:12px 14px; } .hero.ban .bnr { position:relative; inset:auto; flex:0 0 100%; aspect-ratio:16/7; border-radius:20px; -webkit-mask:none; mask:none; z-index:0; } .hero.ban .bnr::after { display:none; } .hero.ban > .av { margin-top:-40px; z-index:1; }
+    #subs .rows { overflow:visible; } #subs .row { flex-wrap:nowrap; } #subs .stl { display:none; } #subs .sts { display:inline; } #subs .acts { display:contents; } #subs .acts .btn { display:none; } .sdot { display:block; flex:none; width:42px; height:42px; border:0; border-radius:50%; background:none; color:var(--mute); padding:0; } .sdot svg { display:block; margin:auto; }
+    #subs .row.open .menu { position:absolute; z-index:9; right:12px; top:calc(50% + 18px); display:block; width:150px; padding:6px; background:var(--surf); border:1px solid var(--line); border-radius:14px; box-shadow:var(--sh-up); } #subs .row.open .menu .btn { display:block; width:100%; border:0; background:none; text-align:left; padding:11px 12px; font-size:15px; font-weight:600; }
+  } @media (min-width:561px) { #subs .menu { display:contents; } }
 </style>
+<script>
+// 밝기: 밝게 · 어둡게를 고르면 '기기가 어두울 때'의 규칙을 늘 켜거나 끔 (그리기 전에 정해 번쩍이지 않게)
+const DARK = [...document.styleSheets[0].cssRules].filter(x => /prefers-color-scheme/.test(x.media?.mediaText || ''));
+const setTheme = v => { document.documentElement.style.colorScheme = v; for (const x of DARK) x.media.mediaText = v === 'dark' ? 'all' : v === 'light' ? 'not all' : '(prefers-color-scheme: dark)'; };
+let THEME = ''; try { THEME = localStorage.getItem('theme') || ''; } catch { /* 기기 따라 */ } if (THEME) setTheme(THEME);
+</script>
 </head>
 <body>
 <div class="wrap">
@@ -547,12 +597,12 @@
     <details class="fold" id="queued-box" hidden><summary><h2><span data-t>대기</span><span class="c" id="queued-n"></span><span class="n" id="qnote"></span><span class="sp"></span><button class="btn sm" id="holdbtn" data-hold></button><button class="btn sm" data-bulk="cancel:queued" data-t>모두 취소</button></h2></summary><div class="rows" id="queued"></div></details>
     <details class="fold" id="error-box" hidden open><summary><h2><span data-t>문제</span><span class="c" id="error-n"></span><span class="sp"></span><button class="btn sm" data-bulk="retry:error" data-t>모두 다시 받기</button><button class="btn sm" data-bulk="delete:error" data-t>모두 지우기</button></h2></summary><div class="rows" id="error"></div></details>
     <div id="hits"></div>
-    <h2><span data-t>받은 영상</span><span class="c" id="done-n"></span><span class="sp"></span>
+    <h2 class="vhd"><span data-t>받은 영상</span><span class="c" id="done-n"></span><span class="sp"></span>
       <span class="tools">
         <span class="seg" id="plat"><button data-v="" data-t>전체</button><button data-v="youtube">YouTube</button><button data-v="chzzk" data-t>치지직</button><button data-v="music" data-t>노래</button><button data-v="gone" data-t>사라진 영상</button></span>
         <input type="search" id="search" data-tp data-ta placeholder="제목 · 채널 찾기" aria-label="제목 · 채널 찾기" style="width:170px">
         <select id="sort" data-ta aria-label="정렬"><option value="new" data-t>최근 받은 순</option><option value="upload" data-t>올라온 날짜순</option><option value="title" data-t>제목순</option><option value="size" data-t>용량 큰 순</option><option value="duration" data-t>긴 순</option></select>
-      </span></h2>
+      </span><span id="vf"><button type="button" data-f="unseen" aria-pressed="false" data-t>안 본 것만</button><button type="button" data-f="noshorts" aria-pressed="false" data-t>숏츠 빼기</button><span id="vfy"></span><button type="button" id="pickbtn" aria-pressed="false" data-t>고르기</button></span></h2>
     <div class="grid" id="done"></div>
     <button class="btn more" id="more" hidden data-t>더 보기</button>
   </main>
@@ -561,8 +611,10 @@
   <main id="subs" hidden></main>
   <main id="settings" hidden></main>
 </div>
+<div id="sbar" role="toolbar" hidden><b aria-live="polite"></b><button class="g" type="button" data-b="put" data-t>담기</button><button type="button" data-b="seen" data-t>다 봄</button><button type="button" data-b="all" data-t>모두 고르기</button><button type="button" data-b="end" data-t>끝내기</button></div>
 <div id="sp" hidden></div>
 <dialog id="dlg"></dialog>
+<dialog id="zoom"></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
@@ -651,7 +703,9 @@ const EN = {
   '플리에 담기':'Add to playlist','노래 더 넣기':'Add songs','고치기':'Edit','담긴 노래가 없습니다.':'No songs in here.','플리 이름':'Playlist name','노래 · 가수 찾기':'Find songs · artists','모두 고르기':'Select all','모두 빼기':'Clear all','앞의 200곡만 보입니다. 찾기로 좁혀 보세요.':'Showing the first 200. Search to narrow it down.','찾는 노래가 없습니다.':'No matching songs.','플리를 만들었습니다':'Playlist created',
   '플리 고치기':'Edit playlist','플리 지우기':'Delete playlist','다 됐어요':'Done','끌어서 순서를 바꾸고, × 로 뺍니다. 노래 파일은 그대로 남습니다.':'Drag to reorder, × to remove. The song files stay.','순서 바꾸기 (위 · 아래 화살표)':'Reorder (up · down arrows)','빼기':'Remove','이 플리를 지울까요? 노래 파일은 그대로 남습니다.':'Delete this playlist? The song files stay.','노래 · 가수 · 플리 찾기':'Find songs · artists · playlists',
   '다음에 듣기':'Play next','영상으로 보기':'Open video page','이 플리에서 빼기':'Remove from this playlist','다음에 듣습니다':'Playing next','새 플리 이름':'New playlist name','이미 들어 있는 노래입니다':'Already in this playlist','접기':'Collapse','소리만':'Audio only','전체 화면':'Full screen','재생 위치':'Position','소리 크기':'Volume','재생':'Play','멈춤':'Pause','재생할 수 없는 노래입니다':'This song cannot be played','노래 폴더에도':'Also in songs folder',
-  '게시글':'Posts','쪽':'Pages','글':'Posts','글 읽는 중':'Reading posts','사진 받는 중':'Saving photos','마지막 확인 실패':'Last check failed:','펼치기':'Show more','앞 쪽':'Previous page','다음 쪽':'Next page','게시글 사진':'Post photo','멤버십':'Members only','받아 둔 영상':'Downloaded','유튜브에서 보기':'Watch on YouTube','아직 못 받은 사진':'Photos not saved yet:','고치기 전 글':'Before the edit','정답':'Answer','게시글에서 찾기':'Search posts','찾는 게시글이 없습니다.':'No posts found.',
+  '안 본 것만':'Unwatched only','숏츠 빼기':'Hide Shorts','고르기':'Select','끝내기':'Done selecting','다 본 것으로 표시할까요?':'Mark as watched?','주소 · 찾을 말':'Address or search','재생 단축키':'Playback shortcuts','스페이스':'Space','재생 · 멈춤':'Play · pause','5초 앞뒤로':'Back · forward 5 s','10초 앞뒤로':'Back · forward 10 s','소리 크게 · 작게 (영상을 누른 뒤)':'Volume up · down (after clicking the video)','소리 끄기':'Mute','느리게 · 빠르게':'Slower · faster','영상의 0% ~ 90%로':'Jump to 0% – 90%','이 안내 열기':'Open this list','소리 끔':'Muted','배속':'Speed',
+  '사진만':'Photos only','사진이 있는 게시글이 없습니다.':'No posts with photos.','다음 곡':'Next','가사':'Lyrics','잠들기 타이머':'Sleep timer','15분 뒤':'In 15 min','30분 뒤':'In 30 min','1시간 뒤':'In 1 hour','이 곡이 끝나면':'When this song ends','잠들기 타이머가 노래를 멈췄습니다':'The sleep timer stopped the music','화면':'Display','밝기':'Brightness','이 기기에서만 바뀝니다':'Changes on this device only','기기 따라':'Follow device','밝게':'Light','어둡게':'Dark','더 많은 단추':'More actions','확인':'checked',
+  '게시글':'Posts','쪽':'Pages','글':'Posts','글 읽는 중':'Reading posts','사진 받는 중':'Saving photos','마지막 확인 실패':'Last check failed:','펼치기':'Show more','앞 쪽':'Previous page','다음 쪽':'Next page','게시글 사진':'Post photo','앞 사진':'Previous photo','다음 사진':'Next photo','원본 열기':'Open original','옛 글까지 확인':'older posts checked','멤버십':'Members only','받아 둔 영상':'Downloaded','유튜브에서 보기':'Watch on YouTube','아직 못 받은 사진':'Photos not saved yet:','고치기 전 글':'Before the edit','정답':'Answer','게시글에서 찾기':'Search posts','찾는 게시글이 없습니다.':'No posts found.',
   '아직 받은 게시글이 없습니다. 구독 바꾸기에서 게시글을 켜면 하루 두 번 확인합니다.':'No posts yet. Turn on Posts under Edit subscription; they are checked twice a day.','게시글을 켜면 채널의 게시글(글 · 사진 · 투표)을 옛것까지 저장합니다. 하루 두 번 확인합니다.':'With Posts on, the channel\'s posts (text, photos, polls) are saved, including old ones. Checked twice a day.',
   '노래':'Songs','발표곡':'Songs (releases)','발표곡을 찾을 이름':'Artist name to find songs by','비우면 채널 이름 · 쉼표로 여러 개':'Empty = channel name · separate several with commas',
   '발표곡을 켜면 이 채널의 노래를 옛것까지 모두 받아 채널 폴더와 노래 폴더 두 곳에 두고, 다른 채널에 올라온 참여곡도 이 이름으로 찾아 노래 폴더에 받습니다 (하루 한 번)':'With Songs on, all of this channel\'s songs are kept in both the channel folder and the songs folder, and songs the artist took part in on other channels are searched by this name and kept in the songs folder (once a day)',
@@ -668,7 +722,7 @@ const EN = {
   '년 전':'y ago','주 전':'w ago','일 전':'d ago',
   '사라진 영상':'Source gone','구독 바꾸기':'Edit subscription','부터':'since','예정된 방송':'Scheduled','찾기':'Search','비밀번호':'Password',
   '없음 — 집 안 네트워크에서만 쓰세요 (.env 의 CHITUBE_PASSWORD 로 정함)':'none — use on your home network only (set CHITUBE_PASSWORD in .env)','끊긴 적 있음':'was cut','치지직 녹화':'Chzzk','유튜브':'YouTube',
-  '이 날은 방송이 없습니다':'No broadcasts on this day','올라온 영상':'Uploads','앞의':'first','섞어 재생':'Shuffle','모든 노래 섞어 듣기':'Shuffle all songs','노래 플리':'Song playlist','노래가 없습니다':'No songs','이전 곡':'Previous','다음 곡':'Next','섞기':'Shuffle','한 곡 반복':'Repeat one','이 브라우저에서 재생할 수 없는 영상입니다':'This browser cannot play this video','PC 의 크롬 · 엣지에서 열거나, 내 컴퓨터로 저장해서 VLC 같은 앱으로 보세요.':'Open it in Chrome or Edge on a computer, or save it and play it in an app such as VLC.','이 달은 방송이 없습니다':'No broadcasts this month','지난달':'Previous month','다음 달':'Next month',
+  '이 날은 방송이 없습니다':'No broadcasts on this day','올라온 영상':'Uploads','앞의':'first','섞어 재생':'Shuffle','모든 노래 섞어 듣기':'Shuffle all songs','노래 플리':'Song playlist','노래가 없습니다':'No songs','이전 곡':'Previous','다음 곡':'Next','섞기':'Shuffle','한 곡 반복':'Repeat one','이 브라우저에서 재생할 수 없는 영상입니다':'This browser cannot play this video','PC 의 크롬 · 엣지에서 열거나, 저장해서 VLC 같은 앱으로 보세요.':'Open it in Chrome or Edge on a computer, or save it and play it in an app such as VLC.','이 달은 방송이 없습니다':'No broadcasts this month','지난달':'Previous month','다음 달':'Next month',
   '다 본 것으로':'Mark as watched','시청 기록 지우기':'Clear watch history','다 봄':'Watched','다 본 것으로 표시했습니다':'Marked as watched','시청 기록을 지웠습니다':'Watch history cleared',
   '저장 폴더를 읽는 중 — 다 읽은 뒤에 받기 시작합니다':'Reading the download folder — downloads start when that is done',
   '책갈피':'Bookmark','책갈피 메모 (비워도 됩니다)':'Note for this bookmark (optional)','곡 목록':'Songs','댓글에 적힌 시각':'times from a comment','구간 저장':'Save a clip','여기부터':'From here','여기까지':'To here',
@@ -729,10 +783,10 @@ function thumbErr(img) {
   const box = img.closest('#active-rows .thw'); if (box && (box._n = (box._n || 0) + 1) <= 5) box._h = null;
 }
 // 받은 영상은 옆에 저장한 썸네일 먼저 (원래 주소는 만료될 수 있음), 나머지는 원래 주소 먼저
-const thumb = (j, cls) => { const local = `/api/jobs/${j.id}/thumb`, [a, b] = j.status === 'done' ? [local, j.thumb] : [j.thumb || local, j.thumb ? local : '']; return `<img class="${cls}" loading="lazy" alt="" src="${esc(a)}" data-alt="${esc(b || '')}" onerror="thumbErr(this)">`; };
+const thumb = (j, cls) => { const local = `/api/jobs/${j.id}/thumb?small=1`, [a, b] = j.status === 'done' ? [local, j.thumb] : [j.thumb || local, j.thumb ? local : '']; return `<img class="${cls}" loading="lazy" alt="" src="${esc(a)}" data-alt="${esc(b || '')}" onerror="thumbErr(this)">`; };
 
 /* ── 화면 바꾸기 ── */
-const S = { page: 'home', arg: '', plat: '', search: '', sort: 'new', pages: 1, counts: {}, status: null };
+const S = { page: 'home', arg: '', plat: '', f: {}, years: [], sel: null, search: '', sort: 'new', pages: 1, counts: {}, status: null };
 const PAGES = { home: () => loadHome(true), videos: () => { loadJobs(true); loadHits(); }, music: () => loadMusic(), subs: loadSubs, calendar: () => loadCal(), settings: openSettings, watch: () => openWatch(), streamer: () => loadStreamer(true), list: () => loadList(), together: () => loadTogether() };
 const MENU = { watch: 'videos', streamer: 'subs', list: 'home', together: 'calendar' };  // 메뉴에 없는 쪽은 어느 메뉴 아래인지
 const here = () => S.page + (S.arg ? '/' + S.arg : '');
@@ -748,6 +802,7 @@ function go(path, replace) {  // path = 'videos' · 'watch/12' · 'streamer/3,7'
   if (S.page !== 'watch' && wv) { if (wv.paused || wv.ended || wv.error) closeWatch(); else { wm.hidden = false; wm.classList.add('mini'); } }  // 보던 영상은 구석의 작은 창으로 계속
   for (const b of document.querySelectorAll('nav button')) b.dataset.page === (MENU[S.page] || S.page) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   if (S.page !== 'streamer') $('#streamer .bnr video')?.remove();  // 안 보이는 배너가 계속 돌지 않게
+  document.body.classList.toggle('athome', S.page === 'home'); goLabel(); hovOff(); if (S.sel && S.page !== 'videos') { S.sel = null; paintSel(); }
   document.body.classList.toggle('inmusic', S.page === 'music' && !!S.arg); spBig();
   // '#videos' 로 두면 브라우저가 그 이름의 칸으로 화면을 내려 버림 → '#/videos'
   if (location.hash !== '#/' + here()) history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { d: 1 }, '', '#/' + here());
@@ -771,11 +826,18 @@ if (LANG === 'en') {
 const urlIn = $('#url'), addr = $('#addr');
 $('#height').innerHTML = heightOpts('', true, t('해상도') + ': ');
 const isUrl = v => /^\s*https?:\/\//i.test(v) || /^[\w-]+\.[\w.-]+\//.test(v.trim());
-urlIn.addEventListener('input', () => { const v = urlIn.value; addr.dataset.p = isCz(v) ? 'chzzk' : /youtu\.?be/.test(v) ? 'youtube' : ''; $('.btn.go', addr).textContent = t(v.trim() && !isUrl(v) ? '찾기' : '받기'); });
+urlIn.addEventListener('input', () => { const v = urlIn.value; addr.dataset.p = isCz(v) ? 'chzzk' : /youtu\.?be/.test(v) ? 'youtube' : ''; goLabel(); });
+const phone = matchMedia('(max-width:560px)');
+function goLabel() {  // 휴대폰의 홈 밖에서는 한 줄짜리 찾기 칸 (주소를 붙여 넣으면 받는 칸으로 펼쳐짐)
+  const v = urlIn.value.trim(), small = phone.matches && S.page !== 'home';
+  $('.btn.go', addr).textContent = t(v ? isUrl(v) ? '받기' : '찾기' : small ? '찾기' : '받기'); urlIn.placeholder = t(small ? '주소 · 찾을 말' : '주소를 붙여 넣거나, 찾을 말을 적으세요');
+}
+const placeVf = () => { phone.matches ? ($('#vf').prepend($('#plat')), $('.vhd .tools').append($('#pickbtn'))) : ($('.vhd .tools').prepend($('#plat')), $('#vf').append($('#pickbtn'))); goLabel(); };
+phone.addEventListener('change', placeVf); placeVf();
 addr.addEventListener('submit', async e => {
   e.preventDefault();
   if (!isUrl(urlIn.value)) {  // 주소가 아니면 찾을 말 → 영상에서 찾기
-    S.search = $('#search').value = urlIn.value.trim(); S.plat = ''; S.pages = 1; urlIn.value = ''; $('.btn.go', addr).textContent = t('받기'); paintFilter(); return go('videos');
+    S.search = $('#search').value = urlIn.value.trim(); S.plat = ''; S.f = {}; S.pages = 1; urlIn.value = ''; paintFilter(); return go('videos');
   }
   const body = { url: urlIn.value.trim(), max_height: $('#height').value }, btn = e.submitter || $('.btn.go', addr);
   btn.disabled = true;
@@ -841,7 +903,7 @@ function paintRows(box, jobs, acts) {
   });
   for (const el of old.values()) el.remove();
 }
-const jq = (status, per, page = 1) => api('/api/jobs?' + new URLSearchParams({ status, per, page, sort: S.sort, ...(S.plat && (S.plat === 'gone' ? { view: 'gone' } : { platform: S.plat })), ...(S.search && { search: S.search }) }));
+const jq = (status, per, page = 1) => api('/api/jobs?' + new URLSearchParams({ status, per, page, sort: S.sort, ...(S.plat && (S.plat === 'gone' ? { view: 'gone' } : { platform: S.plat })), ...(S.search && { search: S.search }), ...(status === 'done' && S.f) }));
 
 async function loadJobs(force) {
   if (S.page !== 'videos') return;
@@ -868,7 +930,7 @@ async function loadJobs(force) {
     jq('queued', 300).then(r => late() || set($('#queued'), r.jobs.map(j => jobRow(j, act('top', j.id, '맨 앞으로') + act('cancel', j.id, '취소'))).join('') + more(r))).catch(() => {});
   if (failN && failed)
     jq('error', 300).then(r => late() || set($('#error'), r.jobs.map(j => jobRow(j, act('retry', j.id, '다시 받기') + act('delete', j.id, '지우기'))).join('') + more(r))).catch(() => {});
-  if (changed('done')) loadDone();
+  if (changed('done')) { loadDone(); api('/api/years').then(y => { S.years = y; paintFilter(true); }).catch(() => {}); }
   S.counts = c;
 }
 const more = r => r.total > r.jobs.length ? `<div class="row"><div class="tx mute">+ ${r.total - r.jobs.length}${t('개')} ${t('더 있음')}</div></div>` : '';  // 긴 목록은 앞의 300개만 그림
@@ -882,17 +944,55 @@ async function loadDone() {
   r.jobs.length = Math.min(r.jobs.length, need);
   $('#done-n').textContent = r.total || '';
   set($('#done'), r.jobs.map(j => card(j)).join('')
-    || empty(S.search || S.plat ? '찾는 영상이 없습니다.' : '아직 받은 영상이 없습니다. 위에 주소를 붙여 넣고 받기를 눌러 보세요.', 'grid-column:1/-1'));
+    || empty(S.search || S.plat || Object.keys(S.f).length ? '찾는 영상이 없습니다.' : '아직 받은 영상이 없습니다. 위에 주소를 붙여 넣고 받기를 눌러 보세요.', 'grid-column:1/-1'));
   $('#more').hidden = r.jobs.length >= r.total;
+  if (S.sel) paintSel();
+}
+/* 여러 개 골라 한 번에: 카드를 누르면 여는 대신 고름 */
+function paintSel() {
+  const on = !!S.sel, n = S.sel?.size || 0;
+  $('#done').classList.toggle('selm', on); $('#sbar').hidden = !on; $('#pickbtn').setAttribute('aria-pressed', on);
+  for (const c of $('#done').querySelectorAll('.card')) { const x = on && S.sel.has(+c.dataset.watch); c.classList.toggle('sel', x); on ? c.setAttribute('aria-pressed', x) : c.removeAttribute('aria-pressed'); }
+  $('#sbar b').textContent = LANG === 'en' ? `${n} selected` : `${n}개 고름`; for (const b of $('#sbar').querySelectorAll('[data-b=put], [data-b=seen]')) b.disabled = !n;
+}
+$('#pickbtn').onclick = () => { hovOff(); S.sel = S.sel ? null : new Set(); paintSel(); };
+$('#done').addEventListener('click', e => { const c = S.sel && e.target.closest('.card'); if (!c) return; e.stopPropagation(); const id = +c.dataset.watch; S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); paintSel(); });
+$('#sbar').onclick = async e => {
+  const a = e.target.dataset.b, end = () => { S.sel = null; paintSel(); }; if (!a) return;
+  if (a === 'end') return end();
+  if (a === 'all') { for (const c of $('#done').querySelectorAll('.card')) S.sel.add(+c.dataset.watch); return paintSel(); }  // 화면에 나온 것만 ('더 보기'로 펼친 만큼)
+  const ids = [...S.sel];
+  if (a === 'put') return pickList(ids.map(jid => ({ jid })), end);
+  e.target.disabled = true;
+  try { await api('/api/jobs/bulk', 'POST', { ids, action: 'seen' }); toast(t('다 본 것으로 표시했습니다')); end(); loadDone(); } catch (err) { fail(err); paintSel(); }
+};
+/* 카드에 마우스를 올리고 잠깐 있으면 그 영상의 장면을 여덟 곳 보여 줌 (소리 없이 · 떠나면 바로 놓아 줌) */
+let hovT, hovC, hovV;
+function hovOff() { clearTimeout(hovT); hovC = null; if (!hovV) return; const { v, pic, bar, dur, was } = hovV; hovV = null; v.onerror = v.onseeked = null; v.removeAttribute('src'); v.load(); v.remove(); bar.remove(); pic.classList.remove('pvw'); if (dur) dur.textContent = was; }
+function hovOn(c) {
+  const pic = $('.pic', c), img = $('img', pic), v = document.createElement('video'), bar = document.createElement('span'), dur = $('.dur', pic); let k = 0;
+  if (!c.isConnected || !img) return;
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.className = 'pvv'; bar.className = 'sc'; bar.innerHTML = '<i></i>';
+  hovV = { v, pic, bar, dur, was: dur?.textContent }; img.after(v); pic.append(bar);
+  const to = () => { v.currentTime = v.duration * (.06 + k * .12); };
+  v.onloadedmetadata = () => isFinite(v.duration) && v.duration > 0 && to();
+  v.onseeked = () => { if (!c.isConnected) return hovOff(); pic.classList.add('pvw'); bar.firstChild.style.width = v.currentTime / v.duration * 100 + '%'; if (dur) dur.textContent = `${clock(v.currentTime)} / ${hovV.was}`; hovT = setTimeout(() => { k = (k + 1) % 8; to(); }, 900); };
+  v.onerror = () => { const x = hovC; hovOff(); hovC = x; };  // 이 브라우저가 못 여는 형식 · 없는 파일 → 그림 그대로
+  v.src = `/api/jobs/${c.dataset.watch}/file`;
+}
+if (matchMedia('(hover:hover)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const c = e.target.closest?.('.card[data-watch]') || null; if (c === hovC) return; hovOff(); if (!c || S.sel) return; hovC = c; hovT = setTimeout(() => hovOn(c), 500); });
+  document.documentElement.addEventListener('pointerleave', hovOff);
 }
 // 올라온 날 'YYYYMMDD' → 오늘 · 어제 · 3일 전 · 2주 전, 오래되면 날짜
 const dayAgo = d => { if (!ymd(d)) return ''; const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ymd(d) + 'T00:00').getTime()) / 864e5);
   return n < 0 ? ymd(d) : n === 0 ? t('오늘') : n === 1 ? t('어제') : n < 7 ? `${n}${t('일 전')}` : n < 35 ? `${Math.floor(n / 7)}${t('주 전')}` : ymd(d); };
 // 영상 카드 (받은 영상 · 홈 · 스트리머 페이지). 누르면 보는 화면으로. badge = 썸네일 왼쪽 위에 먼저 붙일 표시
+const nameDay = (n, d) => `<span class="nm">${esc(n || '')}</span>${d ? `<span class="dy">${n ? ' · ' : ''}${esc(d)}</span>` : ''}`;  // 좁으면 이름만 줄고 날짜는 다 보임
 const card = (j, badge = '') => `<button class="card" data-watch="${j.id}"><div class="pic">${thumb(j, '')}
     <span class="tags">${badge}${[j.live ? ['live', '생방송'] : j.kind === 'shorts' ? ['', '숏츠'] : 0, j.cut ? ['bad', '끊김'] : 0, j.gone ? ['bad', '원본 사라짐'] : 0, j.wseen ? ['', '다 봄'] : 0].filter(Boolean).map(([c, x]) => `<span class="tag ${c}">${t(x)}</span>`).join('')}</span>
     ${j.duration ? `<span class="dur">${clock(j.duration)}</span>` : ''}${j.wpos && j.duration ? `<i class="wp" style="width:${Math.min(j.wpos / j.duration * 100, 100).toFixed(1)}%"></i>` : ''}</div>
-  <div class="tt">${esc(j.title)}</div><div class="ch"><i class="dot${isCz(j.url) ? ' cz' : ''}"></i>${esc([j.channel || (isCz(j.url) ? t('치지직') : 'YouTube'), dayAgo(j.date)].filter(Boolean).join(' · '))}</div></button>`;
+  <div class="tt">${esc(j.title)}</div><div class="ch"><i class="dot${isCz(j.url) ? ' cz' : ''}"></i>${nameDay(j.channel || (isCz(j.url) ? t('치지직') : 'YouTube'), dayAgo(j.date))}</div></button>`;
 
 /* ── 홈: 지금 녹화 중 · 이어서 보기 · 새로 들어온 영상 · 몇 년 전 오늘 ── */
 const recState = j => {  // 녹화 카드에서 2초마다 바뀌는 부분 (실시간인지 · 담긴 길이 · 막대)
@@ -925,7 +1025,7 @@ async function loadHome(full) {
   else for (const j of recs) set(hr.querySelector(`[data-open="${j.id}"] .rst`), recState(j));
   if (!full && a.counts.done === S.homeDone) return;  // 아래 묶음은 영상이 새로 들어왔을 때만 다시 그림
   Promise.all([api('/api/lists'), api('/api/marks?limit=6')]).then(([ls, mk]) => { ls = ls.filter(l => l.kind !== 'song'); if (S.page === 'home') set($('#h-more'), (ls.length ? `<h2>${t('재생목록 · 묶음')}</h2><div class="strip">${ls.map(l =>
-      `<button class="card" data-go="list/${l.id}"><div class="pic">${l.jid ? `<img loading="lazy" alt="" src="/api/jobs/${l.jid}/thumb" onerror="thumbErr(this)">` : ''}<span class="tags"><span class="tag">${t(l.kind === 'set' ? '묶음' : '재생목록')}</span></span><span class="dur">${l.n}</span></div><div class="tt">${esc(l.name)}</div></button>`).join('')}</div>` : '')
+      `<button class="card" data-go="list/${l.id}"><div class="pic">${l.jid ? `<img loading="lazy" alt="" src="/api/jobs/${l.jid}/thumb?small=1" onerror="thumbErr(this)">` : ''}<span class="tags"><span class="tag">${t(l.kind === 'set' ? '묶음' : '재생목록')}</span></span><span class="dur">${l.n}</span></div><div class="tt">${esc(l.name)}</div></button>`).join('')}</div>` : '')
     + (mk.length ? `<h2>${t('책갈피')}</h2><div class="rows">${mk.map(h => `<button class="hit" type="button" data-go="watch/${h.jid}@${Math.max(0, Math.floor(h.pos) - 3)}"><span class="chip">${clock(h.pos)}</span><b>${esc(h.note || h.title)}</b><span class="mute">${esc(h.title)}</span></button>`).join('')}</div>` : '')); }).catch(() => {});
   let res, fresh, today, newN = 0;
   try { [res, fresh, today] = await Promise.all([hq({ view: 'watching', sort: 'watched' }, 12), hq({ view: 'fresh' }, 8), hq({ view: 'today', sort: 'upload' }, 12)]); newN = fresh.total; if (!newN) fresh = await hq({}, 8); } catch { return; }
@@ -955,11 +1055,17 @@ async function loadHits(same) {  // same = 정렬 · 걸러 보기만 바뀐 것
   const post = r.posts.slice(0, 5).map(p => postHit(p, t('게시글'), w)), rows = [['chapters', '챕터'], ['marks', '책갈피'], ['speech', '말'], ['chat', '채팅'], ['comments', '댓글']].flatMap(([k, l]) => r[k].map(h => `<button class="hit" type="button" data-go="watch/${h.id}${h.pos != null ? '@' + Math.max(0, Math.floor(h.pos) - 3) : ''}"><span class="chip">${t(l)}</span><b>${esc(h.text)}</b><span class="mute">${h.pos != null ? clock(h.pos) + ' · ' : ''}${esc(h.title)}</span></button>`));
   set(box, (post.length ? `<h2>${t('찾은 게시글')}<span class="c">${r.posts.length > 5 ? '5+' : post.length}</span></h2><div class="rows">${post.join('')}</div>` : '') + (rows.length || r.partial ? `<h2>${t('찾은 장면')}<span class="c">${rows.length}</span>${r.partial ? `<small>${t('채팅이 많아 일부만 찾았습니다')}</small>` : ''}</h2>${rows.length ? `<div class="rows">${rows.join('')}</div>` : ''}` : ''));
 }
-function paintFilter() {
-  S.fseq = (S.fseq || 0) + 1;
+function paintFilter(same) {  // same = 연도만 새로 앎 (걸러 보기는 그대로)
+  if (!same) S.fseq = (S.fseq || 0) + 1;
+  set($('#vfy'), S.years.length > 1 ? '<i></i>' + S.years.map(y => `<button type="button" data-y="${y}">${y}</button>`).join('') : '');
+  for (const b of $('#vf').querySelectorAll('[data-f], [data-y]')) b.setAttribute('aria-pressed', b.dataset.f ? !!S.f[b.dataset.f] : S.f.date === b.dataset.y);
   for (const b of $('#plat').children) b.setAttribute('aria-pressed', b.dataset.v === S.plat);
 }
 $('#plat').onclick = e => { if (e.target.dataset.v != null) { S.plat = e.target.dataset.v; paintFilter(); refilter(); } };
+$('#vf').addEventListener('click', e => {
+  const { f, y } = e.target.dataset, k = f || (y && 'date'); if (!k) return;
+  const v = f ? 'true' : y; S.f[k] === v ? delete S.f[k] : S.f[k] = v; paintFilter(); refilter();  // 다시 누르면 풀림
+});
 $('#sort').onchange = e => { S.sort = e.target.value; refilter(); };
 let searchT; $('#search').oninput = e => { clearTimeout(searchT); searchT = setTimeout(() => { S.search = e.target.value.trim(); refilter(); }, 300); };
 $('#more').onclick = () => { S.pages++; loadDone(); };
@@ -1006,7 +1112,7 @@ async function openJob(id, manage) {  // manage = 보는 화면의 '관리'에�
   const bad = [done && !j.file_ok && t('파일이 없습니다 (지워졌거나 옮겨짐)'), j.error].filter(Boolean);
   const warn = [m.check_warn, m.unsaved, m.source_gone && t('원본 사라짐'), (j.cut || parts.length > 1) && t('녹화가 끊긴 적이 있습니다')].filter(Boolean);
   show(`<h3>${esc(j.title || j.url)}</h3>
-    ${manage ? '' : done && j.file_ok ? `<video controls playsinline preload="metadata" poster="/api/jobs/${j.id}/thumb" src="/api/jobs/${j.id}/file">${(m.subtitles || []).map(l => `<track kind="subtitles" srclang="${esc(l)}" label="${esc(l)}" src="/api/jobs/${j.id}/sub/${encodeURIComponent(l)}.vtt">`).join('')}</video>` : `<div id="pv"><div class="pvimg">${thumb(j, '')}</div></div>`}
+    ${manage ? '' : done && j.file_ok ? `<video controls playsinline preload="metadata" poster="/api/jobs/${j.id}/thumb" src="/api/jobs/${j.id}/file">${(m.subtitles || []).map(l => `<track kind="subtitles" srclang="${esc(l)}" label="${esc(l)}" src="/api/jobs/${j.id}/sub/${encodeURIComponent(l)}.vtt">`).join('')}</video>` : `<div id="pv"><div class="pvimg">${thumb(j, '').replace('?small=1', '')}</div></div>`}
     ${busy || j.status === 'queued' ? `<div><div class="mute" id="jst">${esc(stateText(j))}</div><div class="meter" id="jbar"${j.progress && busy ? '' : ' hidden'}><i style="width:${Math.min(j.progress || 0, 100)}%;background:var(${isCz(j.url) ? '--cz-fill' : '--yt'})"></i></div></div>` : ''}
     ${j.live ? `<div id="jrec">${busy ? recHtml(liveRec(j), true) : recHtml(m.rec)}</div>` : ''}
     ${bad.map(n => `<div class="note err"><span>${esc(n)}</span></div>`).join('')}${warn.map(n => `<div class="note"><span>${esc(n)}</span></div>`).join('')}
@@ -1136,7 +1242,7 @@ async function openDupes() {
   if (S.openTok !== tok || !$('#dupes')) return;
   let ok; try { ok = new Set(JSON.parse(localStorage.getItem('dupeOk') || '[]')); } catch { ok = new Set(); }
   const key = g => g.items.map(i => i.id).join(','), gs = r.groups.filter(g => !ok.has(key(g)));
-  const row = i => `<div class="row${isCz(i.url) ? ' cz' : ''}" data-id="${i.id}"><div class="thw"><img loading="lazy" alt="" src="/api/jobs/${i.id}/thumb" onerror="thumbErr(this)"></div>
+  const row = i => `<div class="row${isCz(i.url) ? ' cz' : ''}" data-id="${i.id}"><div class="thw"><img loading="lazy" alt="" src="/api/jobs/${i.id}/thumb?small=1" onerror="thumbErr(this)"></div>
     <div class="tx"><div class="tt">${esc(i.title)}</div><div class="st">${[i.ch, i.live ? t('녹화') : '', i.d ? clock(i.d) : '', size(i.b), i.finished ? when(i.finished) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
     <div class="acts"><button class="btn sm" data-dv="open">${t('열기')}</button><button class="btn sm danger" data-dv="purge">${t('파일까지 지우기')}</button></div></div>`;
   $('#dupes').outerHTML = gs.length ? `<div class="mute">${t('같은 영상으로 보이는 묶음')} ${gs.length}${t('개')} · ${t('남길 것과 지울 것은 직접 고르세요.')}</div>
@@ -1210,7 +1316,7 @@ async function openWatch() {
   v.play().catch(() => {});  // 소리 있는 자동 재생을 브라우저가 막으면 그대로 멈춰 둠
   v.addEventListener('error', () => { if (!alive() || !v.error || v.error.code < 3 || v.parentNode.querySelector('.perr')) return;  // 3 = 풀지 못함 · 4 = 모르는 형식 (1 · 2 는 멈춤 · 연결 끊김)
     const cn = { av01: 'AV1', av1: 'AV1', vp09: 'VP9', vp9: 'VP9', hev1: 'HEVC', hvc1: 'HEVC', hevc: 'HEVC', avc1: 'H.264', h264: 'H.264' }[String(m.vcodec || '').split('.')[0]];
-    v.insertAdjacentHTML('afterend', `<div class="perr" role="alert"><b>${t('이 브라우저에서 재생할 수 없는 영상입니다')}${cn ? ` (${cn})` : ''}</b>${t('PC 의 크롬 · 엣지에서 열거나, 내 컴퓨터로 저장해서 VLC 같은 앱으로 보세요.')}</div>`); });
+    v.insertAdjacentHTML('afterend', `<div class="perr" role="alert"><b>${t('이 브라우저에서 재생할 수 없는 영상입니다')}${cn ? ` (${cn})` : ''}</b>${t('PC 의 크롬 · 엣지에서 열거나, 저장해서 VLC 같은 앱으로 보세요.')}</div>`); });
   let chat = null;
   const map = S.wmap = () => drawMap($('#wmap'), v, m, chat, j);
   v.addEventListener('loadedmetadata', map, { once: true }); map();
@@ -1219,8 +1325,8 @@ async function openWatch() {
   const mine = s && { sub: subIds(s) };
   Promise.all([j.date || m.upload_date ? hq({ sort: 'oldest', since: j.date || m.upload_date, ...mine }, 12) : { jobs: [] }, hq({ sort: 'upload', ...mine }, 9)]).then(([nx, top]) => { const seen = new Set([id]), list = [...nx.jobs, ...top.jobs].filter(u => !seen.has(u.id) && seen.add(u.id));
     const pre = ((j.together || []).length ? `<button class="btn" type="button" data-go="together/${[id, ...j.together.map(u => u.id)].join(',')}">${t('같이 보기')} · ${t('같은 시간의 녹화')} ${j.together.length}</button>` : '')
-      + (j.sets || []).map(u => `<button class="nx" type="button" data-watch="${u.id}"><span class="pic"><img alt="" loading="lazy" src="/api/jobs/${u.id}/thumb" onerror="thumbErr(this)">${u.duration ? `<span class="dur">${clock(u.duration)}</span>` : ''}</span><span><b>${esc(u.title)}</b><span class="mute">${t('묶음')}: ${esc(u.name)}</span></span></button>`).join('');
-    if (alive()) set($('#wnext'), pre + list.slice(0, 8).map(u => `<button class="nx" type="button" data-watch="${u.id}"><span class="pic">${thumb(u, '')}${u.duration ? `<span class="dur">${clock(u.duration)}</span>` : ''}</span><span><b>${esc(u.title)}</b><span class="mute">${esc([u.channel, dayAgo(u.date)].filter(Boolean).join(' · '))}</span></span></button>`).join('')); }).catch(() => {});
+      + (j.sets || []).map(u => `<button class="nx" type="button" data-watch="${u.id}"><span class="pic"><img alt="" loading="lazy" src="/api/jobs/${u.id}/thumb?small=1" onerror="thumbErr(this)">${u.duration ? `<span class="dur">${clock(u.duration)}</span>` : ''}</span><span><b>${esc(u.title)}</b><span class="mute">${t('묶음')}: ${esc(u.name)}</span></span></button>`).join('');
+    if (alive()) set($('#wnext'), pre + list.slice(0, 8).map(u => `<button class="nx" type="button" data-watch="${u.id}"><span class="pic">${thumb(u, '')}${u.duration ? `<span class="dur">${clock(u.duration)}</span>` : ''}</span><span><b>${esc(u.title)}</b><span class="mute nd">${nameDay(u.channel, dayAgo(u.date))}</span></span></button>`).join('')); }).catch(() => {});
 }
 $('#watch').addEventListener('click', e => {
   const a = e.target.closest('[data-w]')?.dataset.w, el = $('#watch'), v = el.querySelector('video');
@@ -1243,8 +1349,22 @@ $('#watch').addEventListener('click', e => {
   if (a === 'close') closeWatch();
   if (a === 'mini' && v) { v.play().catch(() => {}); go(S.from && !/^(watch|together)/.test(S.from) ? S.from : 'home'); }
   if (a === 'speed' && v) { const sp = [1, 1.25, 1.5, 2, 0.75]; v.playbackRate = sp[(sp.indexOf(v.playbackRate) + 1) % sp.length]; e.target.textContent = v.playbackRate + '×'; }
+  if (a === 'keys') showKeys();
   if (a === 'tchat' || a === 'tnext') { $('#wchat').hidden = a === 'tnext'; for (const b of el.querySelectorAll('.stabs button')) b.setAttribute('aria-selected', b.dataset.w === a); }
 });
+const showKeys = () => show(`<h3>${t('재생 단축키')}</h3><dl class="keys">${[[['스페이스', 'K'], '재생 · 멈춤'], [['←', '→'], '5초 앞뒤로'], [['J', 'L'], '10초 앞뒤로'], [['↑', '↓'], '소리 크게 · 작게 (영상을 누른 뒤)'], [['M'], '소리 끄기'], [['F'], '전체 화면'], [['<', '>'], '느리게 · 빠르게'], [['0', '~', '9'], '영상의 0% ~ 90%로'], [['?'], '이 안내 열기']].map(([k, l]) => `<dt>${k.map(x => x === '~' ? '~' : `<kbd>${esc(t(x))}</kbd>`).join('')}</dt><dd>${t(l)}</dd>`).join('')}</dl>`);
+document.addEventListener('keydown', e => {  // 보는 화면의 단축키. 글자는 자판 자리(code)로 봄 — 한글 상태에서도 되게
+  const v = S.page === 'watch' && $('#watch .player video'); if (!v || dlg.open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, #sp')) return;
+  if (e.key === ' ' && e.target.closest?.('button, a, summary, [role=button]')) return;
+  const by = d => { if (v.duration) v.currentTime = Math.min(Math.max(v.currentTime + d, 0), v.duration); }, vol = d => { v.muted = false; v.volume = Math.min(Math.max(Math.round((v.volume + d) * 20) / 20, 0), 1); toast(`${t('소리')} ${Math.round(v.volume * 100)}%`); };
+  const rate = d => { const sp = [.5, .75, 1, 1.25, 1.5, 1.75, 2], i = sp.findIndex(x => x >= v.playbackRate); v.playbackRate = sp[Math.min(Math.max((i < 0 ? sp.length - 1 : i) + d, 0), sp.length - 1)]; const b = $('[data-w=speed]'); if (b) b.textContent = v.playbackRate + '×'; toast(`${t('배속')} ${v.playbackRate}×`); };
+  const once = { ' ': 1, KeyK: 1, KeyM: 1, KeyF: 1, '?': 1 }, pp = () => v.paused ? v.play().catch(() => {}) : v.pause();
+  const acts = { ' ': pp, KeyK: pp, ArrowLeft: () => by(-5), ArrowRight: () => by(5), KeyJ: () => by(-10), KeyL: () => by(10), ArrowUp: () => vol(.05), ArrowDown: () => vol(-.05), KeyM: () => { v.muted = !v.muted; toast(v.muted ? t('소리 끔') : `${t('소리')} ${Math.round(v.volume * 100)}%`); },
+    KeyF: () => document.fullscreenElement ? document.exitFullscreen() : v.requestFullscreen ? v.requestFullscreen().catch(() => {}) : v.webkitEnterFullscreen?.(), '<': () => rate(-1), '>': () => rate(1), '?': showKeys };
+  const k = acts[e.key] ? e.key : e.code, f = acts[k] || (/^[0-9]$/.test(e.key) && (() => { if (v.duration) v.currentTime = v.duration * e.key / 10; })); if (!f) return;
+  if (/Up|Down/.test(k) && !e.target.closest?.('.player') && !document.fullscreenElement) return;  // 위아래는 영상을 누른 뒤에만 소리 (그 전에는 화면 내리기)
+  e.preventDefault(); e.stopPropagation(); if (!(e.repeat && once[k])) f();  // 영상을 누른 뒤에는 브라우저의 단축키도 들어 두 번 움직이지 않게
+}, true);
 function paintClip() {  // 구간 저장 줄: 고른 시각과 받는 링크 (방송 지도를 다시 그릴 때도 — 책갈피를 넣거나 채팅이 다 읽히면 지도가 새로 그려짐)
   const el = $('#watch'), go2 = $('#wclipgo'); if (!go2) return;
   const { ca, cb } = S.clip || {}, ok = ca != null && cb != null && cb > ca && cb - ca <= 3600;
@@ -1266,12 +1386,12 @@ function paintMarks() {  // 보는 화면의 곡 목록 · 책갈피 (시각을 
   set($('#wsongs'), (j.songs || []).length ? `<h2 class="wsub">${t('곡 목록')}<small>${j.songs.length} · ${t('댓글에 적힌 시각')}</small></h2><div class="marks">${j.songs.map((s, i) => `<button type="button" class="ct" data-seek="${s.t}">${clock(s.t)}</button><span data-i="${i}"><b>${esc(s.title)}</b><button type="button" class="xs" data-w="picksong">${t('담기')}</button></span>`).join('')}</div>` : '');
   set($('#wmarks'), (j.marks || []).length ? `<h2 class="wsub">${t('책갈피')}<small>${j.marks.length}</small></h2><div class="marks">${j.marks.map(s => `<button type="button" class="ct" data-seek="${Math.max(0, s.pos - 3)}">${clock(s.pos)}</button><span data-id="${s.id}"><b>${esc(s.note || '')}</b><button type="button" class="xs" data-w="unmark" aria-label="${t('지우기')}">✕</button></span>`).join('')}</div>` : '');
 }
-async function pickList(item) {  // 담기: 재생목록 · 묶음을 골라 영상(또는 곡 하나)을 담음. 없으면 그 자리에서 만듦
+async function pickList(item, then) {  // 담기: 재생목록 · 묶음을 골라 영상(또는 곡 하나)을 담음. 없으면 그 자리에서 만듦
   let ls; try { ls = await api('/api/lists'); } catch (e) { return fail(e); }
   show(`<h3>${t('담기')}${item.label ? ` — ${esc(item.label)}` : ''}</h3><div class="pick">${ls.length ? `<div class="rows">${ls.map(l => `<button class="hit" type="button" data-pick="${l.id}"><span class="chip">${t({ set: '묶음', song: '플리' }[l.kind] || '재생목록')}</span><b>${esc(l.name)}</b><span class="mute">${l.n}</span></button>`).join('')}</div>` : ''}
     <form id="newlist"><input type="text" name="name" required maxlength="80" placeholder="${t('새 목록 이름')}" aria-label="${t('새 목록 이름')}"><select name="kind" aria-label="${t('재생목록 · 묶음')}"><option value="list">${t('재생목록')}</option><option value="song">${t('플리')}</option><option value="set">${t('묶음')}</option></select><button class="btn go">${t('만들고 담기')}</button></form></div>`);
   let busy = false;  // 두 번 누르면 두 번 담기고, 목록도 둘 생겼음
-  const put = async make => { if (busy) return; busy = true; try { await api(`/api/lists/${await make()}/items`, 'POST', item); toast(t('담았습니다')); dlg.close(); } catch (e) { busy = false; fail(e); } };
+  const put = async make => { if (busy) return; busy = true; try { await api(`/api/lists/${await make()}/${Array.isArray(item) ? 'bulk' : 'items'}`, 'POST', item); toast(t('담았습니다')); dlg.close(); then?.(); } catch (e) { busy = false; fail(e); } };
   dlg.querySelector('.dlg').onclick = e => { const b = e.target.closest('[data-pick]'); if (b) put(() => +b.dataset.pick); };
   $('#newlist').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); put(async () => (await api('/api/lists', 'POST', { name: f.get('name'), kind: f.get('kind') })).id); };
 }
@@ -1289,7 +1409,7 @@ function playQueue(i, auto) {  // auto = 곡이 끝나 저절로 넘어감 (사�
 }
 function queueWatch(v) {
   const q = S.queue, box = $('#wq');  // 같은 영상의 다음 곡으로 넘어갈 때는 화면을 새로 그리지 않으므로, 목록 줄은 여기서 따로 그림
-  if (box) set(box, q ? `<div class="mute">${esc(q.name)} ${q.i + 1}/${q.items.length}</div>` + q.items.slice(q.i + 1, q.i + 6).map((u, k) => `<button class="nx" type="button" data-q="${q.i + 1 + k}"><span class="pic"><img alt="" loading="lazy" src="/api/jobs/${u.id}/thumb" onerror="thumbErr(this)"></span><span><b>${esc(u.label || u.title)}</b><span class="mute">${esc(u.label ? u.title : u.channel || '')}</span></span></button>`).join('') : '');
+  if (box) set(box, q ? `<div class="mute">${esc(q.name)} ${q.i + 1}/${q.items.length}</div>` + q.items.slice(q.i + 1, q.i + 6).map((u, k) => `<button class="nx" type="button" data-q="${q.i + 1 + k}"><span class="pic"><img alt="" loading="lazy" src="/api/jobs/${u.id}/thumb?small=1" onerror="thumbErr(this)"></span><span><b>${esc(u.label || u.title)}</b><span class="mute">${esc(u.label ? u.title : u.channel || '')}</span></span></button>`).join('') : '');
   if (v) v.onended = v.ontimeupdate = null;
   if (!q || !v) return;
   v.onended = () => playQueue(q.i + 1, true);
@@ -1354,7 +1474,7 @@ function drawMap(box, v, m, chat, j = {}) {
   }
   let off = 0;  // 10초 안쪽의 빈 곳은 저장된 영상에 멈춘 화면으로 남고, 그보다 길면 당겨 붙음 → 영상 위치로 바꿈
   const gaps = ((m.rec || {}).holes || []).map(([pos, gap]) => { const at = pos + off, w = gap <= 10 ? gap : 0; off += w; return at > D ? '' : `<i class="mgap" style="left:${(at / D * 100).toFixed(2)}%;width:${(Math.min(w, D - at) / D * 100).toFixed(2)}%" title="${clock(at)} · ${span(gap)} ${t('비었음')}"></i>`; }).join('');  // 영상 밖의 자리는 그리지 않음 (지도 밖으로 삐져나가 화면이 옆으로 늘어남)
-  box.innerHTML = `<div class="mctl"><span id="wtime"></span><span class="sp"></span><button class="btn sm" type="button" data-w="speed" title="${t('배속')}">${v.playbackRate}×</button><button class="btn sm" type="button" data-w="mini">${t('작은 창')}</button></div>
+  box.innerHTML = `<div class="mctl"><span id="wtime"></span><span class="sp"></span><button class="btn sm" type="button" data-w="speed" title="${t('배속')}">${v.playbackRate}×</button><button class="btn sm" type="button" data-w="mini">${t('작은 창')}</button><button class="btn sm" type="button" data-w="keys" title="${t('재생 단축키')}" aria-label="${t('재생 단축키')}">?</button></div>
     <div class="mtrack" id="mtrack" data-d="${D}">${wave}<i class="mseen"></i>${gaps}${(j.songs || []).filter(s => s.t <= D).map(s => `<i class="msong" style="left:${(s.t / D * 100).toFixed(2)}%">♪</i>`).join('')}${(j.marks || []).filter(s => s.pos <= D).map(s => `<i class="mmark" style="left:${(s.pos / D * 100).toFixed(2)}%">▾</i>`).join('')}<i class="mclip" id="wclipband" hidden></i><i class="mhead"></i><div class="mtip" hidden><canvas width="320" height="180"></canvas><b></b></div></div>
     ${chs.length ? `<div class="mchs">${chs.map((c, i) => `<button type="button" data-seek="${+c.t || 0}" style="flex:${Math.max(((chs[i + 1] || { t: D }).t - c.t) / D, .02).toFixed(3)}" title="${esc(c.title)}">${esc(c.title)}</button>`).join('')}</div>` : ''}
     <div class="maxis">${[0, .25, .5, .75, 1].map(k => `<span>${clock(D * k)}</span>`).join('')}</div>
@@ -1428,24 +1548,53 @@ function aboutBox() {  // 설명을 누르면: 유튜브의 '정보' 창처럼
 /* 게시글: 올린 날은 유튜브가 '2개월 전'처럼만 알려 줘서, 모르는 만큼 '쯤'으로 (prec 0 날 · 1 달 · 2 해) */
 const links = x => esc(x).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
 const postDay = p => { const d = new Date(p.t * 1000), en = LANG === 'en', l = d.toLocaleDateString(en ? 'en-US' : 'ko-KR', p.prec === 2 ? { year: 'numeric' } : p.prec ? { year: 'numeric', month: 'long' } : { year: 'numeric', month: 'long', day: 'numeric' }); return !p.prec ? l : en ? 'around ' + l : l + '쯤'; };
-const postHit = (p, chip, q = '') => `<button class="hit" type="button" data-post="${p.sub}" data-q="${esc(q)}"><span class="chip">${esc(chip)}</span><b>${esc(p.text.replace(/\s+/g, ' ').trim().slice(0, 140) || t(p.pic ? '사진' : '게시글'))}</b><span class="mute">${q ? esc(p.who) + ' · ' : ''}${postDay(p)}</span></button>`;
+const postHit = (p, chip, q = '') => `<button class="hit" type="button" data-post="${p.sub}" data-q="${esc(q)}"><span class="chip">${esc(chip)}</span><b>${esc(p.text.replace(/\s+/g, ' ').trim() || t(p.pic ? '사진' : '게시글'))}</b><span class="mute">${q ? esc(p.who) + ' · ' : ''}${postDay(p)}</span></button>`;
 function openPosts(ids, q) { $('#streamer').innerHTML = ''; Object.assign(S, { stabFor: ids, stab: 'posts', spages: 1, pf: q ? { q } : {} }); go('streamer/' + ids); }  // 그 사람의 게시글 탭으로 (찾던 말이 있으면 그 말로 걸러서)
-const postVid = v => { const x = `<img alt="" loading="lazy" src="${v.jid ? `/api/jobs/${v.jid}/thumb` : `https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg`}" onerror="this.style.visibility='hidden'"><span><b>${esc(v.title || t('영상'))}</b><small>${v.jid ? `${t('받아 둔 영상')}${v.duration ? ' ' + clock(v.duration) : ''}` : t('유튜브에서 보기')}</small></span>`;
+const postVid = v => { const x = `<img alt="" loading="lazy" src="${v.jid ? `/api/jobs/${v.jid}/thumb?small=1` : `https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg`}" onerror="this.style.visibility='hidden'"><span><b>${esc(v.title || t('영상'))}</b><small>${v.jid ? `${t('받아 둔 영상')}${v.duration ? ' ' + clock(v.duration) : ''}` : t('유튜브에서 보기')}</small></span>`;
   return v.jid ? `<button class="pvid" type="button" data-watch="${v.jid}">${x}</button>` : `<a class="pvid" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener noreferrer">${x}</a>`; };
+// 게시글 사진을 화면 안에서 크게 (글과 함께). 옆으로 밀거나 화살표로 넘김
+const zoom = $('#zoom');
+function openPhotos(post, i) {
+  const as = [...post.querySelectorAll('.gpic a')], n = as.length, many = n > 1, img = a => `<img alt="${esc($('img', a).alt)}" src="${esc($('img', a).getAttribute('src'))}">`;
+  zoom.setAttribute('aria-label', t('게시글 사진'));
+  zoom.innerHTML = `<div class="zmain"><div class="ztrack">${as.map(a => `<div>${img(a)}</div>`).join('')}</div>${many ? `<span class="zn"></span><button class="zar l" type="button" aria-label="${t('앞 사진')}">‹</button><button class="zar r" type="button" aria-label="${t('다음 사진')}">›</button><div class="zstrip">${as.map(a => `<button type="button" aria-label="${esc($('img', a).alt)}">${img(a)}</button>`).join('')}</div>` : ''}</div>
+    <div class="zside"><div class="pdt">${$('.pdt', post).innerHTML}</div>${[...post.querySelectorAll(':scope > .ptext, :scope > .pshare')].map(x => x.outerHTML.replace('ptext clamp', 'ptext')).join('')}<a class="btn zorig" target="_blank">${t('원본 열기')}</a></div><button class="zx" type="button" aria-label="${t('닫기')}">✕</button>`;
+  zoom.showModal();
+  const tr = $('.ztrack', zoom), at = () => Math.round(tr.scrollLeft / tr.clientWidth), go = (k, how) => tr.scrollTo({ left: k * tr.clientWidth, behavior: how || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth') });
+  let cur = i;
+  const mark = () => { cur = Math.min(Math.max(at(), 0), n - 1); $('.zorig', zoom).href = as[cur].getAttribute('href'); if (!many) return; $('.zn', zoom).textContent = `${cur + 1} / ${n}`; $('.l', zoom).disabled = !cur; $('.r', zoom).disabled = cur === n - 1;
+    [...$('.zstrip', zoom).children].forEach((b, k) => { b.toggleAttribute('aria-current', k === cur); if (k === cur) b.parentNode.scrollLeft = b.offsetLeft - b.parentNode.clientWidth / 2 + b.clientWidth / 2; }); };
+  tr.onscroll = mark; go(i, 'instant'); mark(); zoom._fit = () => go(cur, 'instant');
+  zoom.onclick = e => { const b = e.target.closest('button'); if (b?.matches('.zx') || e.target.matches('.ztrack > div')) zoom.close(); else if (b?.matches('.l')) go(cur - 1); else if (b?.matches('.r')) go(cur + 1); else if (b?.closest('.zstrip')) go([...b.parentNode.children].indexOf(b)); };
+  zoom.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); go(Math.min(Math.max(cur + d, 0), n - 1)); } };
+  $('.zx', zoom).focus();
+}
+zoom.addEventListener('close', () => { zoom.innerHTML = ''; zoom._fit = null; });
+addEventListener('resize', () => zoom._fit?.());
+addEventListener('popstate', () => zoom.open && zoom.close());
+document.addEventListener('click', e => { const a = e.target.closest?.('.gpic a'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); openPhotos(a.closest('.post'), [...a.parentNode.children].indexOf(a)); });
 const postHtml = (p, cut) => { const pics = p.imgs.map((ok, i) => ok ? `<a href="/api/posts/${p.id}/img/${i + 1}" target="_blank"><img alt="${t('게시글 사진')} ${i + 1}" loading="lazy" src="/api/posts/${p.id}/img/${i + 1}?small=1"></a>` : '').filter(Boolean), wait = p.imgs.length - pics.length;
-  return `<article class="post"><div class="pdt"><b>${postDay(p)}</b>${p.who ? `<span class="mute">${esc(p.who)}</span>` : ''}${p.gone ? `<span class="chip bad">${t('원본 사라짐')}</span>` : ''}${p.member ? `<span class="chip">${t('멤버십')}</span>` : ''}</div>
+  return `<article class="post"><div class="pdt"><b>${postDay(p)}</b>${p.who ? `<span class="mute">${esc(p.who)}</span>` : ''}${p.gone ? `<span class="chip bad">${t('원본 사라짐')}</span><span class="mute">${LANG === 'en' ? 'noticed ' + md(p.gone) : md(p.gone) + '에 알아챔'}</span>` : ''}${p.member ? `<span class="chip">${t('멤버십')}</span>` : ''}</div>
     ${p.text ? `<div class="ptext${cut ? ' clamp' : ''}">${links(p.text)}</div>` : ''}${p.share ? `<div class="pshare"><b>${esc(p.share.a)}</b><div class="ptext${cut ? ' clamp' : ''}">${links(p.share.x)}</div></div>` : ''}
     ${pics.length ? `<div class="gpic n${pics.length}">${pics.join('')}</div>` : ''}${wait ? `<div class="mute">${t('아직 못 받은 사진')} ${wait}</div>` : ''}
     ${p.poll ? `<div class="poll">${p.poll.c.map(([a, n]) => `<div${/^[\d.]+%$/.test(n) ? ` style="--n:${n}"` : ''}><span>${esc(a)}</span><b>${esc(t(n))}</b></div>`).join('')}${p.poll.n ? `<small class="mute">${esc(p.poll.n)}</small>` : ''}</div>` : ''}${p.video ? postVid(p.video) : ''}
     ${p.edits ? `<details><summary>${t('고치기 전 글')}</summary>${p.edits.map(e => `<div class="ptext">${links(e.x)}</div>`).join('')}</details>` : ''}</article>`; };
+const md = s => new Date(s * 1000).toLocaleDateString(LANG === 'en' ? 'en-US' : 'ko-KR', { month: 'long', day: 'numeric' });
 // 게시글을 어디까지 받았는지 한 줄 (설정의 현황 · 게시글 탭). 상태(5초마다)에 실려 옴
+const postCount = p => { const N = x => x.toLocaleString(); return `${t('글')} ${N(p.n)} · ${t('사진')} ${p.have < p.pics ? `${N(p.have)} / ${N(p.pics)}` : N(p.pics)}`; };
 const postState = p => { const N = x => x.toLocaleString(), left = p.next - Date.now() / 1000;
   if (p.now) return `<b>${t(p.now.step === '글' ? '글 읽는 중' : '사진 받는 중')}</b> ${p.now.step === '글' ? N(p.now.n) : `${N(p.have)} / ${N(p.pics)}`}`;
-  return `${t('글')} ${N(p.n)} · ${t('사진')} ${p.have < p.pics ? `${N(p.have)} / ${N(p.pics)}` : N(p.pics)} · ${left > 0 ? `${t('다음 확인')} ${span(Math.ceil(left / 60) * 60)} ${t('뒤')}` : t('곧 확인합니다')}${p.err ? ` · <b style="color:var(--err)">${t('마지막 확인 실패')}</b> ${esc(p.err)}` : ''}`; };
+  return `${postCount(p)} · ${left > 0 ? `${t('다음 확인')} ${span(Math.ceil(left / 60) * 60)} ${t('뒤')}` : t('곧 확인합니다')}${p.err ? ` · <b style="color:var(--err)">${t('마지막 확인 실패')}</b> ${esc(p.err)}` : ''}`; };
+// 현황은 모두 합쳐 한 줄. 받는 중 · 실패한 채널만 바로 보이고 나머지는 펼쳐서 (S.postsOpen: 다시 그려도 펼친 채로)
+const postSum = l => { if (l.length < 2) return postState(l[0]);
+  const sum = k => l.reduce((a, p) => a + p[k], 0), all = { n: sum('n'), pics: sum('pics'), have: sum('have'), next: Math.min(...l.map(p => p.next)) };
+  return `${l.filter(p => p.now || p.err).map(p => `<div>${esc(p.name)} — ${postState(p)}</div>`).join('')}
+    <details class="psum"${S.postsOpen ? ' open' : ''}><summary>${t('채널')} ${l.length} · ${postState(all)}</summary><div>${l.map(p => `<span>${esc(p.name)}</span><span>${postCount(p)}</span>`).join('')}</div></details>`; };
+document.addEventListener('toggle', e => { if (e.target.matches?.('.psum')) S.postsOpen = e.target.open; }, true);
 function paintPostState() {
   const box = $('#pstate'); if (!box || !S.stabMine) return;
   const l = (S.status?.posts || []).filter(p => S.stabMine.includes(p.sub));
-  set(box, l.map(p => `<div>${l.length > 1 ? `${esc(p.name)} · ` : ''}${postState(p)}</div>`).join(''));
+  set(box, l.map(p => `<div>${l.length > 1 ? `${esc(p.name)} · ` : ''}${postState(p)}${p.full && !p.now ? ` · ${t('옛 글까지 확인')} ${md(p.full)}` : ''}</div>`).join(''));
   if ($('#st-body > .empty') && l.some(p => p.n)) drawPosts($('#st-body'), S.arg);  // 첫 글이 들어옴
 }
 const postMon = p => { const d = new Date(p.t * 1000), y = d.getFullYear(); return p.prec === 2 ? '' + y : `${y}-${String(d.getMonth() + 1).padStart(2, '0')}`; };  // 서버의 달 묶음(months)과 같은 꼴
@@ -1457,13 +1606,14 @@ addEventListener('resize', clampPosts);
 async function drawPosts(box, ids) {
   const f = S.pf ||= {}, key = JSON.stringify(f), n = S.spages;
   let r;
-  try { r = await api('/api/posts?' + new URLSearchParams({ sub: ids, page: n, when: f.when || '', search: f.q || '', gone: !!f.gone })); } catch (e) { return fail(e); }
+  try { r = await api('/api/posts?' + new URLSearchParams({ sub: ids, page: n, when: f.when || '', search: f.q || '', gone: !!f.gone, pics: !!f.pics })); } catch (e) { return fail(e); }
   if (!box.isConnected || JSON.stringify(S.pf) !== key || S.spages !== n) return;  // 받는 사이 다른 달 · 다른 탭을 누름
   if (!r.posts.length && n > 1) { S.spages = 1; return drawPosts(box, ids); }  // 그사이 글이 줄어 없는 쪽
   const loc = LANG === 'en' ? 'en-US' : 'ko-KR', on = (w, g) => (f.when || '') === w && !!f.gone === g;
-  if (!r.all) { box.innerHTML = '<div id="pstate"></div>' + empty('아직 받은 게시글이 없습니다. 구독 바꾸기에서 게시글을 켜면 하루 두 번 확인합니다.'); return paintPostState(); }
-  if (!box.querySelector('.pwrap')) box.innerHTML = `<div class="pwrap"><div><div id="pstate"></div><div id="plist"></div></div><aside class="pside"><input class="pfind" type="search" placeholder="${t('게시글에서 찾기')}" aria-label="${t('게시글에서 찾기')}" value="${esc(f.q || '')}"><div class="pmon"></div></aside></div>`;
+  if (!r.all && !f.pics) { box.innerHTML = '<div id="pstate"></div>' + empty('아직 받은 게시글이 없습니다. 구독 바꾸기에서 게시글을 켜면 하루 두 번 확인합니다.'); return paintPostState(); }
+  if (!box.querySelector('.pwrap')) box.innerHTML = `<div class="pwrap"><div><div id="pstate"></div><div id="plist"></div></div><aside class="pside"><div class="seg pvs"><button type="button" data-pv="">${t('글')}</button><button type="button" data-pv="1">${t('사진만')}</button></div><input class="pfind" type="search" placeholder="${t('게시글에서 찾기')}" aria-label="${t('게시글에서 찾기')}" value="${esc(f.q || '')}"><div class="pmon"></div></aside></div>`;
   const pf = $('.pfind', box); if (pf !== document.activeElement) pf.value = f.q || '';  // '더 보기'로 다시 그리면 친 글자가 옮겨지지 않음
+  for (const b of box.querySelectorAll('[data-pv]')) b.setAttribute('aria-pressed', !!b.dataset.pv === !!f.pics);
   const side = $('.pmon', box), left = side.scrollLeft; let y = '';
   side.innerHTML = `<button type="button" data-pw="" aria-pressed="${on('', false)}">${t('전체')}<span>${r.all.toLocaleString()}</span></button>${r.gone ? `<button type="button" data-pw="gone" aria-pressed="${on('', true)}">${t('원본 사라짐')}<span>${r.gone.toLocaleString()}</span></button>` : ''}`
     + r.months.map(([m, c]) => { const [yy, mm] = m.split('-'), head = yy !== y ? `<h3>${yy}${LANG === 'en' ? '' : '년'}</h3>` : ''; y = yy;
@@ -1471,6 +1621,11 @@ async function drawPosts(box, ids) {
       return `${head}<button type="button" data-pw="${m}" aria-pressed="${on(m, false)}">${name}<span>${c.toLocaleString()}</span></button>`; }).join('');
   side.scrollLeft = left;
   const cnt = Object.fromEntries(f.q || f.gone ? [] : r.months); let mon = '';
+  if (f.pics) {  // 사진만: 달마다 바둑판. 누르면 글과 함께 크게 (글은 template 에 넣어 두어 누르기 전에는 사진을 받지 않음)
+    const by = r.posts.reduce((m, p) => m.set(postMon(p), [...(m.get(postMon(p)) || []), p]), new Map());
+    $('#plist').innerHTML = ([...by].map(([m, l]) => `<h2 class="pmh">${monName(m)}</h2><div class="phs">${l.map(p => { const k = p.imgs.filter(Boolean).length; return `<button type="button" aria-label="${esc(postDay(p))} — ${t('게시글 사진')} ${k}"><img alt="" loading="lazy" src="/api/posts/${p.id}/img/${p.imgs.indexOf(true) + 1}?small=1">${k > 1 ? `<span>${LANG === 'en' ? k : k + '장'}</span>` : ''}<template>${postHtml(p)}</template></button>`; }).join('')}</div>`).join('') || empty('사진이 있는 게시글이 없습니다.')) + pager(n, Math.ceil(r.total / 30));
+    return paintPostState();
+  }
   $('#plist').innerHTML = (r.posts.map(p => { const m = postMon(p), head = m === mon ? '' : `<h2 class="pmh">${monName(m)}${cnt[m] ? `<span>${cnt[m].toLocaleString()}</span>` : ''}</h2>`; mon = m; return head + postHtml(p, !f.q); }).join('') || empty('찾는 게시글이 없습니다.')) + pager(n, Math.ceil(r.total / 10));
   clampPosts(); paintPostState();
 }
@@ -1493,6 +1648,9 @@ $('#streamer').addEventListener('click', async e => {
   const tab = e.target.closest('[data-tab]')?.dataset.tab, b = e.target.closest('[data-s]'), song = e.target.closest('[data-song]')?.dataset.song, pw = e.target.closest('[data-pw]')?.dataset.pw;
   const pp = e.target.closest('[data-pp]')?.dataset.pp, pm = e.target.closest('.pmore');
   if (b?.dataset.s === 'about') return aboutBox();
+  const pv = e.target.closest('[data-pv]'), ph = e.target.closest('.phs button');
+  if (ph) return openPhotos(document.importNode($('template', ph).content, true).firstElementChild, 0);
+  if (pv) { S.pf = { ...S.pf, pics: !!pv.dataset.pv }; S.spages = 1; return drawPosts($('#st-body'), S.arg); }
   if (pp) { S.spages = +pp; await drawPosts($('#st-body'), S.arg); $('.ptabs').scrollIntoView(); return; }
   if (pm) { pm.textContent = t(pm.previousElementSibling.classList.toggle('clamp') ? '펼치기' : '접기'); return; }
   if (pw != null) { S.pf = { ...S.pf, when: pw === 'gone' ? '' : pw, gone: pw === 'gone' }; S.spages = 1; await drawPosts($('#st-body'), S.arg); $('.ptabs').scrollIntoView({ block: 'nearest' }); return; }
@@ -1514,35 +1672,36 @@ async function drawCal(box, sub, had) {  // had = 이미 받아 둔 그 달 자�
   const ym = S.calYm || (S.calYm = ymOf(new Date())), y = +ym.slice(0, 4), mo = +ym.slice(4);
   if (had && had.ym !== ym) had = null;  // 받아 둔 것이 다른 달 것 (달을 넘기는 사이 날을 누름) → 쓰지 않음
   const tok = had ? box._tok : (box._tok = {});  // 받아 둔 자료로 다시 그리기만 할 때는 받아 오는 중인 것을 버리지 않음
-  let rows = had?.rows, up = had?.up;
+  let rows = had?.rows, up = had?.up, po = had?.po;
   if (!had) {  // 날을 누를 때는 받아 둔 그 달 자료로 다시 그리기만 (예전엔 누를 때마다 그 달 전체를 다시 받아 옴)
     rows = [];
     // 쪽 수 제한을 넉넉히(40쪽 = 12,000개): 예전엔 5쪽(1,500개)에서 끊겨, 그보다 많은 달은 달의 앞쪽 날들이 빈 것처럼 보였음
     try { for (let p = 1; p <= 40; p++) { const x = await api('/api/jobs?' + new URLSearchParams({ date: ym, per: 300, page: p, sort: 'upload', ...(sub && { sub }) })); rows.push(...x.jobs); if (x.jobs.length < 300) break; } } catch (e) { return fail(e); }
-    up = await api('/api/upcoming').catch(() => []);
+    [up, po] = await Promise.all([api('/api/upcoming').catch(() => []), api('/api/posts/days?' + new URLSearchParams({ ym, sub })).catch(() => [])]);
     if (box._tok !== tok) return;
   }
-  const all = rows.filter(j => j.status === 'done' || j.status === 'recording' || j.status === 'saving'), isLive = j => j.live || j.kind === 'streams', shown = all.filter(isLive), by = {}, vids = {}, plans = {};
+  const all = rows.filter(j => j.status === 'done' || j.status === 'recording' || j.status === 'saving'), isLive = j => j.live || j.kind === 'streams', shown = all.filter(isLive), by = {}, vids = {}, plans = {}, posts = {};
+  for (const p of po) (posts[p.day] = posts[p.day] || []).push(p);
   for (const j of all) { const m = isLive(j) ? by : vids; (m[j.date] = m[j.date] || []).push(j); }  // 방송은 칸에 하나씩, 올라온 영상 · 숏츠 · 노래는 칸에 개수만 (하루에 여럿이라 다 그리면 칸이 넘침)
   const subset = sub ? sub.split(',') : null, hm = ts => new Date(ts * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
   for (const u of up) { const d = new Date(u.start * 1000), k = ymOf(d) + String(d.getDate()).padStart(2, '0'); if (!subset || subset.includes(String(u.sub_id))) (plans[k] = plans[k] || []).push(u); }
   const today = new Date(), tday = ymOf(today) + String(today.getDate()).padStart(2, '0'), cur = ym === tday.slice(0, 6), first = new Date(y, mo - 1, 1).getDay(), days = new Date(y, mo, 0).getDate();
-  const day = S.calDay && S.calDay.startsWith(ym) ? S.calDay : cur && (by[tday] || vids[tday] || plans[tday]) ? tday : Object.keys({ ...by, ...vids }).sort().pop() || Object.keys(plans).filter(k => k.startsWith(ym)).sort()[0] || (cur ? tday : ym + '01');
+  const day = S.calDay && S.calDay.startsWith(ym) ? S.calDay : cur && (by[tday] || vids[tday] || plans[tday] || posts[tday]) ? tday : Object.keys({ ...by, ...vids, ...posts }).sort().pop() || Object.keys(plans).filter(k => k.startsWith(ym)).sort()[0] || (cur ? tday : ym + '01');
   const loc = LANG === 'en' ? 'en-US' : 'ko-KR', ev = j => `<span class="ev${isCz(j.url) ? '' : ' yt'}${j.cut ? ' cut' : ''}${j.duration >= 36000 ? ' long' : ''}"><i>${esc(sub ? j.title : j.channel || j.title)}</i><b>${j.status === 'done' ? (j.duration ? clock(j.duration) : '') : LANG === 'en' ? 'REC' : t('녹화 중')}</b></span>`;  // 칸이 좁아 영어는 REC (Recording 은 휴대폰에서 잘렸음)
   const cells = [];
   for (let i = 0; i < first; i++) cells.push('<div class="d out"></div>');
-  for (let d = 1; d <= days; d++) { const k = ym + String(d).padStart(2, '0'), e = [...(plans[k] || []).map(u => `<span class="ev plan"><i>${esc(u.name || u.title || '')}</i><b>${hm(u.start)}</b></span>`), ...(by[k] || []).map(ev)], nv = (vids[k] || []).length, cap = nv ? 2 : 3; /* 예정된 방송을 먼저 (칸에는 셋까지만 — 영상 수 줄이 있으면 둘까지) */ cells.push(`<button type="button" class="d${k === tday ? ' today' : ''}${k === day ? ' sel' : ''}" data-day="${k}"><b>${d}</b>${e.slice(0, cap).join('')}${e.length > cap ? `<span class="ev rest">+${e.length - cap}</span>` : ''}${nv ? `<span class="ev vid"><i>${t('영상')}</i><b>${nv}</b></span>` : ''}</button>`); }
+  for (let d = 1; d <= days; d++) { const k = ym + String(d).padStart(2, '0'), e = [...(plans[k] || []).map(u => `<span class="ev plan"><i>${esc(u.name || u.title || '')}</i><b>${hm(u.start)}</b></span>`), ...(by[k] || []).map(ev)], nv = (vids[k] || []).length, np = (posts[k] || []).length, cap = 3 - !!nv - !!np; /* 예정된 방송을 먼저 (칸에는 셋까지만 — 영상 수 줄이 있으면 둘까지) */ cells.push(`<button type="button" class="d${k === tday ? ' today' : ''}${k === day ? ' sel' : ''}" data-day="${k}"><b>${d}</b>${e.slice(0, cap).join('')}${e.length > cap ? `<span class="ev rest">+${e.length - cap}</span>` : ''}${nv ? `<span class="ev vid"><i>${t('영상')}</i><b>${nv}</b></span>` : ''}${np ? `<span class="ev post"><i>${t('게시글')}</i><b>${np}</b></span>` : ''}</button>`); }
   while (cells.length % 7) cells.push('<div class="d out"></div>');
   const list = by[day] || [], nvid = all.length - shown.length, nplan = Object.keys(plans).filter(k => k.startsWith(ym)).reduce((n, k) => n + plans[k].length, 0), dt = new Date(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6));
-  box.innerHTML = `<h2 class="calh">${new Date(y, mo - 1, 1).toLocaleDateString(loc, { year: 'numeric', month: 'long' })}<small>${[shown.length ? `${t('녹화')} ${shown.length}${t('개')} · ${Math.round(shown.reduce((n, j) => n + (j.duration || 0), 0) / 3600)}${t('시간')}` : '', nvid ? `${t('영상')} ${nvid.toLocaleString()}${t('개')}` : '', nplan ? `${t('예정')} ${nplan}${t('개')}` : ''].filter(Boolean).join(' · ') || t('이 달은 방송이 없습니다')}</small><span class="sp"></span>
+  box.innerHTML = `<h2 class="calh">${new Date(y, mo - 1, 1).toLocaleDateString(loc, { year: 'numeric', month: 'long' })}<small>${[shown.length ? `${t('녹화')} ${shown.length}${t('개')} · ${Math.round(shown.reduce((n, j) => n + (j.duration || 0), 0) / 3600)}${t('시간')}` : '', nvid ? `${t('영상')} ${nvid.toLocaleString()}${t('개')}` : '', po.length ? `${t('게시글')} ${po.length.toLocaleString()}` : '', nplan ? `${t('예정')} ${nplan}${t('개')}` : ''].filter(Boolean).join(' · ') || t('이 달은 방송이 없습니다')}</small><span class="sp"></span>
       <button class="btn sm" type="button" data-cal="-1" aria-label="${t('지난달')}">‹</button><button class="btn sm" type="button" data-cal="0">${t('오늘')}</button><button class="btn sm" type="button" data-cal="1" aria-label="${t('다음 달')}">›</button></h2>
     <div class="calwrap"><div><div class="cal">${[0, 1, 2, 3, 4, 5, 6].map(w => `<div class="wd">${new Date(2023, 0, 1 + w).toLocaleDateString(loc, { weekday: 'short' })}</div>`).join('')}${cells.join('')}</div>
-      <div class="legend"><span><i style="background:color-mix(in srgb, var(--cz-fill) 40%, transparent)"></i>${t('치지직 녹화')}</span><span><i style="background:color-mix(in srgb, var(--yt) 28%, transparent)"></i>${t('유튜브')}</span><span><i style="box-shadow:inset 3px 0 var(--err);background:var(--sunk)"></i>${t('끊긴 적 있음')}</span><span><i style="border:1px dashed var(--mute)"></i>${t('예정된 방송')}</span><span><i style="background:var(--sunk)"></i>${t('올라온 영상')}</span></div></div>
+      <div class="legend"><span><i style="background:color-mix(in srgb, var(--cz-fill) 40%, transparent)"></i>${t('치지직 녹화')}</span><span><i style="background:color-mix(in srgb, var(--yt) 28%, transparent)"></i>${t('유튜브')}</span><span><i style="box-shadow:inset 3px 0 var(--err);background:var(--sunk)"></i>${t('끊긴 적 있음')}</span><span><i style="border:1px dashed var(--mute)"></i>${t('예정된 방송')}</span><span><i style="background:var(--sunk)"></i>${t('올라온 영상')}</span><span><i style="background:color-mix(in srgb, #7a5cff 40%, transparent)"></i>${t('게시글')}</span></div></div>
       <div class="daybox"><h3>${dt.toLocaleDateString(loc, { month: 'long', day: 'numeric', weekday: 'long' })}</h3><div class="nexts">${[...list, ...(vids[day] || [])].map(j => `<button class="nx" type="button" ${j.status === 'done' ? 'data-watch' : 'data-open'}="${j.id}"><span class="pic">${thumb(j, '')}${j.duration ? `<span class="dur">${clock(j.duration)}</span>` : ''}</span><span><b>${esc(j.title)}</b><span class="mute"><i class="dot${isCz(j.url) ? ' cz' : ''}"></i>${esc(j.channel || '')}${j.status === 'done' ? '' : ' · ' + t('녹화 중')}</span></span></button>`).join('') + (plans[day] || []).map(u => `<a class="nx" href="${esc(web(u.url))}" target="_blank" rel="noopener noreferrer"><span class="pic">${u.thumb ? `<img alt="" loading="lazy" src="${esc(u.thumb)}" onerror="this.remove()">` : ''}<span class="dur">${hm(u.start)}</span></span><span><b>${esc(u.title || '')}</b><span class="mute"><i class="dot"></i>${esc(u.name || '')} · ${t('예정')}</span></span></a>`).join('')
-        || `<div class="mute">${t('이 날은 방송이 없습니다')}</div>`}</div>${(g => g.length > 1 ? `<button class="btn" type="button" style="width:100%;margin-top:14px" data-go="together/${g.map(j => j.id).join(',')}">${t('같이 보기')}</button>` : '')(sameTime(list))}</div></div>`;
+        || `<div class="mute">${t('이 날은 방송이 없습니다')}</div>`}</div>${(posts[day] || []).length ? `<h3 class="dayp">${t('게시글')} ${posts[day].length}</h3><div class="rows">${posts[day].map(p => postHit(p, p.who)).join('')}</div>` : ''}${(g => g.length > 1 ? `<button class="btn" type="button" style="width:100%;margin-top:14px" data-go="together/${g.map(j => j.id).join(',')}">${t('같이 보기')}</button>` : '')(sameTime(list))}</div></div>`;
   box.onclick = e => {
     const d = e.target.closest('[data-day]'), c = e.target.closest('[data-cal]');
-    if (d) { S.calDay = d.dataset.day; drawCal(box, sub, { rows, up, ym }); }
+    if (d) { S.calDay = d.dataset.day; drawCal(box, sub, { rows, up, po, ym }); }
     if (c) { const n = +c.dataset.cal, to = n ? new Date(y, mo - 1 + n, 1) : new Date(); S.calYm = ymOf(to); S.calDay = n ? '' : tday; drawCal(box, sub); }
   };
 }
@@ -1589,18 +1748,25 @@ async function loadSubs() {
   const now = Date.now() / 1000;
   const card = g => { const l = subs.filter(s => g.subs.includes(s.id)), p = people(l); return `<button type="button" data-g="${g.id}">${avs(p)}<b>${esc(g.name)}</b><small>${chN(p.length)}, ${t('영상')} ${l.reduce((n, s) => n + s.done, 0).toLocaleString()}</small></button>`; };
   const groups = subs.length > 1 || gs.length ? `<h2>${t('그룹')}${gs.length ? `<span class="c">${gs.length}</span>` : ''}</h2><div class="gcs">${gs.map(card).join('')}<button type="button" class="new" data-g="">${t('새 그룹')} +${gs.length ? '' : `<small>${t('채널을 골라 영상을 한곳에 모아 봅니다')}</small>`}</button></div>` : '';
-  set($('#subs'), subs.length ? `${groups}<h2>${t('구독 채널')}<span class="c">${subs.length}</span></h2><div class="rows">${subs.map(s => `<div class="row${s.enabled ? '' : ' off'}">
+  if (!subs.some(s => s.id === S.subOpen)) S.subOpen = 0;
+  set($('#subs'), subs.length ? `${groups}<h2>${t('구독 채널')}<span class="c">${subs.length}</span></h2><div class="rows">${subs.map(s => `<div class="row${s.enabled ? '' : ' off'}" data-s="videos" data-id="${s.id}">
     ${s.avatar ? `<img class="av" alt="" src="${esc(s.avatar)}" onerror="this.outerHTML=this.dataset.f" data-f="${esc(letter(s.name))}">` : letter(s.name)}
-    <div class="tx"><div class="tt"><i class="dot${isCz(s.url) ? ' cz' : ''}"></i>${esc(s.name)}</div>
-      <div class="st">${s.enabled ? '' : `<span class="chip">${t('쉬는 중')}</span>`}${kindNames(s)} · ${s.done}/${s.total} ${t('받음')}${!s.enabled ? '' : ' · ' + (s.last_checked > 1 ? `${t('마지막 확인')} ${ago(s.last_checked)}${s.next_check > now ? ` · ${t('다음 확인')} ${span(Math.ceil((s.next_check - now) / 60) * 60)} ${t('뒤')}` : ''}` : t('곧 확인합니다'))}</div>
+    <div class="tx"><div class="tt"><i class="dot${isCz(s.url) ? ' cz' : ''}"></i><a href="#/streamer/${subIds(s)}">${esc(s.name)}</a></div>
+      <div class="st">${s.enabled ? '' : `<span class="chip">${t('쉬는 중')}</span>`}<span class="sts">${t('영상')} ${s.done.toLocaleString()}${LANG === 'en' ? '' : '개'}${!s.enabled ? '' : ' · ' + (s.last_checked > 1 ? `${ago(s.last_checked)} ${t('확인')}` : t('곧 확인합니다'))}</span><span class="stl">${kindNames(s)} · ${s.done}/${s.total} ${t('받음')}${!s.enabled ? '' : ' · ' + (s.last_checked > 1 ? `${t('마지막 확인')} ${ago(s.last_checked)}${s.next_check > now ? ` · ${t('다음 확인')} ${span(Math.ceil((s.next_check - now) / 60) * 60)} ${t('뒤')}` : ''}` : t('곧 확인합니다'))}</span></div>
       ${s.last_error ? `<div class="st bad">${esc(s.last_error)}</div>` : ''}</div>
-    <div class="acts"><button class="btn sm" data-s="videos" data-id="${s.id}">${t('영상 보기')}</button><button class="btn sm" data-s="check" data-id="${s.id}">${t('지금 확인')}</button><button class="btn sm" data-s="edit" data-id="${s.id}">${t('바꾸기')}</button></div></div>`).join('')}</div>`
+    <div class="acts"><button class="btn sm" data-s="videos" data-id="${s.id}">${t('영상 보기')}</button><button class="sdot" type="button" data-s="menu" data-id="${s.id}" aria-label="${esc(s.name)} — ${t('더 많은 단추')}" aria-expanded="false">${sv(IC.dots)}</button><span class="menu"><button class="btn sm" data-s="check" data-id="${s.id}">${t('지금 확인')}</button><button class="btn sm" data-s="edit" data-id="${s.id}">${t('바꾸기')}</button></span></div></div>`).join('')}</div>`
     : empty('구독한 채널이 없습니다. 위에 채널 주소를 붙여 넣고 구독을 눌러 보세요.', 'margin-top:28px'));
+  subMenu();
 }
+const subMenu = () => { for (const x of $('#subs').querySelectorAll('.row')) { const on = +x.dataset.id === S.subOpen; x.classList.toggle('open', on); $('.sdot', x).setAttribute('aria-expanded', on); } };  // 5초마다 다시 그려도 연 메뉴는 연 채로
+document.addEventListener('click', e => { if (S.subOpen && !e.target.closest('.sdot')) { S.subOpen = 0; subMenu(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.subOpen) { const id = S.subOpen; S.subOpen = 0; subMenu(); $(`#subs .sdot[data-id="${id}"]`)?.focus(); } if (e.key === 'Escape' && S.sel && !dlg.open) { S.sel = null; paintSel(); } });
 $('#subs').onclick = async e => {
   const gb = e.target.closest('[data-g]'), g = gb && S.groups.find(x => x.id === +gb.dataset.g); if (gb) return g?.subs.length ? go('streamer/g' + g.id) : groupDialog(g);  // 채널이 모두 빠진 그룹은 바로 고치기로
   const b = e.target.closest('[data-s]'); if (!b) return;
   const s = (S.subs || []).find(x => x.id === +b.dataset.id); if (!s) return;
+  if (b.dataset.s === 'menu') { S.subOpen = S.subOpen === s.id ? 0 : s.id; subMenu(); return $('#subs .open .menu')?.scrollIntoView({ block: 'nearest' }); }
+  if (e.target.closest('a')) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); }
   try {
     if (b.dataset.s === 'videos') go('streamer/' + subIds(s));
     if (b.dataset.s === 'check') { await api(`/api/subs/${s.id}/check`, 'POST'); toast(t('곧 확인합니다')); }
@@ -1733,8 +1899,9 @@ async function openSettings() {
   const tab = S.setTab ||= 'set';
   const pane = (k, body) => `<div data-pane="${k}" role="tabpanel" id="pane-${k}" aria-labelledby="tab-${k}"${k === tab ? '' : ' hidden'}>${body}</div>`;
   const html = `<div class="tabs" role="tablist" aria-label="${t('설정')}">${[['set', '설정'], ['now', '현황'], ['tool', '관리']].map(([k, l]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="pane-${k}" data-tab="${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${t(l)}</button>`).join('')}</div>
-      ${pane('set', form(P.get + P.login + P.adv))}${pane('now', P.summary + P.stat + P.stats + P.audit)}${pane('tool', P.manage + P.info)}`;
+      ${pane('set', `<h2>${t('화면')}</h2><div class="rowset"><div class="srow"><span class="lb">${t('밝기')}<small>${t('이 기기에서만 바뀝니다')}</small></span><span class="seg" id="theme" style="justify-self:end">${[['', '기기 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === THEME}">${t(l)}</button>`).join('')}</span></div></div>` + form(P.get + P.login + P.adv))}${pane('now', P.summary + P.stat + P.stats + P.audit)}${pane('tool', P.manage + P.info)}`;
   $('#settings').innerHTML = html;
+  $('#theme').onclick = e => { const v = e.target.dataset.v; if (v == null) return; THEME = v; setTheme(v); try { v ? localStorage.setItem('theme', v) : localStorage.removeItem('theme'); } catch { /* 이번만 */ } for (const b of $('#theme').children) b.setAttribute('aria-pressed', b.dataset.v === v); };
   const f = $('#setform'), bar = f.querySelector('.savefloat'), snap = () => JSON.stringify([...new FormData(f)].concat([...f.querySelectorAll('input[type=checkbox]')].map(c => [c.name, c.checked])));
   let base = snap();
   f.addEventListener('input', () => { bar.hidden = snap() === base; });
@@ -1756,6 +1923,9 @@ async function openSettings() {
     const n = tabs[(i + d + tabs.length) % tabs.length]; pick(n); n.focus(); e.preventDefault(); }; });
   paintStatus(); loadStatus(); loadStats(); loadSummary(); pollSelftest();
 }
+const fillText = d => { const n = d.fill, en = LANG === 'en', [x, k, w] = n < 60 ? [Math.max(1, Math.floor(n)), '일', 'day'] : n < 730 ? [Math.round(n / 30), '개월', 'month'] : [Math.round(n / 365), '년', 'year'], a = size(d.per);
+  if (n > 3650) return en ? `At the pace of the last ${d.days} days, more than 10 years left (${a} a day)` : `최근 ${d.days}일처럼 받으면 10년 넘게 남습니다 (하루 평균 ${a})`;
+  return en ? `At the pace of the last ${d.days} days, full in about ${x} ${w}${x > 1 ? 's' : ''} (${a} a day)` : `최근 ${d.days}일처럼 받으면 약 ${x}${k} 뒤에 찹니다 (하루 평균 ${a})`; };
 async function loadSummary() {  // 현황 맨 위: 어제 · 오늘 한 일, 스스로 고친 일
   const el = $('#summary'); if (!el) return;
   let r; try { r = await api('/api/summary'); } catch { return; }
@@ -1810,8 +1980,8 @@ function paintStatus() {
     ${i.saved ? `<button class="btn sm" type="button" data-l="check" data-p="${p}">${t('로그인 확인')}</button><button class="btn sm" type="button" data-l="out" data-p="${p}">${t('로그아웃')}</button>` : ''}</div></div>`; }).join(''));
   const ups = s.updates?.items || [];
   set($('#stat'), `<dl class="kv">
-    ${s.disks.map(d => `<dt>${t('남은 공간')}</dt><dd>${esc(d.path.replace(/^\/host(?=\/|$)/, '') || '/')} — ${size(d.free)} / ${size(d.total)}${d.low ? ` <b style="color:var(--err)">(${t('새 받기 멈춤')})</b>` : ''}${d.total ? `<div class="meter${d.low ? ' low' : ''}"><i style="width:${Math.round((1 - d.free / d.total) * 100)}%"></i></div>` : ''}</dd>`).join('')}
-    ${s.posts.length ? `<dt>${t('게시글')}</dt><dd>${s.posts.map(p => `<div>${esc(p.name)} — ${postState(p)}</div>`).join('')}</dd>` : ''}
+    ${s.disks.map(d => `<dt>${t('남은 공간')}</dt><dd>${esc(d.path.replace(/^\/host(?=\/|$)/, '') || '/')} — ${size(d.free)} / ${size(d.total)}${d.low ? ` <b style="color:var(--err)">(${t('새 받기 멈춤')})</b>` : ''}${d.total ? `<div class="meter${d.low ? ' low' : ''}"><i style="width:${Math.round((1 - d.free / d.total) * 100)}%"></i></div>` : ''}${d.fill == null || d.low ? '' : `<div class="mute" style="margin-top:5px">${fillText(d)}</div>`}</dd>`).join('')}
+    ${s.posts.length ? `<dt>${t('게시글')}</dt><dd>${postSum(s.posts)}</dd>` : ''}
     ${s.speech.mode !== 'off' ? `<dt>${t('받아쓰기')}</dt><dd>${(s.speech.done || 0).toLocaleString()} ${t('개 끝')}${s.speech.now ? ` · ${t('지금')}: ${esc(s.speech.now)} ${s.speech.pct || 0}%` : ''}${s.speech.err ? ` · <b style="color:var(--yt)">${esc(s.speech.err)}</b>` : ''}</dd>` : ''}
     <dt>${t('파일 지문')}</dt><dd>${s.sums.total ? `${s.sums.n.toLocaleString()} / ${s.sums.total.toLocaleString()} ${LANG === 'en' ? 'checked' : '확인함'}${s.sums.bad ? ` · <b style="color:var(--yt)">${t('확인이 필요한 파일')} ${s.sums.bad}</b> (${t('다운로드 점검의 파일 문제에 나옴')})` : ` · ${t('문제 없음')}`}` : '-'}</dd>
     <dt>${t('프로그램 파일')}</dt><dd>${s.program == null ? '-' : s.program.length ? `<b style="color:var(--yt)">${t('릴리스 때와 다른 파일')} ${esc(s.program.join(', '))}</b> (${t('새 버전 파일을 다시 덮어쓰세요')})` : t('릴리스 때와 같음')}</dd>
@@ -1881,14 +2051,14 @@ $('#settings').addEventListener('change', async e => {
 
 /* ── 노래 ── 받은 노래 · 플리 · 방송에서 부른 노래. 재생기(#sp)는 화면과 따로 있어 메뉴를 옮겨도 이어짐 */
 const sv = (d, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const IC = { prev: "<path d='M18 6v12l-9-6zM6 6v12' fill='currentColor'/>", next: "<path d='M6 6v12l9-6zM18 6v12' fill='currentColor'/>", pause: "<path d='M9 6v12M15 6v12' stroke-width='3.4'/>", play: "<path d='M8 5v14l11-7z' fill='currentColor'/>", back: "<path d='M14 6l-6 6 6 6'/>", find: "<circle cx='11' cy='11' r='6'/><path d='M16 16l4 4'/>", down: "<path d='M6 10l6 6 6-6'/>", plus: "<path d='M12 5v14M5 12h14'/>", dots: "<path d='M5 12h.01M12 12h.01M19 12h.01' stroke-width='3'/>", grip: "<path d='M5 9h14M5 15h14'/>", x: "<path d='M6 6l12 12M18 6L6 18'/>", home: "<path d='M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6h-6v6H5a1 1 0 01-1-1z'/>",
+const IC = { prev: "<path d='M18 6v12l-9-6zM6 6v12' fill='currentColor'/>", next: "<path d='M6 6v12l9-6zM18 6v12' fill='currentColor'/>", pause: "<path d='M9 6v12M15 6v12' stroke-width='3.4'/>", play: "<path d='M8 5v14l11-7z' fill='currentColor'/>", back: "<path d='M14 6l-6 6 6 6'/>", find: "<circle cx='11' cy='11' r='6'/><path d='M16 16l4 4'/>", down: "<path d='M6 10l6 6 6-6'/>", plus: "<path d='M12 5v14M5 12h14'/>", dots: "<path d='M5 12h.01M12 12h.01M19 12h.01' stroke-width='3'/>", grip: "<path d='M5 9h14M5 15h14'/>", x: "<path d='M6 6l12 12M18 6L6 18'/>", moon: "<path d='M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z'/>", ly: "<path d='M4 6h16M4 11h10M4 16h13'/>", home: "<path d='M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6h-6v6H5a1 1 0 01-1-1z'/>",
   mix: "<path d='M4 7h3c5 0 5 10 10 10h3M4 17h3c2 0 3-1.5 4-3.2M14 9.5c.8-1.5 1.8-2.5 3-2.5h3M18 4l3 3-3 3M18 14l3 3-3 3'/>", rep1: "<path d='M5 12V9a2 2 0 012-2h12M16 4l3 3-3 3M19 12v3a2 2 0 01-2 2H5M8 20l-3-3 3-3M11 11l1.4-1v4.4' stroke-width='2'/>", one: "<path d='M5 12V9a2 2 0 012-2h12M16 4l3 3-3 3M19 12v3a2 2 0 01-2 2H5M8 20l-3-3 3-3'/>", full: "<path d='M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'/>" };
 const ib = (k, m, label, w) => `<button class="ic" type="button" data-m="${m}" aria-label="${t(label)}" title="${t(label)}">${sv(IC[k], w)}</button>`;
 const MU = { songs: [], sung: [], plays: [], lists: [], groups: [], pick: new Map(), shown: 200 };
 // 노래 하나: jid = 영상 번호, start~stop = 방송 속 한 곡의 구간
 const mi = u => ({ jid: u.id, item: u.item, start: u.start ?? null, stop: u.stop ?? null, title: u.label || u.title, sub: u.label ? `${u.title}, ${clock(u.start)}` : u.channel || '', dur: Math.max(0, u.start != null ? (u.stop || u.duration || u.start) - u.start : u.duration || 0), gone: u.gone, date: u.date });
 const mkey = u => u.jid + ':' + (u.start ?? '');
-const mth = id => `<img alt="" loading="lazy" src="/api/jobs/${id}/thumb" onerror="this.style.visibility='hidden'">`;
+const mth = id => `<img alt="" loading="lazy" src="/api/jobs/${id}/thumb?small=1" onerror="this.style.visibility='hidden'">`;
 const cov = (ids, inner = '') => `<span class="nv${ids.length < 4 ? ' one' : ''}">${ids.slice(0, ids.length < 4 ? 1 : 4).map(mth).join('')}${inner}</span>`;  // 플리 표지: 큰 그림 하나 + 아래 작은 셋 (넷이 안 되면 큰 그림만)
 const four = items => [...new Set(items.map(u => u.jid))].slice(0, 4);
 const gok = n => `${n.toLocaleString()}${t('곡')}`;
@@ -2048,10 +2218,10 @@ async function addTo(items) {  // 노래를 플리에 (이미 든 곡은 한 번
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 이번만 */ } } };
 const SP = { items: [], i: 0, name: '', mix: false, rep: 'all', bad: 0, aud: store.get('spAud', false) };
 const sp = $('#sp'), spKey = () => SP.items[SP.i] ? mkey(SP.items[SP.i]) : '';
-sp.innerHTML = `<div id="spbg" aria-hidden="true"><img alt=""></div><div class="sphd mhd">${ib('down', 'down', '접기')}<b id="spname"></b><i></i><span class="seg" id="spseg"><button type="button" data-a="">${t('영상')}</button><button type="button" data-a="1">${t('소리만')}</button></span></div>
+sp.innerHTML = `<div id="spbg" aria-hidden="true"><img alt=""></div><div class="sphd mhd">${ib('down', 'down', '접기')}<b id="spname"></b><i></i><span class="lyb">${ib('ly', 'ly', '가사', 20)}</span><span class="slb">${ib('moon', 'sleep', '잠들기 타이머', 20)}<span></span></span><span class="seg" id="spseg"><button type="button" data-a="">${t('영상')}</button><button type="button" data-a="1">${t('소리만')}</button></span></div>
   <div class="spg"><div class="spl"><div class="spv"><video playsinline preload="metadata"></video><audio preload="metadata"></audio><img alt=""><button class="ic bigonly" type="button" id="spfs" data-m="full" aria-label="${t('전체 화면')}">${sv(IC.full, 20)}</button></div>
     <div class="spln" role="slider" tabindex="0" aria-label="${t('재생 위치')}" aria-valuemin="0"><i></i></div><div class="sptm"><span>0:00</span><span></span></div>
-    <div class="spun"><button class="spt" type="button" data-m="open"><b></b><small></small></button><span class="bigonly">${ib('mix', 'mix', '섞기')}</span>${ib('prev', 'prev', '이전 곡')}<button class="pp" type="button" data-m="pp"></button>${ib('next', 'next', '다음 곡')}<span class="bigonly">${ib('one', 'one', '전체 반복')}</span><span class="spr"><span class="spat"></span><input type="range" id="spvol" min="0" max="1" step="0.02" aria-label="${t('소리 크기')}"></span><button class="ic" type="button" id="spx" data-m="close" aria-label="${t('닫기')}">${sv(IC.x, 18)}</button></div></div><section class="spq"></section></div>`;
+    <div class="spun"><button class="spt" type="button" data-m="open"><b></b><small></small></button><span class="bigonly">${ib('mix', 'mix', '섞기')}</span>${ib('prev', 'prev', '이전 곡')}<button class="pp" type="button" data-m="pp"></button>${ib('next', 'next', '다음 곡')}<span class="bigonly">${ib('one', 'one', '전체 반복')}</span><span class="spr"><span class="spat"></span><input type="range" id="spvol" min="0" max="1" step="0.02" aria-label="${t('소리 크기')}"></span><button class="ic" type="button" id="spx" data-m="close" aria-label="${t('닫기')}">${sv(IC.x, 18)}</button></div></div><section class="spq"><div class="seg spls"><button type="button" data-m="ly0">${t('다음 곡')}</button><button type="button" data-m="ly1">${t('가사')}</button></div><div class="spqs"></div><div class="sply"></div></section></div><div class="slm" hidden></div>`;
 const spV = $('video', sp), spA = $('audio', sp), spln = $('.spln', sp), spNow = () => SP.aud ? spA : spV;
 const spLen = () => { const u = SP.items[SP.i], v = spNow(), a = u?.start || 0, d = Number.isFinite(v.duration) ? v.duration : a + (u?.dur || 0); return [a, Math.max(a, u?.stop != null ? Math.min(u.stop, d || u.stop) : d)]; };  // 이 곡의 처음 · 끝 (파일 안의 초)
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
@@ -2074,6 +2244,7 @@ function spLoad(play, at) {
 }
 function spStep(d, auto) {
   const n = SP.items.length, v = spNow(); if (!n) return;
+  if (auto && SP.sleep === 'end') { v.pause(); slEnd(); SP.i = (SP.i + 1) % n; return spLoad(false); }  // 이 곡까지만 듣고 멈춤
   if (auto && SP.rep === 'off' && SP.i === n - 1) { v.pause(); SP.i = 0; return spLoad(false); }  // 마지막 곡까지 듣고 멈춤
   if (auto && SP.rep === 'one') { SP.heard = false; v.currentTime = spLen()[0]; return v.play().catch(() => {}); }
   if (d < 0 && v.currentTime - spLen()[0] > 3) { v.currentTime = spLen()[0]; return spTick(); }  // 듣던 중에 '이전' = 처음부터
@@ -2090,7 +2261,47 @@ function spMode(aud) {  // 영상 ↔ 소리만: 새 칸이 소리를 내기 시
   if (on) to.addEventListener('playing', () => { SP.swap = false; if (from.currentTime > to.currentTime) to.currentTime = from.currentTime; from.pause(); }, { once: true });
   spLoad(on, at);
 }
-function spClose() { SP.items = []; for (const v of [spV, spA]) { v.pause(); v.removeAttribute('src'); v.load(); } store.set('sp', null); if (navigator.mediaSession) navigator.mediaSession.metadata = null; paintSp(); }
+/* 잠들기 타이머: SP.sleep = 멈출 때(밀리초) · 'end' = 이 곡이 끝나면. 화면이 꺼지면 브라우저가 시계를 늦추므로 노래가 흐를 때(spTick)도 같이 봄 */
+const slEnd = () => { SP.sleep = null; slTick(); toast(t('잠들기 타이머가 노래를 멈췄습니다')); };
+function slTick() {
+  const left = typeof SP.sleep === 'number' ? SP.sleep - Date.now() : 0;
+  if (typeof SP.sleep === 'number' && left <= 0) { spNow().pause(); return slEnd(); }
+  $('.slb', sp).classList.toggle('on', !!SP.sleep); $('.slb > span', sp).textContent = left > 0 ? `${Math.ceil(left / 6e4)}${t('분')}` : '';
+  const m = $('.slm [data-left]', sp); if (m) m.textContent = left > 0 ? `${clock(Math.ceil(left / 1000))} ${t('남음')}` : '';
+}
+function slMenu(on) {
+  const m = $('.slm', sp); m.hidden = !on; m.innerHTML = !on ? '' : `<b>${t('잠들기 타이머')}</b>${[['15', '15분 뒤'], ['30', '30분 뒤'], ['60', '1시간 뒤'], ['end', '이 곡이 끝나면'], ['', '끄기']].map(([v, l]) => `<button type="button" data-sl="${v}" aria-pressed="${!!v && !!SP.sleep && SP.slBy === v}">${t(l)}${v && v !== 'end' && SP.sleep && SP.slBy === v ? '<span data-left></span>' : ''}</button>`).join('')}`; if (on) slTick();
+}
+setInterval(() => SP.sleep && slTick(), 1000);
+/* 가사: 받아 둔 자막이 있는 노래만. 지금 줄이 밝아지고, 줄을 누르면 그 자리로 */
+const LY = { on: store.get('spLy', false), key: '', lines: [], cur: -1 };
+const lyParse = (vtt, u) => { const out = []; for (const c of vtt.replace(/\r/g, '').split(/\n{2,}/)) { const m = /(\d+):(\d\d):(\d\d)\.(\d+) -->/.exec(c); if (!m) continue; const at = +m[1] * 3600 + +m[2] * 60 + +m[3] + +('.' + m[4]);
+    if (u.start != null && (at < u.start - 1 || (u.stop != null && at >= u.stop))) continue;  // 방송 속 한 곡은 그 구간만
+    for (const l of c.slice(c.indexOf('-->')).split('\n').slice(1)) { const x = l.replace(/<[^>]*>/g, '').trim(); if (x && !/^[[(【♪♫\s][^\])】]*[\])】♪♫]$|^[♪♫\s]+$/.test(x) && x !== out.at(-1)?.x) out.push({ at, x }); } }  // [음악] 같은 줄 · 자동 자막이 되풀이하는 앞 줄은 뺌
+  return out; };
+async function loadLy() {
+  const u = SP.items[SP.i], key = u ? mkey(u) : ''; if (!sp.classList.contains('big') || LY.key === key) return paintLy();
+  Object.assign(LY, { key, lines: [] }); paintLy(); if (!u) return;
+  try {
+    const subs = (await api(`/api/jobs/${u.jid}`)).meta?.subtitles || [], lang = subs.find(l => l.startsWith(LANG === 'en' ? 'en' : 'ko')) || subs[0];
+    const r = lang && await fetch(`/api/jobs/${u.jid}/sub/${encodeURIComponent(lang)}.vtt`); if (!r || !r.ok) return;
+    const lines = lyParse(await r.text(), u); if (LY.key === key) { LY.lines = lines; paintLy(); }
+  } catch { if (LY.key === key) LY.key = ''; }  // 연결이 끊겼으면 다음에 다시
+}
+function paintLy() {
+  const has = LY.lines.length > 0, box = $('.sply', sp), on = has && LY.on, home = matchMedia('(max-width:860px)').matches ? $('.spl', sp) : $('.spq', sp);
+  if (box.parentNode !== home) home.prepend(box); if (home.matches('.spq')) home.append(box);  // 휴대폰은 그림 자리에, PC 는 오른쪽 칸에
+  sp.classList.toggle('hasly', has); sp.classList.toggle('ly', on); LY.cur = -1;
+  set(box, LY.lines.map((l, i) => `<button type="button" data-m="lyt" data-t="${i}">${esc(l.x)}</button>`).join(''));
+  $('[data-m=ly0]', sp).setAttribute('aria-pressed', !on); $('[data-m=ly1]', sp).setAttribute('aria-pressed', on); $('[data-m=ly]', sp).setAttribute('aria-pressed', on); lyTick();
+}
+function lyTick() {
+  if (!sp.classList.contains('ly')) return; const at = spNow().currentTime + .15, box = $('.sply', sp); let k = -1; for (const [i, l] of LY.lines.entries()) if (l.at <= at) k = i;
+  if (k === LY.cur) return; $('.cur', box)?.classList.remove('cur'); LY.cur = k; const el = box.children[Math.max(k, 0)]; if (k >= 0) el.classList.add('cur');
+  box.scrollTo({ top: el.offsetTop - box.clientHeight * .4, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+}
+addEventListener('resize', () => LY.lines.length && paintLy());
+function spClose() { SP.sleep = null; SP.items = []; for (const v of [spV, spA]) { v.pause(); v.removeAttribute('src'); v.load(); } store.set('sp', null); if (navigator.mediaSession) navigator.mediaSession.metadata = null; paintSp(); }
 let spSaved = 0;
 function spSave(at) { if (!SP.items.length) return; spSaved = Date.now(); const a = Math.max(0, SP.i - 200);  // 다시 열면 듣던 곳부터 (둘레 1,000곡까지만 적음)
   store.set('sp', { items: SP.items.slice(a, a + 1000), i: SP.i - a, name: SP.name, mix: SP.mix, rep: SP.rep, at: at ?? spNow().currentTime }); }
@@ -2102,16 +2313,16 @@ function paintSp() {
   for (const b of $('#spseg').children) b.setAttribute('aria-pressed', !!b.dataset.a === SP.aud);
   $('[data-m=mix]', sp).setAttribute('aria-pressed', SP.mix); const rb = $('[data-m=one]', sp), rl = t({ all: '전체 반복', one: '한 곡 반복', off: '반복 안 함' }[SP.rep]); if (rb.title !== rl) { rb.title = rl; rb.setAttribute('aria-label', rl); rb.innerHTML = sv(IC[SP.rep === 'one' ? 'rep1' : 'one']); } rb.setAttribute('aria-pressed', SP.rep !== 'off');
   const from = Math.max(0, SP.i - SP.i % 100 - 100);  // 목록은 듣는 곡 둘레 300곡만 그림
-  set($('.spq', sp), SP.items.slice(from, from + 300).map((x, k) => `<div class="mr" data-i="${from + k}"><button class="mrp" type="button" data-m="jump">${mth(x.jid)}${mname(x)}${mtime(x)}</button>${ib('dots', 'more', '더 보기', 20)}</div>`).join(''));
-  for (const r of $('.spq', sp).children) r.classList.toggle('on', +r.dataset.i === SP.i);
+  set($('.spqs', sp), SP.items.slice(from, from + 300).map((x, k) => `<div class="mr" data-i="${from + k}"><button class="mrp" type="button" data-m="jump">${mth(x.jid)}${mname(x)}${mtime(x)}</button>${ib('dots', 'more', '더 보기', 20)}</div>`).join(''));
+  for (const r of $('.spqs', sp).children) r.classList.toggle('on', +r.dataset.i === SP.i);
   for (const r of $('#music').querySelectorAll('.mr[data-key]')) r.classList.toggle('on', r.dataset.key === mkey(u));
-  spState();
+  spState(); loadLy();
 }
 function spState() { const p = spNow().paused, b = $('.pp', sp); if (b._p !== p) { b._p = p; b.innerHTML = sv(p ? IC.play : IC.pause, 24); b.setAttribute('aria-label', t(p ? '재생' : '멈춤')); } $('#spx').hidden = !p; if (navigator.mediaSession) navigator.mediaSession.playbackState = p ? 'paused' : 'playing'; spTick(); }
 function spTick() {
   const v = spNow(), [a, b] = spLen(), at = SP.hold ? 0 : Math.max(0, Math.min(v.currentTime, b) - a), len = b - a, say = [at, len].map(x => clock(Math.floor(x)));
   $('i', spln).style.width = len ? at / len * 100 + '%' : 0; $('.sptm', sp).children[0].textContent = say[0]; $('.sptm', sp).children[1].textContent = say[1];
-  $('.spat', sp).textContent = say.join(' / ');
+  $('.spat', sp).textContent = say.join(' / '); lyTick(); slTick();
   spln.setAttribute('aria-valuemax', Math.round(len)); spln.setAttribute('aria-valuenow', Math.round(at)); spln.setAttribute('aria-valuetext', say.join(' / '));
 }
 function spMeta() {  // 휴대폰 잠금 화면 · 키보드의 재생 단추
@@ -2120,6 +2331,7 @@ function spMeta() {  // 휴대폰 잠금 화면 · 키보드의 재생 단추
   for (const [k, f] of [['play', () => spNow().play()], ['pause', () => spNow().pause()], ['previoustrack', () => spStep(-1)], ['nexttrack', () => spStep(1)], ['seekto', d => spSeek(() => d.seekTime)]]) try { ms.setActionHandler(k, f); } catch { /* 이 브라우저에는 없는 단추 */ }
 }
 function spBig() { const big = S.page === 'music' && S.arg === 'now' && SP.items.length > 0; sp.classList.toggle('big', big); document.body.classList.toggle('spbig', big);
+  slMenu(false); loadLy();
   if (big) { const q = $('.spq', sp), on = $('.on', q); q.scrollTop = on ? on.offsetTop - 60 : 0; sp.scrollTop = 0; } }
 for (const v of [spV, spA]) {
   v.volume = store.get('spVol', 1);
@@ -2137,6 +2349,12 @@ document.addEventListener('play', e => {  // 노래와 영상이 같이 나오�
 sp.addEventListener('click', e => {
   const b = e.target.closest('[data-m]'), m = b?.dataset.m, v = spNow(), big = sp.classList.contains('big'), a = e.target.closest('[data-a]'), pp = () => { SP.go = true; v.paused ? v.error || !v.getAttribute('src') ? spLoad(true) : v.play().catch(() => {}) : v.pause(); };
   if (a) return spMode(!!a.dataset.a);
+  const sl = e.target.closest('[data-sl]')?.dataset.sl;
+  if (sl != null) { SP.slBy = sl; SP.sleep = !sl ? null : sl === 'end' ? 'end' : Date.now() + sl * 6e4; slMenu(false); return slTick(); }
+  if (m === 'sleep') return slMenu($('.slm', sp).hidden);
+  if (!$('.slm', sp).hidden) return slMenu(false);  // 메뉴 밖을 누르면 닫기만
+  if (/^ly[01]?$/.test(m)) { LY.on = m === 'ly' ? !LY.on : m === 'ly1'; store.set('spLy', LY.on); return paintLy(); }
+  if (m === 'lyt') { spNow().currentTime = LY.lines[b.dataset.t].at; return spTick(); }
   if (!big && (m === 'open' || e.target.closest('.spv'))) return go('music/now');
   if (m === 'pp' || (big && !m && e.target.closest('.spv'))) return pp();
   if (m === 'down') goBack(); if (m === 'prev') spStep(-1); if (m === 'next') spStep(1); if (m === 'mix') spMix(); if (m === 'one') { SP.rep = { all: 'one', one: 'off', off: 'all' }[SP.rep]; paintSp(); spSave(); toast(b.title); } if (m === 'close') spClose();
@@ -2151,7 +2369,7 @@ document.addEventListener('keydown', e => {  // 노래 화면: 스페이스 = �
   const arrow = { ArrowLeft: -5, ArrowRight: 5 }[e.key], big = sp.classList.contains('big');
   if (arrow && (e.target === spln || big)) { e.preventDefault(); return spSeek(() => spNow().currentTime - spLen()[0] + arrow); }
   if (e.key === ' ' && S.page === 'music' && !e.target.closest('button, a, [role=button]')) { e.preventDefault(); $('.pp', sp).click(); }
-  if (e.key === 'Escape' && big) goBack();
+  if (e.key === 'Escape' && big) $('.slm', sp).hidden ? goBack() : slMenu(false);
 });
 addEventListener('pagehide', () => { if (!SP.hold) spSave(); });
 { const s = store.get('sp', null); if (s && Array.isArray(s.items) && s.items[s.i]) { Object.assign(SP, { items: s.items, i: s.i, name: s.name, mix: s.mix, rep: s.rep || (s.one ? 'one' : 'all'), heard: s.at - (s.items[s.i].start || 0) > 30 }); spLoad(false, s.at || undefined); } }

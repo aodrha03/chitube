@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.6.0-ff0033" alt="v2.6.0"></a>
+  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/release-v2.6.1-ff0033" alt="v2.6.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
@@ -20,6 +20,7 @@
 
 <p align="center">
   <a href="#-quick-start">Quick start</a> ·
+  <a href="#-screenshots">Screenshots</a> ·
   <a href="#-features">Features</a> ·
   <a href="docs/MANUAL.en.md">User manual</a> ·
   <a href="#-faq">FAQ</a> ·
@@ -55,7 +56,7 @@ To update later, run `sh update.sh` in the ChiTube folder (Linux · macOS: repla
 
 ### 📦 Install packages
 
-Get the file for your platform from [Releases](https://github.com/aodrha03/chitube/releases/latest). Each zip contains a short install guide in Korean (`설치방법.md`) and English (`INSTALL.en.md`). From 2.1.0 there are two files, Linux and Windows; on Synology or Portainer take the Linux one and follow the guide under `docs/install/`.
+Get the file for your platform from [Releases](https://github.com/aodrha03/chitube/releases/latest). Each zip contains a short install guide in Korean (`설치방법.md`) and English (`INSTALL.en.md`). There are two files, Linux and Windows; on Synology or Portainer take the Linux one and follow the guide below.
 
 | Platform | File | Notes |
 |---|---|---|
@@ -64,19 +65,37 @@ Get the file for your platform from [Releases](https://github.com/aodrha03/chitu
 | Portainer | Stack from this repository URL (or `chitube-<ver>-linux.zip`) | [Portainer install](docs/install/portainer.en.md) |
 | Windows | `chitube-<ver>-windows.zip` — double-click **`시작.bat`** (start) | [Windows install](docs/install/windows.en.md) |
 
+## 📸 Screenshots
+
+> Taken with made-up demo data. The Korean UI is shown; every page is also available in English.
+
+| Home — recording now · next broadcast · new posts | Watch page — stream map · chat · chapters |
+|:---:|:---:|
+| <img src="docs/images/home.png" alt="Home"> | <img src="docs/images/watch.png" alt="Watch page"> |
+| **Videos — in progress · waiting · problems · downloaded** | **Select — add several to a list or mark as watched** |
+| <img src="docs/images/videos.png" alt="Videos"> | <img src="docs/images/select.png" alt="Select"> |
+| **Streamer — banner · description · videos · songs · posts** | **Posts — large photo with the text beside it** |
+| <img src="docs/images/streamer.png" alt="Streamer page"> | <img src="docs/images/posts.png" alt="Post photo"> |
+| **Songs — ChiTube Music · my playlists** | **Playlist — play all · shuffle** |
+| <img src="docs/images/songs.png" alt="Songs"> | <img src="docs/images/playlist.png" alt="Playlist"> |
+| **Lyrics — follow the song, click a line to jump** | **Phone — home · watch page · lyrics** |
+| <img src="docs/images/lyrics.png" alt="Lyrics"> | <img src="docs/images/phone.png" alt="Phone"> |
+| **Subscribe — groups · check now · edit** | **Calendar — streams · uploads · posts · scheduled** |
+| <img src="docs/images/subscriptions.png" alt="Subscriptions"> | <img src="docs/images/calendar.png" alt="Calendar"> |
+
 ## ✨ Features
 
 | | <img src="https://img.shields.io/badge/YouTube-FF0033?logo=youtube&logoColor=white" alt="YouTube"> | <img src="https://img.shields.io/badge/Chzzk-00FFA3?logoColor=black" alt="Chzzk"> |
 |---|---|---|
 | **Download by URL** | Videos · Shorts · Live · Playlists | Replays · Live streams |
-| **Subscriptions** | Channels · playlists, check every 30 min – 1 day | Channels, live checked **every 10 s** → record immediately |
+| **Subscriptions** | Channels · playlists · songs · posts, check every 30 min – 1 day | Channels, live checked **every 10 s** → record immediately |
 | **Login** | Members-only videos | Age-restricted videos |
 | **Speed** | Slow on purpose to avoid blocks (1 at a time) | Replays split into 8 parallel connections |
 
 ### 🎬 Saved as downloaded
-- Videos and streams are saved **as they are, with no re-encoding** (compression/encoding was removed in 2.0.0 — simpler settings, no graphics card needed)
+- Videos and streams are saved **as they are, with no re-encoding** — simple settings, no graphics card needed
 - Just pick a **resolution**: best available · 4K · 1440p · 1080p (default) · 720p · 480p · 360p — per platform, per subscription, or per download
-- Play in the browser or **save to your computer**
+- Play in the browser, or download with **Save**
 
 ### 🔴 Live recording
 - Starts recording **within 10 s** of a subscribed channel going live
@@ -104,7 +123,7 @@ YouTube/Channel/Season 2026/Channel - s2026e101801 - 2026-10-18 - Title [videoID
 ### 🛡️ Runs unattended
 - **Watchdog**: stalled recordings and downloads are cleaned up within minutes and resumed or retried
 - Network/server errors are retried after 1 → 5 → 15 minutes; full **audit twice a day** for missed or broken files
-- Pauses automatically when YouTube signals a block, and when disk space runs low
+- Pauses automatically when YouTube signals a block, and when disk space runs low; it also shows **when the disk will be full** at the current pace
 - **Quality upgrade** — a fresh YouTube video that was only available in low quality is downloaded again once a better one appears
 - Keeps a **history of changed titles and thumbnails**
 - **Fixes itself** — goes back to the last working yt-dlp if a new one stops ChiTube from starting, and restarts if it freezes
@@ -119,18 +138,20 @@ YouTube/Channel/Season 2026/Channel - s2026e101801 - 2026-10-18 - Title [videoID
 - Search, 5 sort orders, retry all failed videos at once
 - The queue tells you **why it is waiting and how long**; **Hold** stops new downloads for a while
 - **Statistics** — count and size by day and by channel; **Summary** — what happened yesterday and today, and what was fixed automatically
-- **Songs menu** — only your songs, by artist, with **playlists** made from the ones you pick; watch the video or listen to audio only while using other pages
+- **Songs menu** — only your songs, by artist, with **playlists** made from the ones you pick; watch the video or listen to audio only while using other pages. Remove what is not a song, or add one that was missed
 - **Subscription groups** — gather several channels and see their videos, live streams, songs, posts and calendar in one place
-- **Saved posts** — text, photos and polls from the YouTube channels you subscribe to, kept even if the original is deleted
+- **Easy picking** — unwatched only, without Shorts or by year, add several videos to a list at once, previews on hover, playback shortcuts
+- **Lyrics and sleep timer** — lyrics follow along for songs with saved subtitles, and the music stops at the time you choose
+- **Saved posts** — text, photos and polls from the YouTube channels you subscribe to, kept even if the original is deleted; view photos large, or only the posts with photos
 - **Songs in both places** — a subscribed artist's releases and song videos go to the channel folder and `Music/`, collaborations to `Music/`
 - **Videos downloaded by others** — put them in the folders and they are recognised and linked, not downloaded again
 - Optional **YouTube top comments**, and **Find duplicates** (you choose what to delete)
-- **Home** — recording now, next broadcast, continue watching, new videos, on this day
+- **Home** — recording now, next broadcast, new posts, continue watching, new videos, on this day
 - **Watch page** — large player with chat and up next, a **stream map** for long streams (chat peaks, gaps, chapters, scene preview), and a **mini player**
-- **Streamer page · Calendar** — the channel's banner (moving ones too), description and links, with earlier ones kept; a person's videos, Shorts, live streams, songs and "source gone"; broadcast days, that day's uploads and scheduled YouTube streams
+- **Streamer page · Calendar** — the channel's banner (moving ones too), description and links, with earlier ones kept; a person's videos, Shorts, live streams, songs and "source gone"; broadcast days, that day's uploads and posts, and scheduled YouTube streams
 - **Find and collect** — search chapters, chat, comments and bookmarks and jump to the scene; **song lists** for singing streams, **bookmarks**, **clips**, **playlists · collections**, and **Watch together** for collabs
 - **Search what was said** — optional transcription turns speech into search hits and a subtitle track (off by default; downloads 400–750 MB when turned on)
-- Six menus (Home · Videos · Songs · Subscribe · Calendar · Settings), light/dark automatically
+- Six menus (Home · Videos · Songs · Subscribe · Calendar · Settings); light or dark follows the device or your choice; add it to a phone's home screen like an app
 - Settings & subscriptions **backup / restore**
 - UI in **Korean / English** (server log and error messages stay in Korean)
 
@@ -145,7 +166,7 @@ Yes, with Container Manager on DSM 7.2+. Videos are saved as downloaded, so it b
 <details>
 <summary><b>Is there a compression (encoding) feature to save space?</b></summary>
 
-It was removed in 2.0.0. It failed too often depending on the server and graphics card, so ChiTube now saves videos as downloaded and you control size with the **resolution** only. Videos you compressed with 1.x stay as they are. → [Upgrading from 1.x](docs/MANUAL.en.md#12-upgrading-from-1x-to-20)
+No. Videos are saved as downloaded, and you control their size with the **resolution**. → [Resolution](docs/MANUAL.en.md#resolution)
 </details>
 
 <details>
@@ -157,7 +178,7 @@ The defaults are deliberately slow (1 download at a time, 15–45 s between vide
 <details>
 <summary><b>Can I copy a file while it is being recorded?</b></summary>
 
-**No — on any OS.** Copying or moving a file that is still downloading/recording can stall the recording. Use **Preview** in the video window instead, and copy files after they show **Done**.
+**No — on any OS.** Copying or moving a file that is still downloading/recording can stall the recording. Use **Preview** in the video window instead, and copy files after they appear under **Downloaded**.
 </details>
 
 <details>
